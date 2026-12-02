@@ -90,8 +90,11 @@ void drawControllerTask(void *pvParameters)
 
     auto isInCorrectState = []()
     {
+        // streaming_screen only starts this task for a device with a force
+        // limit (drawStreaming).
         return stateMachine->is("device_draw_control"_s) ||
-               stateMachine->is("simple_penetration_control"_s);
+               stateMachine->is("simple_penetration_control"_s) ||
+               stateMachine->is("streaming_screen"_s);
     };
 
     while (isInCorrectState() && device != nullptr && !controllerExitRequested)

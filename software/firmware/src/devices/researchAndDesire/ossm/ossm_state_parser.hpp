@@ -11,13 +11,30 @@
 // Parsed view of the OSSM state characteristic JSON
 // ({"state":"menu.idle",...,"error":"wifi","pairingCode":"AB12","isPaired":true}).
 // The optional keys are only present while the OSSM runs a network job.
+// "hat" and "force" come from OSSM firmware with the force limit; older
+// firmware sends neither.
 struct OssmStateInfo {
     std::string state{};
     std::string error{};
     std::string pairingCode{};
     bool isPaired = false;
     std::string targetVersion{};
+    bool hat = false;
+    int force = 100;
 };
+
+// "hat": an OSSM HAT is installed. Absent (older firmware) means none.
+inline bool ossmStateHat(JsonObjectConst state) {
+    return state["hat"].is<bool>() && state["hat"].as<bool>();
+}
+
+// "force": the force limit in percent, 100 for no limit. Absent (older
+// firmware) or not a number means no limit.
+inline int ossmStateForce(JsonObjectConst state) {
+    if (!state["force"].is<int>()) return 100;
+    const int force = state["force"].as<int>();
+    return force < 0 ? 0 : (force > 100 ? 100 : force);
+}
 
 inline bool parseOssmState(const char *json, size_t length, OssmStateInfo &out) {
     JsonDocument doc;
@@ -32,6 +49,8 @@ inline bool parseOssmState(const char *json, size_t length, OssmStateInfo &out) 
     out.targetVersion = doc["targetVersion"].is<const char *>()
                             ? doc["targetVersion"].as<const char *>()
                             : "";
+    out.hat = ossmStateHat(doc.as<JsonObjectConst>());
+    out.force = ossmStateForce(doc.as<JsonObjectConst>());
     return true;
 }
 

@@ -11,9 +11,22 @@
 // Anything else is answered with "fail:<command>" and ignored, so these
 // builders only produce that grammar. Tested natively
 // (test/test_ossm_command_encoding).
+//
+// OSSM firmware with the force limit also accepts go:warmUp and
+// set:force:<0..100>. Both need an OSSM HAT, so the RADR sends them only to
+// an OSSM whose state reports "hat": true.
 namespace ossm_command {
 
-enum class Setting { Speed, Stroke, Depth, Sensation, Pattern };
+enum class Setting { Speed, Stroke, Depth, Sensation, Pattern, Force };
+
+// Force limit in percent. 100 is no limit. The OSSM sets it each time it
+// enters a mode: off in the regular modes, gentle in Warm Up Mode.
+constexpr int kForceOff = 100;
+constexpr int kWarmUpForce = 30;
+
+inline int forceOnEntry(const std::string &mode) {
+    return mode == "warmUp" ? kWarmUpForce : kForceOff;
+}
 
 inline const char *settingName(Setting setting) {
     switch (setting) {
@@ -22,6 +35,7 @@ inline const char *settingName(Setting setting) {
         case Setting::Depth: return "depth";
         case Setting::Sensation: return "sensation";
         case Setting::Pattern: return "pattern";
+        case Setting::Force: return "force";
     }
     return "speed";
 }
@@ -41,7 +55,7 @@ inline bool isGoTarget(const std::string &mode) {
     static const char *const targets[] = {"simplePenetration", "strokeEngine",
                                           "streaming",         "menu",
                                           "restart",           "update",
-                                          "pairing"};
+                                          "pairing",           "warmUp"};
     for (const char *target : targets) {
         if (mode == target) return true;
     }

@@ -183,8 +183,7 @@ void selectRadrMenuSurface() {
 bool selectOssmMenuItem(MenuItemE item) {
     if (device == nullptr || !device->isConnected) return false;
     activeTab = 0;
-    activeMenu = &ossmMenu;
-    activeMenuCount = numOssmMenu;
+    selectOssmMenu();
     currentOption = 0;
     return selectActiveMenuItem(item);
 }
@@ -451,8 +450,7 @@ bool emitButton(const String& path, const String& event) {
         if (stateName() == "main_menu") {
             if (device == nullptr || !device->isConnected) return false;
             activeTab = 0;
-            activeMenu = &ossmMenu;
-            activeMenuCount = numOssmMenu;
+            selectOssmMenu();
             currentOption = 0;
             return true;
         }

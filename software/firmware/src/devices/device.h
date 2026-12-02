@@ -154,6 +154,10 @@ class Device : public NimBLEClientCallbacks {
     virtual void enterStrokeEngineMode() {}
     virtual void enterSimplePenetrationMode() {}
     virtual void enterStreamingMode() {}
+    virtual void enterWarmUpMode() {}
+    // True for a device with a force limit (an OSSM with an OSSM HAT): it
+    // offers Warm Up Mode and shows the limit on every control screen.
+    virtual bool hasForceLimit() const { return false; }
     virtual bool isInSimplePenetrationMode() const { return false; }
 
     // The control screen's Menu button opens a menu only when this is true.

@@ -39,13 +39,22 @@ inline bool startsWith(const std::string &text, const char *prefix) {
     return text.rfind(prefix, 0) == 0;
 }
 
+/// True when an OSSM in `state` is in `mode`. Warm Up Mode ("warmUp") is
+/// Stroke Engine with a force limit and runs in the Stroke Engine states, so
+/// it is asked for with go:warmUp and reached when the OSSM reports
+/// strokeEngine.
+inline bool inMode(const std::string &state, const std::string &mode) {
+    if (mode.empty()) return false;
+    return startsWith(state, mode == "warmUp" ? "strokeEngine" : mode.c_str());
+}
+
 /// Next step for an OSSM in `state` when the RADR wants `mode`
-/// ("strokeEngine", "simplePenetration" or "streaming"; empty for none).
-/// `requestsSent` counts requests since `mode` was set.
+/// ("strokeEngine", "simplePenetration", "streaming" or "warmUp"; empty for
+/// none). `requestsSent` counts requests since `mode` was set.
 inline Step next(const std::string &state, const std::string &mode,
                  int requestsSent) {
     if (mode.empty()) return Step::GiveUp;
-    if (startsWith(state, mode.c_str())) return Step::Ready;
+    if (inMode(state, mode)) return Step::Ready;
     // In the error pages a press opens help and the next one restarts the
     // OSSM. The OSSM shows its error; never press through it from here.
     if (startsWith(state, "error")) return Step::GiveUp;
@@ -72,7 +81,7 @@ inline ConnectAction connectAction(bool stateKnown, const std::string &state,
                                    const std::string &mode,
                                    bool followerAvailable) {
     if (!stateKnown || mode.empty()) return ConnectAction::None;
-    if (startsWith(state, mode.c_str())) return ConnectAction::None;
+    if (inMode(state, mode)) return ConnectAction::None;
     if (startsWith(state, "error")) return ConnectAction::None;
     if (state == "idle" || startsWith(state, "homing"))
         return ConnectAction::None;
