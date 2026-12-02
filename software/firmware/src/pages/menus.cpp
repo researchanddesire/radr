@@ -25,6 +25,12 @@ int currentOption = 0;
 int activeTab = 0;
 int tabBarHeight = 0;
 
+void selectOssmMenu() {
+    activeMenu = device != nullptr && device->hasForceLimit() ? &ossmHatMenu
+                                                              : &ossmMenu;
+    activeMenuCount = activeMenu->size();
+}
+
 static const int scrollWidth = 6;
 
 using namespace sml;
@@ -301,8 +307,7 @@ void drawMenuTask(void *pvParameters) {
                 activeTab = (activeTab == 0) ? 1 : 0;
                 if (activeTab == 0) {
                     if (device != nullptr && device->isConnected) {
-                        activeMenu = &ossmMenu;
-                        activeMenuCount = numOssmMenu;
+                        selectOssmMenu();
                     } else {
                         activeMenu = nullptr;
                         activeMenuCount = 0;

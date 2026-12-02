@@ -40,6 +40,7 @@ struct ossm_remote_state {
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::DEEP_SLEEP)] = "deep_sleep"_s,
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::RESTART)] = "restart"_s,
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_STROKE_ENGINE)] / sendStrokeEngine = "device_draw_control"_s,
+            "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_WARM_UP)] / sendWarmUp = "device_draw_control"_s,
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_SIMPLE_PENETRATION)] / sendSimplePenetration = "simple_penetration_control"_s,
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_STREAMING)] / sendStreaming = "streaming_screen"_s,
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_HELP)] = "ossm_help"_s,
@@ -168,7 +169,7 @@ struct ossm_remote_state {
             "ossm_settings_saving"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             // Streaming Screen
-            "streaming_screen"_s + on_entry<_> / drawPage(streamingPage),
+            "streaming_screen"_s + on_entry<_> / drawStreaming,
             "streaming_screen"_s + event<left_button_pressed> = "main_menu"_s,
             "streaming_screen"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 

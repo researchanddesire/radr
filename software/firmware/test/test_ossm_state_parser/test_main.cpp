@@ -43,6 +43,48 @@ void test_parses_target_version() {
     TEST_ASSERT_TRUE(info.targetVersion.empty());
 }
 
+void test_older_firmware_has_no_hat_and_no_force_limit() {
+    OssmStateInfo info;
+    info.hat = true;
+    info.force = 12;
+    TEST_ASSERT_TRUE(parse(
+        R"({"timestamp":1,"state":"strokeEngine.idle","speed":0,"stroke":50,"sensation":50,"depth":10,"buffer":100,"pattern":0})",
+        info));
+    TEST_ASSERT_FALSE(info.hat);
+    TEST_ASSERT_EQUAL(100, info.force);
+}
+
+void test_parses_hat_and_force_limit() {
+    OssmStateInfo info;
+    TEST_ASSERT_TRUE(parse(R"({"state":"strokeEngine.idle","hat":true,"force":30})", info));
+    TEST_ASSERT_TRUE(info.hat);
+    TEST_ASSERT_EQUAL(30, info.force);
+    TEST_ASSERT_TRUE(parse(R"({"state":"menu.idle","hat":false,"force":100})", info));
+    TEST_ASSERT_FALSE(info.hat);
+    TEST_ASSERT_EQUAL(100, info.force);
+    TEST_ASSERT_TRUE(parse(R"({"state":"menu.idle","hat":true,"force":0})", info));
+    TEST_ASSERT_TRUE(info.hat);
+    TEST_ASSERT_EQUAL(0, info.force);
+    // A HAT whose limit is not reported is not limiting.
+    TEST_ASSERT_TRUE(parse(R"({"state":"menu.idle","hat":true})", info));
+    TEST_ASSERT_TRUE(info.hat);
+    TEST_ASSERT_EQUAL(100, info.force);
+}
+
+void test_hat_and_force_limit_of_the_wrong_type_or_range() {
+    OssmStateInfo info;
+    TEST_ASSERT_TRUE(parse(R"({"state":"menu","hat":"true","force":"30"})", info));
+    TEST_ASSERT_FALSE(info.hat);
+    TEST_ASSERT_EQUAL(100, info.force);
+    TEST_ASSERT_TRUE(parse(R"({"state":"menu","hat":1,"force":null})", info));
+    TEST_ASSERT_FALSE(info.hat);
+    TEST_ASSERT_EQUAL(100, info.force);
+    TEST_ASSERT_TRUE(parse(R"({"state":"menu","hat":true,"force":250})", info));
+    TEST_ASSERT_EQUAL(100, info.force);
+    TEST_ASSERT_TRUE(parse(R"({"state":"menu","hat":true,"force":-4})", info));
+    TEST_ASSERT_EQUAL(0, info.force);
+}
+
 void test_rejects_garbage_and_missing_state() {
     OssmStateInfo info;
     TEST_ASSERT_FALSE(parse("not json", info));
@@ -149,6 +191,9 @@ int main() {
     RUN_TEST(test_parses_update_failure);
     RUN_TEST(test_parses_pairing_fields);
     RUN_TEST(test_parses_target_version);
+    RUN_TEST(test_older_firmware_has_no_hat_and_no_force_limit);
+    RUN_TEST(test_parses_hat_and_force_limit);
+    RUN_TEST(test_hat_and_force_limit_of_the_wrong_type_or_range);
     RUN_TEST(test_rejects_garbage_and_missing_state);
     RUN_TEST(test_state_prefix_helper);
     RUN_TEST(test_error_reasons_are_user_text);

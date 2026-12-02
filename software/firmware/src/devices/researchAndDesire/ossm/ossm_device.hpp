@@ -42,8 +42,37 @@ class OSSM : public Device {
     std::string patternName = DEFAULT_OSSM_PATTERN_NAME;
     bool isFirstConnect = true;
 
-    enum class OssmMode { StrokeEngine, SimplePenetration };
+    // WarmUp is Stroke Engine entered with go:warmUp: same controls and OSSM
+    // states, with the force limit starting low.
+    enum class OssmMode { StrokeEngine, SimplePenetration, WarmUp };
     OssmMode operationMode = OssmMode::StrokeEngine;
+
+    // The OSSM reports an OSSM HAT ("hat" in its state, read on connect). Only
+    // then does it have a force limit and Warm Up Mode; false on older OSSM
+    // firmware, which leaves every screen as it was.
+    bool hasHat = false;
+
+    // The OSSM was sent to streaming, which is not an operationMode: leaving
+    // it returns to the last control screen.
+    bool streaming = false;
+
+    // The settings the right dial can adjust. EncoderDial orders its
+    // parameters by name, so this is also the order of the tabs and of
+    // rightFocusedIndex: Depth, Force Limit, Sens., Stroke. rightSettings()
+    // gives the ones on the current control screen.
+    enum class RightSetting : uint8_t { Depth, Force, Sensation, Stroke };
+    struct RightSettingInfo {
+        const char *dialLabel;
+        const char *tabLabel;
+        uint16_t color;
+        float SettingPercents::*value;
+    };
+    static constexpr RightSettingInfo RIGHT_SETTINGS[] = {
+        {"Depth", "Depth", Colors::depth, &SettingPercents::depth},
+        {"Force Limit", "Force", Colors::force, &SettingPercents::force},
+        {"Sens.", "Sensation", Colors::sensation, &SettingPercents::sensation},
+        {"Stroke", "Stroke", Colors::stroke, &SettingPercents::stroke},
+    };
 
     // Reference to the pattern name display component for color control
     DynamicText *patternNameDisplay = nullptr;
@@ -54,10 +83,9 @@ class OSSM : public Device {
     // Reference to the pause button for dynamic text/color changes
     TextButton *pauseStopButton = nullptr;
 
-    // References to the tab buttons for dynamic styling
-    TextButton *strokeTab = nullptr;
-    TextButton *depthTab = nullptr;
-    TextButton *sensationTab = nullptr;
+    // References to the tab buttons for dynamic styling, in rightSettings()
+    // order (null on a screen without tabs)
+    TextButton *rightTabs[4] = {};
 
     // References to encoder dials for dynamic arc coloring
     EncoderDial *leftEncoderDial = nullptr;
@@ -108,6 +136,10 @@ class OSSM : public Device {
     NimBLEUUID getServiceUUID() override { return NimBLEUUID(OSSM_SERVICE_ID); }
 
     void drawControls() override {
+        if (streaming) {
+            drawStreamingControls();
+            return;
+        }
         if (operationMode == OssmMode::SimplePenetration) {
             drawSimplePenetrationControls();
             return;
@@ -118,36 +150,13 @@ class OSSM : public Device {
         rightEncoder.setBoundaries(0, 100);
         rightEncoder.setAcceleration(50);
 
+        RightSetting shown[4];
+        if (rightFocusedIndex >= rightSettings(shown)) rightFocusedIndex = 0;
+
         syncRightEncoder();
         syncLeftEncoder();
 
-        // Tab interface for right encoder settings - positioned near top of
-        // screen Calculate tab dimensions: full width with 5px gaps, equally
-        // sized
-        const int16_t tabY =
-            Display::StatusbarHeight;  // Position near top without padding
-        const int16_t tabHeight = 24;
-        const int16_t tabGap = 0;
-        const int16_t totalGaps = 2 * tabGap;  // 2 gaps between 3 tabs
-        const int16_t tabWidth = (DISPLAY_WIDTH - totalGaps) / 3;
-
-        // Draw the three tabs in the correct order: Depth, Sensation, Stroke
-        depthTab = draw<TextButton>("Depth", NO_PIN, 0, tabY, tabWidth,
-                                    tabHeight);  // rightFocusedIndex 0
-        sensationTab =
-            draw<TextButton>("Sensation", NO_PIN, tabWidth + tabGap, tabY,
-                             tabWidth, tabHeight);  // rightFocusedIndex 1
-        strokeTab =
-            draw<TextButton>("Stroke", NO_PIN, 2 * (tabWidth + tabGap), tabY,
-                             tabWidth, tabHeight);  // rightFocusedIndex 2
-
-        // Update tab appearance based on current focus
-        updateTabAppearance();
-
-        // Top bumpers - positioned intentionally with negative margin to square
-        // off with screen edge
-        draw<TextButton>("<<", pins::BTN_L_SHOULDER, -5, -5);
-        draw<TextButton>(">>", pins::BTN_R_SHOULDER, DISPLAY_WIDTH - 65, -5);
+        drawRightTabs();
 
         // Bottom bumpers - positioned with margin to prevent border cutoff
         menuButton = draw<TextButton>("Menu", pins::BTN_UNDER_L, -5,
@@ -189,36 +198,24 @@ class OSSM : public Device {
             leftEncoderDial->setParameterColors(leftColors);
         }
 
-        // Create a right encoder dial with all parameters
-        std::map<String, float *> rightParams = {
-            {"Depth", &this->settings.depth},
-            {"Sens.", &this->settings.sensation},
-            {"Stroke", &this->settings.stroke}};
-        rightEncoderDial = draw<EncoderDial>(EncoderDial::Props{
-            .encoder = &rightEncoder,
-            .parameters = rightParams,
-            .focusedIndex = &this->rightFocusedIndex,
-            .x = (int16_t)(DISPLAY_WIDTH - 90 - 5),
-            .y = (int16_t)(Display::PageY +
-                           35),       // Both dials aligned 10px lower
-            .mapToRightLed = true});  // Map to right LED
-
-        // Set up right encoder dial colors to match tab order (Depth,
-        // Sensation, Stroke)
-        updateEncoderDialColors();
+        // Create a right encoder dial with all parameters, its colors
+        // matching the tabs
+        drawRightDial((int16_t)(DISPLAY_WIDTH - 90 - 5));
         onResume();  // Clear the red LED and reset button count any time we
                      // enter controls
     }
 
     void onConnect() override {
         // when we connect, pull the current state from the device
-        readJson<JsonObject>("state", [this](const JsonObject &state) {
+        const auto applyState = [this](const JsonObject &state) {
             this->settings.speed = state["speed"].as<float>();
             this->settings.stroke = state["stroke"].as<float>();
             this->settings.sensation = state["sensation"].as<float>();
             this->settings.depth = state["depth"].as<float>();
             this->settings.pattern =
                 static_cast<StrokePatterns>(state["pattern"].as<int>());
+            this->hasHat = ossmStateHat(state);
+            this->settings.force = ossmStateForce(state);
 
             ESP_LOGI(TAG,
                      "UPDATED SETTINGS: Speed: %d, Stroke: %d, Sensation: %d, "
@@ -226,7 +223,14 @@ class OSSM : public Device {
                      this->settings.speed, this->settings.stroke,
                      this->settings.sensation, this->settings.depth,
                      this->settings.pattern);
-        });
+        };
+        // The long read can come back mixed or cut short (see readOssmState).
+        // It is the only place the OSSM HAT shows, so a failed read is tried
+        // again.
+        for (int attempt = 0; attempt < 3 && !connectionAborted(); attempt++) {
+            if (attempt > 0) vTaskDelay(pdMS_TO_TICKS(200));
+            if (readJson<JsonObject>("state", applyState)) break;
+        }
 
         if (isFirstConnect || menu.empty()) {
             // And then we pull the patterns from the device
@@ -307,9 +311,12 @@ class OSSM : public Device {
         // when it knows what the OSSM shows: a state it cannot read is
         // treated like an error page (on the Test Rig an unreadable state
         // let two presses restart an OSSM on its error page).
+        streaming = false;
         const char *wanted = operationMode == OssmMode::SimplePenetration
                                  ? "simplePenetration"
-                                 : "strokeEngine";
+                                 : operationMode == OssmMode::WarmUp
+                                       ? "warmUp"
+                                       : "strokeEngine";
         std::string ossmState;
         const bool stateKnown = readOssmState(ossmState);
         switch (ossm_mode_follow::connectAction(stateKnown, ossmState, wanted,
@@ -330,6 +337,11 @@ class OSSM : public Device {
                 // where no follower can ask again.
                 send("command", ossm_command::go(wanted));
                 break;
+        }
+        // The OSSM resets its force limit when it enters a mode (see
+        // requestMode). One already in the mode keeps the limit just read.
+        if (!stateKnown || !ossm_mode_follow::inMode(ossmState, wanted)) {
+            settings.force = ossm_command::forceOnEntry(wanted);
         }
         vTaskDelay(pdMS_TO_TICKS(250));
 
@@ -449,20 +461,24 @@ class OSSM : public Device {
 
     void enterStrokeEngineMode() override {
         operationMode = OssmMode::StrokeEngine;
-        send("command", "go:strokeEngine");
-        followWantedMode("strokeEngine");
+        requestMode("strokeEngine");
+    }
+
+    // Stroke Engine with the force limit starting low. The OSSM runs it in
+    // its Stroke Engine states; only an OSSM with an OSSM HAT knows it.
+    void enterWarmUpMode() override {
+        operationMode = OssmMode::WarmUp;
+        requestMode("warmUp");
     }
 
     void enterSimplePenetrationMode() override {
         operationMode = OssmMode::SimplePenetration;
-        send("command", "go:simplePenetration");
-        followWantedMode("simplePenetration");
+        requestMode("simplePenetration");
     }
 
-    void enterStreamingMode() override {
-        send("command", "go:streaming");
-        followWantedMode("streaming");
-    }
+    void enterStreamingMode() override { requestMode("streaming"); }
+
+    bool hasForceLimit() const override { return hasHat; }
 
     bool isInSimplePenetrationMode() const override {
         return operationMode == OssmMode::SimplePenetration;
@@ -497,9 +513,7 @@ class OSSM : public Device {
         patternNameDisplay = nullptr;
         menuButton = nullptr;
         pauseStopButton = nullptr;
-        strokeTab = nullptr;
-        depthTab = nullptr;
-        sensationTab = nullptr;
+        for (TextButton *&tab : rightTabs) tab = nullptr;
         leftEncoderDial = nullptr;
         rightEncoderDial = nullptr;
     }
@@ -594,6 +608,19 @@ class OSSM : public Device {
                     ossm_command::set(ossm_command::Setting::Sensation, sensation));
     }
 
+    // Force limit in percent; 100 is no limit. Only on the dial when the OSSM
+    // has an OSSM HAT.
+    bool setForce(int force) {
+        // Send if value changed OR if encoder has moved
+        // (even if sent value claims to be the same as previous)
+        if (force == settings.force && !hasRightEncoderChanged(true)) {
+            return true;
+        }
+        settings.force = force;
+        return send("command",
+                    ossm_command::set(ossm_command::Setting::Force, force));
+    }
+
     bool setPattern(int pattern) {
         if (menu.empty()) {
             ESP_LOGW(TAG, "setPattern called but menu is empty");
@@ -618,47 +645,70 @@ class OSSM : public Device {
                                                  patternIdx));
     }
 
+    // The settings on the right dial of the current control screen, in
+    // RightSetting order; returns how many (at least one). Stroke Engine and
+    // Warm Up Mode have Depth, Sens. and Stroke; Simple Penetration has
+    // Stroke. An OSSM with an OSSM HAT adds Force Limit, the only setting of
+    // its streaming screen.
+    int rightSettings(RightSetting shown[4]) const {
+        const bool strokeEngine =
+            !streaming && operationMode != OssmMode::SimplePenetration;
+        int count = 0;
+        if (strokeEngine) shown[count++] = RightSetting::Depth;
+        if (hasHat || streaming) shown[count++] = RightSetting::Force;
+        if (strokeEngine) shown[count++] = RightSetting::Sensation;
+        if (!streaming) shown[count++] = RightSetting::Stroke;
+        return count;
+    }
+
+    // The setting the right dial is on.
+    RightSetting focusedRightSetting() const {
+        RightSetting shown[4];
+        const int count = rightSettings(shown);
+        return shown[constrain(rightFocusedIndex, 0, count - 1)];
+    }
+
+    static const RightSettingInfo &rightInfo(RightSetting setting) {
+        return RIGHT_SETTINGS[static_cast<uint8_t>(setting)];
+    }
+
     void syncRightEncoder() {
-        if (rightFocusedIndex == 0) {
-            rightEncoder.setEncoderValue(settings.depth);
-        } else if (rightFocusedIndex == 1) {
-            rightEncoder.setEncoderValue(settings.sensation);
-        } else if (rightFocusedIndex == 2) {
-            rightEncoder.setEncoderValue(settings.stroke);
-        }
+        rightEncoder.setEncoderValue(
+            settings.*rightInfo(focusedRightSetting()).value);
     };
 
     void syncLeftEncoder() { leftEncoder.setEncoderValue(settings.speed); }
 
-    void onLeftBumperClick() override {
-        if (operationMode == OssmMode::SimplePenetration) return;
-        rightFocusedIndex = (rightFocusedIndex + 2) %
-                            3;  // Safe decrement and wrap: 0->2, 1->0, 2->1
-        syncRightEncoder();
-        updateTabAppearance();
-        updateEncoderDialColors();
-    }
+    void onLeftBumperClick() override { stepRightSetting(-1); }
 
-    void onRightBumperClick() override {
-        if (operationMode == OssmMode::SimplePenetration) return;
+    void onRightBumperClick() override { stepRightSetting(1); }
+
+    // Moves the right dial to the previous (-1) or next (1) setting.
+    void stepRightSetting(int step) {
+        RightSetting shown[4];
+        const int count = rightSettings(shown);
+        if (count < 2) return;  // nothing to switch to
         rightFocusedIndex =
-            (rightFocusedIndex + 1) % 3;  // Safe increment and wrap: 2->0
+            (rightFocusedIndex + count + step) % count;  // Safe wrap
         syncRightEncoder();
         updateTabAppearance();
         updateEncoderDialColors();
     }
 
     void onRightEncoderChange(int value) override {
-        if (operationMode == OssmMode::SimplePenetration) {
-            setStroke(value);
-            return;
-        }
-        if (rightFocusedIndex == 0) {
-            setDepth(value);
-        } else if (rightFocusedIndex == 1) {
-            setSensation(value);
-        } else if (rightFocusedIndex == 2) {
-            setStroke(value);
+        switch (focusedRightSetting()) {
+            case RightSetting::Depth:
+                setDepth(value);
+                break;
+            case RightSetting::Force:
+                setForce(value);
+                break;
+            case RightSetting::Sensation:
+                setSensation(value);
+                break;
+            case RightSetting::Stroke:
+                setStroke(value);
+                break;
         }
     }
 
@@ -709,6 +759,16 @@ class OSSM : public Device {
             }
         }
         return false;
+    }
+
+    // Asks the OSSM for `mode` and follows it there. The OSSM resets its force
+    // limit on the way in (off, or gentle in Warm Up Mode), so the remote's
+    // copy is reset with it.
+    void requestMode(const char *mode) {
+        streaming = strcmp(mode, "streaming") == 0;
+        settings.force = ossm_command::forceOnEntry(mode);
+        send("command", ossm_command::go(mode));
+        followWantedMode(mode);
     }
 
     // Records `mode` as the one the RADR wants and, unless one is running,
@@ -890,24 +950,89 @@ class OSSM : public Device {
             leftEncoderDial->setParameterColors(leftColors);
         }
 
-        // Right encoder dial — Stroke only (green)
-        rightFocusedIndex = 0;
-        std::map<String, float *> rightParams = {
-            {"Stroke", &this->settings.stroke}};
-        rightEncoderDial = draw<EncoderDial>(
-            EncoderDial::Props{.encoder = &rightEncoder,
-                               .parameters = rightParams,
-                               .focusedIndex = &this->rightFocusedIndex,
-                               .x = (int16_t)(DISPLAY_WIDTH - 90 - 5),
-                               .y = (int16_t)(Display::PageY + 35),
-                               .mapToRightLed = true});
-
-        if (rightEncoderDial) {
-            std::vector<uint16_t> rightColors = {Colors::stroke};
-            rightEncoderDial->setParameterColors(rightColors);
-        }
+        // Right encoder dial — Stroke (green), which stays the focused one.
+        // An OSSM with an OSSM HAT adds Force Limit, and tabs to reach it.
+        RightSetting shown[4];
+        const int count = rightSettings(shown);
+        rightFocusedIndex = count - 1;
+        if (count > 1) drawRightTabs();
+        drawRightDial((int16_t)(DISPLAY_WIDTH - 90 - 5));
 
         onResume();
+    }
+
+    // Streaming has nothing to adjust on the remote except the force limit,
+    // so this screen exists only for an OSSM with an OSSM HAT (drawStreaming
+    // in state/actions.hpp shows the text page otherwise).
+    void drawStreamingControls() {
+        rightEncoder.setBoundaries(0, 100);
+        rightEncoder.setAcceleration(50);
+
+        rightFocusedIndex = 0;
+        syncRightEncoder();
+
+        // Menu always opens here: the state machine does not ask for a pause.
+        draw<TextButton>("Menu", pins::BTN_UNDER_L, -5, Display::HEIGHT - 30,
+                         90);
+
+        // Mode label (must use member variable — DynamicText stores a
+        // reference)
+        patternName = "Streaming Active";
+        patternNameDisplay =
+            draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
+
+        drawRightDial(-1);  // centered: there is no speed dial beside it
+    }
+
+    // One tab per right dial setting across the top of the page, and the
+    // shoulder buttons that move between them.
+    void drawRightTabs() {
+        const int16_t tabY =
+            Display::StatusbarHeight;  // Position near top without padding
+        const int16_t tabHeight = 24;
+        RightSetting shown[4];
+        const int count = rightSettings(shown);
+        const int16_t tabWidth = DISPLAY_WIDTH / count;
+
+        for (int i = 0; i < count; i++) {
+            const char *label = rightInfo(shown[i]).tabLabel;
+            // Four tabs are too narrow for "Sensation" in the tab font.
+            if (count > 3 && shown[i] == RightSetting::Sensation) {
+                label = rightInfo(shown[i]).dialLabel;
+            }
+            rightTabs[i] = draw<TextButton>(label, NO_PIN, i * tabWidth, tabY,
+                                            tabWidth, tabHeight);
+        }
+
+        // Update tab appearance based on current focus
+        updateTabAppearance();
+
+        // Top bumpers - positioned intentionally with negative margin to square
+        // off with screen edge
+        draw<TextButton>("<<", pins::BTN_L_SHOULDER, -5, -5);
+        draw<TextButton>(">>", pins::BTN_R_SHOULDER, DISPLAY_WIDTH - 65, -5);
+    }
+
+    // The right encoder dial with every setting of this screen, the focused
+    // arc in its tab color. x = -1 centers it.
+    void drawRightDial(int16_t x) {
+        RightSetting shown[4];
+        const int count = rightSettings(shown);
+        std::map<String, float *> rightParams;
+        for (int i = 0; i < count; i++) {
+            const RightSettingInfo &setting = rightInfo(shown[i]);
+            rightParams[setting.dialLabel] = &(settings.*setting.value);
+        }
+        rightEncoderDial = draw<EncoderDial>(EncoderDial::Props{
+            .encoder = &rightEncoder,
+            .parameters = rightParams,
+            .focusedIndex = &this->rightFocusedIndex,
+            .x = x,
+            .y = (int16_t)(Display::PageY +
+                           35),  // Both dials aligned 10px lower
+            .mapToRightLed = true,  // Map to right LED
+            .offAtMax = rightInfo(RightSetting::Force).dialLabel});
+        updateEncoderDialColors();
     }
 
     void updatePatternNameFromState() {
@@ -926,42 +1051,31 @@ class OSSM : public Device {
     }
 
     void updateTabAppearance() {
-        if (!strokeTab || !depthTab || !sensationTab) return;
-
-        // Reset all tabs to default appearance
-        strokeTab->setColors(Colors::disabled, Colors::black);
-        depthTab->setColors(Colors::disabled, Colors::black);
-        sensationTab->setColors(Colors::disabled, Colors::black);
-
-        // Highlight the active tab based on rightFocusedIndex
-        // rightFocusedIndex: 0=Depth, 1=Sensation, 2=Stroke
-        if (rightFocusedIndex == 0) {
-            depthTab->setColors(
-                Colors::depth,
-                Colors::white);  // Active: red background, white text
-        } else if (rightFocusedIndex == 1) {
-            sensationTab->setColors(Colors::sensation, Colors::white);
-        } else if (rightFocusedIndex == 2) {
-            strokeTab->setColors(Colors::stroke, Colors::white);
+        RightSetting shown[4];
+        const int count = rightSettings(shown);
+        for (int i = 0; i < count; i++) {
+            if (!rightTabs[i]) continue;
+            if (i == rightFocusedIndex) {
+                // Active: the setting's color, white text
+                rightTabs[i]->setColors(rightInfo(shown[i]).color,
+                                        Colors::white);
+            } else {
+                rightTabs[i]->setColors(Colors::disabled, Colors::black);
+            }
         }
     }
 
     void updateEncoderDialColors() {
         if (!rightEncoderDial) return;
 
-        // Reset all arc colors to default white
-        std::vector<uint16_t> arcColors = {ST77XX_WHITE, ST77XX_WHITE,
-                                           ST77XX_WHITE};
-
-        // Set the active parameter's arc color to match the tab color
-        // rightFocusedIndex: 0=Depth, 1=Sensation, 2=Stroke
-        if (rightFocusedIndex == 0) {
-            arcColors[0] = Colors::depth;  // Depth arc gets depth color
-        } else if (rightFocusedIndex == 1) {
-            arcColors[1] =
-                Colors::sensation;  // Sensation arc gets sensation color
-        } else if (rightFocusedIndex == 2) {
-            arcColors[2] = Colors::stroke;  // Stroke arc gets stroke color
+        // All arcs default to white; the active parameter's arc takes the
+        // color of its tab
+        RightSetting shown[4];
+        const int count = rightSettings(shown);
+        std::vector<uint16_t> arcColors(count, ST77XX_WHITE);
+        if (rightFocusedIndex >= 0 && rightFocusedIndex < count) {
+            arcColors[rightFocusedIndex] =
+                rightInfo(shown[rightFocusedIndex]).color;
         }
 
         rightEncoderDial->setParameterColors(arcColors);

@@ -31,7 +31,8 @@ enum MenuItemE {
     OSSM_RESTART,
     OSSM_SETTINGS_MAIN_MENU,
     OSSM_SETTING_FIELD,
-    OSSM_SETTINGS_INFO
+    OSSM_SETTINGS_INFO,
+    OSSM_WARM_UP
 };
 
 struct MenuItem {
@@ -83,6 +84,20 @@ inline std::vector<MenuItem> ossmMenu = {
     {MenuItemE::OSSM_RESTART, "Restart OSSM", bitmap_restart},
 };
 
-inline const int numOssmMenu = ossmMenu.size();
+// The same menu for an OSSM with an OSSM HAT: Warm Up Mode follows Stroke
+// Engine. selectOssmMenu() (pages/menus.h) picks between the two.
+
+inline std::vector<MenuItem> ossmHatMenu = [] {
+    std::vector<MenuItem> items;
+    items.reserve(ossmMenu.size() + 1);
+    for (const MenuItem &item : ossmMenu) {
+        items.push_back(item);
+        if (item.id == MenuItemE::OSSM_STROKE_ENGINE) {
+            items.push_back({MenuItemE::OSSM_WARM_UP, "Warm Up Mode",
+                             researchAndDesireWind01});
+        }
+    }
+    return items;
+}();
 
 #endif

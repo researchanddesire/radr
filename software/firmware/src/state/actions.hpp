@@ -120,6 +120,16 @@ namespace actions {
         };
     };
 
+    // An OSSM with a force limit keeps that dial while it streams; any other
+    // device shows the plain streaming page.
+    inline auto drawStreaming = []() {
+        if (device != nullptr && device->hasForceLimit()) {
+            startControllerTask(device);
+            return;
+        }
+        drawPage(streamingPage)();
+    };
+
     inline auto drawControl = []() {
         // Safety-critical: Ensure left encoder monitoring is active if the
         // device needs it
@@ -218,8 +228,7 @@ namespace actions {
         if (device != nullptr && device->isConnected) {
             device->onMenuOpen();  // OSSM → menu.idle
             activeTab = 0;         // OSSM tab
-            activeMenu = &ossmMenu;
-            activeMenuCount = numOssmMenu;
+            selectOssmMenu();
         } else {
             activeTab = 1;  // RADR tab
             activeMenu = &mainMenu;
@@ -369,6 +378,11 @@ namespace actions {
     inline auto sendStrokeEngine = []() {
         if (device == nullptr) return;
         device->enterStrokeEngineMode();
+    };
+
+    inline auto sendWarmUp = []() {
+        if (device == nullptr) return;
+        device->enterWarmUpMode();
     };
 
     inline auto sendSimplePenetration = []() {
