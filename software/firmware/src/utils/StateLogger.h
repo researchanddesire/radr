@@ -8,6 +8,7 @@
 
 #include "esp_log.h"
 #include "services/lastInteraction.h"
+#include "services/radPerf.h"
 
 namespace sml = boost::sml;
 using namespace sml;
@@ -57,6 +58,8 @@ struct StateLogger {
                                         const TDstState &dst) {
         ESP_LOGD(STATE_MACHINE_TAG, "%s: %s -> %s",
                  sml::aux::get_type_name<SM>(), src.c_str(), dst.c_str());
+        // Test Rig builds count display frames under the state being entered.
+        radPerfMode(dst.c_str());
     }
 };
 #endif  // LOCKBOX_STATELOGGER_H
