@@ -10,6 +10,7 @@
 #include <pins.h>
 #include <qrcode.h>
 #include <services/display.h>
+#include <services/radPerf.h>
 
 #include "displayUtils.h"
 
@@ -66,6 +67,9 @@ void drawPageTask(void *pvParameters) {
     }
 
     if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        // Test Rig builds count and time the page as one frame.
+        RadPerfDraw frame;
+
         // Clear the page area first
         clearPage();
 
@@ -155,6 +159,8 @@ void updateStatusText(const String &statusMessage) {
     updateInProgress = true;
 
     if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        RadPerfDraw frame;
+
         // Clear only a specific area for the status text to avoid overlapping
         // Clear from middle of screen down to button area
         int16_t statusAreaY =

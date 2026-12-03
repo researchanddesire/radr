@@ -10,6 +10,7 @@
 #include <devices/researchAndDesire/ossm/ossm_device.hpp>
 #include <components/LinearRailGraph.h>
 #include <pages/menus.h>
+#include <services/radPerf.h>
 
 using namespace sml;
 
@@ -137,12 +138,16 @@ void drawControllerTask(void *pvParameters)
         lastLeftShoulderState = currentLeftShoulderState;
         lastRightShoulderState = currentRightShoulderState;
 
+        // Test Rig builds count one frame for each pass that redrew a
+        // control. Only the draws are timed, not the pauses between controls.
+        uint32_t drawMicros = 0;
         for (auto &displayObject : device->displayObjects)
         {
             if (controllerExitRequested) break;
-            displayObject->tick();
+            drawMicros += displayObject->tick();
             vTaskDelay(1 / portTICK_PERIOD_MS);
         }
+        if (drawMicros != 0) radPerfFrame(drawMicros);
 
                 vTaskDelay(16 / portTICK_PERIOD_MS); // ~60fps for smooth updating.
 

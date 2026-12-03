@@ -51,6 +51,7 @@ for (auto &displayObject : device->displayObjects) {
 
 - `tick()`
   - Calls `shouldDraw()`; if true, calls `draw()` and updates internal timing/flags.
+  - Returns the microseconds the draw took, or 0 when nothing was redrawn.
 
 Key data provided by `DisplayObject`:
 

@@ -44,6 +44,8 @@ extern "C" esp_err_t esp_crt_bundle_attach(void *conf);
 #if ESP_IDF_VERSION_MAJOR >= 5
 #include <esp_mac.h>
 #endif
+#include "radPerf.h"
+#include "radPerfTasks.h"
 
 namespace {
 // One buffered serial write prevents concurrent task logs from splitting JSON.
@@ -161,6 +163,7 @@ void observeTask(void*) {
             WiFi.SSID() == "IoT_PHB" ? "true" : "false", WiFi.localIP().toString().c_str(),
             internet ? "true" : "false", static_cast<unsigned long>(sampled-lastNetworkMs),
             static_cast<unsigned long>(disconnects.load(std::memory_order_relaxed)));
+        radPerfReport(bootId, radPerfTasks, sizeof(radPerfTasks) / sizeof(radPerfTasks[0]));
         vTaskDelay(pdMS_TO_TICKS(5000));
     }
 }
