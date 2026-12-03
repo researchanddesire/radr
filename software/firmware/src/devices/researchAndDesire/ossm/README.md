@@ -161,6 +161,17 @@ on connect has `"hat": true`. Without that, every screen is as it was.
   again while a mode runs, sets its copy to the same value whenever it asks
   for a mode (`ossm_command::forceOnEntry`).
 
+### When a dial value is sent
+
+The remote keeps the settings as floats and the OSSM's state can report a
+fraction, while the dials and `set:` use whole percents. A setter compares
+the dial value with the rounded setting (`ossm_command::wholePercent`) and
+sends `set:` once for each new whole percent. The same value goes out again
+only when the dial is turned against its end stop, so turning Speed down at 0
+repeats the stop (`ossm_command::shouldWriteSetting`, native test
+`test/test_ossm_command_encoding`). The quarter steps between two detents do
+not send anything (radr#134).
+
 ## RAD BLE Requests (Machine Settings)
 
 The remote's OSSM settings pages use RAD BLE v1 JSON on top of the command

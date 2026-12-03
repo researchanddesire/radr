@@ -1,6 +1,7 @@
 #pragma once
 
 #include <climits>
+#include <cmath>
 #include <string>
 
 // Legacy text commands the RADR writes to the OSSM command characteristic.
@@ -49,6 +50,26 @@ inline int clampPercent(int value) {
 inline std::string set(Setting setting, int value) {
     return std::string("set:") + settingName(setting) + ":" +
            std::to_string(clampPercent(value));
+}
+
+// A setting as the whole percent a dial shows and set: sends. The RADR keeps
+// settings as floats (SettingPercents) and the OSSM's state can report a
+// fraction such as 37.5, while the dials and set: work in whole percents, so
+// a dial value is compared with this, never with the float itself.
+inline int wholePercent(float value) {
+    return static_cast<int>(std::lround(value));
+}
+
+// Whether a dial value is written to the OSSM (radr#134). A new whole percent
+// always is. The same one is written again only when the dial was turned
+// against its end stop (0 or 100), so turning Speed down at 0 repeats the
+// stop. The quarter steps between two detents, a second pass over a change
+// that was already sent, and a setting read from the OSSM as a fraction send
+// nothing. dialMoved is the dial's moved flag, which the caller reads and
+// clears on every call.
+inline bool shouldWriteSetting(int dialValue, float current, bool dialMoved) {
+    if (dialValue != wholePercent(current)) return true;
+    return dialMoved && (dialValue <= 0 || dialValue >= 100);
 }
 
 inline bool isGoTarget(const std::string &mode) {

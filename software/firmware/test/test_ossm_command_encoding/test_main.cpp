@@ -128,6 +128,48 @@ void test_force_limit_the_ossm_sets_on_entering_a_mode() {
     TEST_ASSERT_EQUAL(ossm_command::kForceOff, ossm_command::forceOnEntry(""));
 }
 
+void test_whole_percent_rounds_the_float_setting() {
+    TEST_ASSERT_EQUAL(50, ossm_command::wholePercent(50.0f));
+    TEST_ASSERT_EQUAL(37, ossm_command::wholePercent(37.4f));
+    TEST_ASSERT_EQUAL(38, ossm_command::wholePercent(37.5f));
+    TEST_ASSERT_EQUAL(0, ossm_command::wholePercent(0.2f));
+    TEST_ASSERT_EQUAL(100, ossm_command::wholePercent(99.6f));
+}
+
+void test_a_new_dial_value_is_always_written() {
+    // With or without the moved flag (a RAD BLE write has none).
+    TEST_ASSERT_TRUE(ossm_command::shouldWriteSetting(51, 50.0f, true));
+    TEST_ASSERT_TRUE(ossm_command::shouldWriteSetting(51, 50.0f, false));
+    TEST_ASSERT_TRUE(ossm_command::shouldWriteSetting(0, 1.0f, true));
+    TEST_ASSERT_TRUE(ossm_command::shouldWriteSetting(100, 99.0f, false));
+    // A fraction from the OSSM rounds to another whole percent.
+    TEST_ASSERT_TRUE(ossm_command::shouldWriteSetting(37, 37.6f, true));
+}
+
+void test_the_same_dial_value_is_not_written_twice() {
+    // radr#134: a setter compared the int with the float setting and only
+    // cleared the moved flag when they matched, so one detent sent the same
+    // set: two or three times. The quarter steps between detents and the
+    // second pass over a sent change now send nothing.
+    TEST_ASSERT_FALSE(ossm_command::shouldWriteSetting(51, 51.0f, true));
+    TEST_ASSERT_FALSE(ossm_command::shouldWriteSetting(51, 51.0f, false));
+    TEST_ASSERT_FALSE(ossm_command::shouldWriteSetting(1, 1.0f, true));
+    TEST_ASSERT_FALSE(ossm_command::shouldWriteSetting(99, 99.0f, true));
+    // A fraction read from the OSSM matches the whole percent on the dial.
+    TEST_ASSERT_FALSE(ossm_command::shouldWriteSetting(37, 37.4f, true));
+    TEST_ASSERT_FALSE(ossm_command::shouldWriteSetting(38, 37.5f, false));
+}
+
+void test_turning_against_an_end_stop_repeats_it() {
+    // Turning Speed down at 0 sends the stop again; so does turning a
+    // setting up at 100. Without a dial movement nothing is repeated.
+    TEST_ASSERT_TRUE(ossm_command::shouldWriteSetting(0, 0.0f, true));
+    TEST_ASSERT_TRUE(ossm_command::shouldWriteSetting(0, 0.3f, true));
+    TEST_ASSERT_TRUE(ossm_command::shouldWriteSetting(100, 100.0f, true));
+    TEST_ASSERT_FALSE(ossm_command::shouldWriteSetting(0, 0.0f, false));
+    TEST_ASSERT_FALSE(ossm_command::shouldWriteSetting(100, 100.0f, false));
+}
+
 void test_grammar_copy_rejects_what_the_ossm_rejects() {
     // Sanity check of the copied rules themselves.
     const char *rejected[] = {"set:speed:101", "set:speed:-1", "set:speed:050",
@@ -151,6 +193,10 @@ int main(int, char **) {
     RUN_TEST(test_go_commands_for_known_modes);
     RUN_TEST(test_go_rejects_unknown_or_malformed_modes);
     RUN_TEST(test_force_limit_the_ossm_sets_on_entering_a_mode);
+    RUN_TEST(test_whole_percent_rounds_the_float_setting);
+    RUN_TEST(test_a_new_dial_value_is_always_written);
+    RUN_TEST(test_the_same_dial_value_is_not_written_twice);
+    RUN_TEST(test_turning_against_an_end_stop_repeats_it);
     RUN_TEST(test_grammar_copy_rejects_what_the_ossm_rejects);
     return UNITY_END();
 }
