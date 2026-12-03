@@ -6,6 +6,7 @@
 #include <ArduinoJson.h>
 #include <components/DynamicText.h>
 #include <components/EncoderDial.h>
+#include <components/ForceGauge.h>
 #include <components/LinearRailGraph.h>
 #include <components/TextButton.h>
 #include <esp_wifi.h>
@@ -15,6 +16,7 @@
 #include <structs/SettingPercents.h>
 
 #include "../../device.h"
+#include "force_gauge_logic.h"
 #include "ossm_command_logic.h"
 #include "ossm_mode_follow_logic.h"
 #include "ossm_rad_ble.h"
@@ -30,6 +32,10 @@
 
 #define OSSM_CHARACTERISTIC_UUID_PAIRING "522B443A-4F53-534D-0010-420BADBABE69"
 #define OSSM_CHARACTERISTIC_UUID_STATE "522b443a-4f53-534d-2000-420badbabe69"
+// RAD BLE status notification ("essential"): a short JSON the OSSM sends a few
+// times a second while it changes. With an OSSM HAT it carries the live force
+// reading for the force gauge.
+#define OSSM_CHARACTERISTIC_UUID_STATUS "522b443a-4f53-534d-2010-420badbabe69"
 #define OSSM_CHARACTERISTIC_UUID_PATTERNS "522b443a-4f53-534d-3000-420badbabe69"
 #define OSSM_CHARACTERISTIC_UUID_PATTERN_DESCRIPTION \
     "522b443a-4f53-534d-3010-420badbabe69"
@@ -55,6 +61,13 @@ class OSSM : public Device {
     // The OSSM was sent to streaming, which is not an operationMode: leaving
     // it returns to the last control screen.
     bool streaming = false;
+
+    // The OSSM's live force reading for the force gauge, 0-100 on the Force
+    // Limit's scale; negative until the OSSM sends one (it needs an OSSM HAT
+    // and firmware with the gauge). Written by the BLE notification
+    // callback, read by ForceGauge.
+    std::shared_ptr<std::atomic<int>> forceLoad =
+        std::make_shared<std::atomic<int>>(-1);
 
     // The settings the right dial can adjust. EncoderDial orders its
     // parameters by name, so this is also the order of the tabs and of
@@ -109,6 +122,9 @@ class OSSM : public Device {
             {"patternDescription",
              {NimBLEUUID(OSSM_CHARACTERISTIC_UUID_PATTERN_DESCRIPTION)}},
             {"state", {NimBLEUUID(OSSM_CHARACTERISTIC_UUID_STATE)}},
+            // Subscribed in onConnect, and only for an OSSM with an OSSM
+            // HAT (see subscribeForceGauge).
+            {"status", {NimBLEUUID(OSSM_CHARACTERISTIC_UUID_STATUS)}},
             {"response",
              {.uuid = NimBLEUUID(OSSM_CHARACTERISTIC_UUID_RESPONSE),
               .notifyCallback =
@@ -177,6 +193,8 @@ class OSSM : public Device {
 
         patternNameDisplay =
             draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
+
+        drawForceGauge();
 
         // Create a left encoder dial with Speed parameter
         std::map<String, float *> leftParams = {
@@ -304,6 +322,8 @@ class OSSM : public Device {
                                : nullptr,
                            responseCharacteristic);
         }
+
+        subscribeForceGauge();
 
         // A mode request is a button press on the OSSM. On its error page the
         // first press opens help and the second restarts the OSSM, which then
@@ -936,6 +956,8 @@ class OSSM : public Device {
         patternNameDisplay =
             draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
 
+        drawForceGauge();
+
         // Left encoder dial — Speed (purple)
         std::map<String, float *> leftParams = {
             {"Speed", &this->settings.speed}};
@@ -983,7 +1005,67 @@ class OSSM : public Device {
         patternNameDisplay =
             draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
 
+        // Where the other screens show the stroke on the rail.
+        if (hasHat) {
+            draw<ForceGauge>(forceLoad, &this->settings.force, (int16_t)10,
+                             (int16_t)(Display::PageHeight - 19),
+                             (int16_t)(Display::WIDTH - 20), (int16_t)14);
+        }
+
         drawRightDial(-1);  // centered: there is no speed dial beside it
+    }
+
+    // The force gauge between the two dials, one pixel per percent. Only an
+    // OSSM with an OSSM HAT has a force reading.
+    void drawForceGauge() {
+        if (!hasHat) return;
+        draw<ForceGauge>(forceLoad, &this->settings.force,
+                         (int16_t)(DISPLAY_WIDTH / 2 - 51),
+                         (int16_t)(Display::PageY + 74), (int16_t)102,
+                         (int16_t)14);
+    }
+
+    // Asks the OSSM for its status notifications, which carry the live force
+    // reading ("forceLoad") when it has an OSSM HAT. Not asked of an OSSM
+    // without one, so nothing changes on that link. OSSM firmware from
+    // before the gauge sends the notification without a reading, and the
+    // gauge then stays hidden.
+    void subscribeForceGauge() {
+        forceLoad->store(-1);
+        if (!hasHat || connectionAborted()) return;
+        auto status = characteristics.find("status");
+        if (status == characteristics.end()) return;
+        NimBLERemoteCharacteristic *characteristic =
+            status->second.pCharacteristic;
+        if (characteristic == nullptr || !characteristic->canNotify()) return;
+        std::shared_ptr<std::atomic<int>> reading = forceLoad;
+        // Runs on the BLE task for every notification: no allocation, no
+        // JSON document (force_gauge::readInt).
+        const bool subscribed = characteristic->subscribe(
+            true, NotifyGate::wrap(
+                      notifyGate,
+                      [reading](NimBLERemoteCharacteristic *, uint8_t *data,
+                                size_t length, bool) {
+                          int value = 0;
+                          if (force_gauge::readInt(
+                                  reinterpret_cast<const char *>(data), length,
+                                  "forceLoad", value)) {
+                              reading->store(force_gauge::clampPercent(value));
+                          }
+                      }));
+        if (!subscribed) {
+            ESP_LOGW(TAG, "No force gauge: subscribe failed");
+            return;
+        }
+        // The OSSM notifies only when something changes. Read the value it
+        // holds now, so the gauge is there before the OSSM next moves.
+        const std::string held = readString("status");
+        int value = 0;
+        if (force_gauge::readInt(held.c_str(), held.size(), "forceLoad",
+                                 value) &&
+            forceLoad->load() < 0) {
+            forceLoad->store(force_gauge::clampPercent(value));
+        }
     }
 
     // One tab per right dial setting across the top of the page, and the
