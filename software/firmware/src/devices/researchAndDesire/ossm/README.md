@@ -155,6 +155,22 @@ on connect has `"hat": true`. Without that, every screen is as it was.
   changed like the others and sent as `set:force:<0-100>`; the dial shows 100
   as "Off". Simple Penetration gains Force and Stroke tabs. Streaming shows
   a Force Limit dial instead of the text page.
+- **The force gauge** is a bar that fills with the OSSM's live force reading,
+  with a tick at the force limit (`components/ForceGauge.h`). Both are 0 to
+  100 on one scale, so the OSSM backs off where the fill reaches the tick;
+  there is no tick while the limit is off. It sits between the two dials on
+  the Stroke Engine, Warm Up Mode and Simple Penetration screens and under
+  the dial on the streaming screen. The reading is `forceLoad` in the OSSM's
+  RAD BLE status notification (characteristic `...2010...`), which the remote
+  subscribes to on connect, only for an OSSM with an OSSM HAT, and reads once
+  so the gauge is there before the OSSM moves. That characteristic is looked
+  up after every other one, not through `characteristics` (see
+  `subscribeForceGauge` for why the order matters). The notification arrives when
+  the OSSM's status changes, four times a second at most; the callback reads
+  the one number without building a JSON document
+  (`force_gauge::readInt`). OSSM firmware from before the gauge sends no
+  reading, and the gauge stays hidden. The tick follows the remote's own copy
+  of the limit, so it moves with the dial.
 - The OSSM resets the limit each time it enters a mode: to 100 in Stroke
   Engine, Simple Penetration and streaming, to 30 in Warm Up Mode. The remote
   reads `force` from the state on connect and, as it never reads the state
