@@ -218,11 +218,11 @@ class OSSM : public Device {
             this->settings.force = ossmStateForce(state);
 
             ESP_LOGI(TAG,
-                     "UPDATED SETTINGS: Speed: %d, Stroke: %d, Sensation: %d, "
-                     "Depth: %d, Pattern: %d",
+                     "UPDATED SETTINGS: Speed: %.1f, Stroke: %.1f, "
+                     "Sensation: %.1f, Depth: %.1f, Pattern: %d",
                      this->settings.speed, this->settings.stroke,
                      this->settings.sensation, this->settings.depth,
-                     this->settings.pattern);
+                     static_cast<int>(this->settings.pattern));
         };
         // The long read can come back mixed or cut short (see readOssmState).
         // It is the only place the OSSM HAT shows, so a failed read is tried
@@ -559,10 +559,12 @@ class OSSM : public Device {
     }
 
     // Helper functions.
+    // Each setter reads and clears its dial's moved flag on every call, and
+    // sends only what ossm_command::shouldWriteSetting allows: a new whole
+    // percent, or the same one turned against the dial's end stop (radr#134).
     bool setSpeed(int speed) {
-        // Send if value changed OR if encoder has moved
-        // (even if sent value claims to be the same as previous)
-        if (speed == settings.speed && !hasLeftEncoderChanged(true)) {
+        if (!ossm_command::shouldWriteSetting(speed, settings.speed,
+                                              hasLeftEncoderChanged(true))) {
             return true;
         }
         settings.speed = speed;
@@ -574,9 +576,8 @@ class OSSM : public Device {
     float getDepth() { return constrain(settings.depth, 0.0f, 100.0f); }
 
     bool setDepth(int depth) {
-        // Send if value changed OR if encoder has moved
-        // (even if sent value claims to be the same as previous)
-        if (depth == settings.depth && !hasRightEncoderChanged(true)) {
+        if (!ossm_command::shouldWriteSetting(depth, settings.depth,
+                                              hasRightEncoderChanged(true))) {
             return true;
         }
         settings.depth = depth;
@@ -587,9 +588,8 @@ class OSSM : public Device {
     float getStroke() { return constrain(settings.stroke, 0.0f, 100.0f); }
 
     bool setStroke(int stroke) {
-        // Send if value changed OR if encoder has moved
-        // (even if sent value claims to be the same as previous)
-        if (stroke == settings.stroke && !hasRightEncoderChanged(true)) {
+        if (!ossm_command::shouldWriteSetting(stroke, settings.stroke,
+                                              hasRightEncoderChanged(true))) {
             return true;
         }
         settings.stroke = stroke;
@@ -598,9 +598,8 @@ class OSSM : public Device {
     }
 
     bool setSensation(int sensation) {
-        // Send if value changed OR if encoder has moved (even if value stayed
-        // same due to boundaries)
-        if (sensation == settings.sensation && !hasRightEncoderChanged(true)) {
+        if (!ossm_command::shouldWriteSetting(sensation, settings.sensation,
+                                              hasRightEncoderChanged(true))) {
             return true;
         }
         settings.sensation = sensation;
@@ -611,9 +610,8 @@ class OSSM : public Device {
     // Force limit in percent; 100 is no limit. Only on the dial when the OSSM
     // has an OSSM HAT.
     bool setForce(int force) {
-        // Send if value changed OR if encoder has moved
-        // (even if sent value claims to be the same as previous)
-        if (force == settings.force && !hasRightEncoderChanged(true)) {
+        if (!ossm_command::shouldWriteSetting(force, settings.force,
+                                              hasRightEncoderChanged(true))) {
             return true;
         }
         settings.force = force;
@@ -672,12 +670,16 @@ class OSSM : public Device {
         return RIGHT_SETTINGS[static_cast<uint8_t>(setting)];
     }
 
+    // The dials take the whole percent the setters compare with, so a
+    // setting read from the OSSM as a fraction is not written back on entry.
     void syncRightEncoder() {
-        rightEncoder.setEncoderValue(
-            settings.*rightInfo(focusedRightSetting()).value);
+        rightEncoder.setEncoderValue(ossm_command::wholePercent(
+            settings.*rightInfo(focusedRightSetting()).value));
     };
 
-    void syncLeftEncoder() { leftEncoder.setEncoderValue(settings.speed); }
+    void syncLeftEncoder() {
+        leftEncoder.setEncoderValue(ossm_command::wholePercent(settings.speed));
+    }
 
     void onLeftBumperClick() override { stepRightSetting(-1); }
 
