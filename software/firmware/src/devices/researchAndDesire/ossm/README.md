@@ -163,7 +163,9 @@ on connect has `"hat": true`. Without that, every screen is as it was.
   the dial on the streaming screen. The reading is `forceLoad` in the OSSM's
   RAD BLE status notification (characteristic `...2010...`), which the remote
   subscribes to on connect, only for an OSSM with an OSSM HAT, and reads once
-  so the gauge is there before the OSSM moves. The notification arrives when
+  so the gauge is there before the OSSM moves. That characteristic is looked
+  up after every other one, not through `characteristics` (see
+  `subscribeForceGauge` for why the order matters). The notification arrives when
   the OSSM's status changes, four times a second at most; the callback reads
   the one number without building a JSON document
   (`force_gauge::readInt`). OSSM firmware from before the gauge sends no

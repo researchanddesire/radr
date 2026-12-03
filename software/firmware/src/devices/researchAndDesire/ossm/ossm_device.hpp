@@ -122,9 +122,6 @@ class OSSM : public Device {
             {"patternDescription",
              {NimBLEUUID(OSSM_CHARACTERISTIC_UUID_PATTERN_DESCRIPTION)}},
             {"state", {NimBLEUUID(OSSM_CHARACTERISTIC_UUID_STATE)}},
-            // Subscribed in onConnect, and only for an OSSM with an OSSM
-            // HAT (see subscribeForceGauge).
-            {"status", {NimBLEUUID(OSSM_CHARACTERISTIC_UUID_STATUS)}},
             {"response",
              {.uuid = NimBLEUUID(OSSM_CHARACTERISTIC_UUID_RESPONSE),
               .notifyCallback =
@@ -1030,18 +1027,32 @@ class OSSM : public Device {
     // without one, so nothing changes on that link. OSSM firmware from
     // before the gauge sends the notification without a reading, and the
     // gauge then stays hidden.
+    //
+    // The status characteristic is not in `characteristics`: it is looked up
+    // here, after all of those. NimBLE-Arduino 2.4.0 searches for a
+    // characteristic's subscription descriptor (CCCD) up to the handle of
+    // the characteristic it discovered next, and `characteristics` is
+    // discovered in hash order, not handle order. Discovered in the middle,
+    // the search can end before it starts, and subscribe() then reports
+    // success without subscribing. Discovered last, the search runs to the
+    // end of the service.
     void subscribeForceGauge() {
         forceLoad->store(-1);
-        if (!hasHat || connectionAborted()) return;
-        auto status = characteristics.find("status");
-        if (status == characteristics.end()) return;
-        NimBLERemoteCharacteristic *characteristic =
-            status->second.pCharacteristic;
-        if (characteristic == nullptr || !characteristic->canNotify()) return;
+        if (!hasHat || connectionAborted() || pService == nullptr) return;
+        NimBLERemoteCharacteristic *status = pService->getCharacteristic(
+            NimBLEUUID(OSSM_CHARACTERISTIC_UUID_STATUS));
+        if (status == nullptr || !status->canNotify() || !status->canRead()) {
+            return;
+        }
+        // subscribe() is true even without a descriptor to write to.
+        if (status->getDescriptor(NimBLEUUID((uint16_t)0x2902)) == nullptr) {
+            ESP_LOGW(TAG, "No force gauge: status has no subscription");
+            return;
+        }
         std::shared_ptr<std::atomic<int>> reading = forceLoad;
         // Runs on the BLE task for every notification: no allocation, no
         // JSON document (force_gauge::readInt).
-        const bool subscribed = characteristic->subscribe(
+        const bool subscribed = status->subscribe(
             true, NotifyGate::wrap(
                       notifyGate,
                       [reading](NimBLERemoteCharacteristic *, uint8_t *data,
@@ -1059,10 +1070,10 @@ class OSSM : public Device {
         }
         // The OSSM notifies only when something changes. Read the value it
         // holds now, so the gauge is there before the OSSM next moves.
-        const std::string held = readString("status");
+        const NimBLEAttValue held = status->readValue();
         int value = 0;
-        if (force_gauge::readInt(held.c_str(), held.size(), "forceLoad",
-                                 value) &&
+        if (force_gauge::readInt(reinterpret_cast<const char *>(held.data()),
+                                 held.size(), "forceLoad", value) &&
             forceLoad->load() < 0) {
             forceLoad->store(force_gauge::clampPercent(value));
         }
