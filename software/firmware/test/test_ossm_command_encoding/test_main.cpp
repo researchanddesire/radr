@@ -14,6 +14,7 @@ namespace {
 // from OSSM software/firmware/src/command/command_pattern.hpp
 // (isValidBleCommand) plus its value range check (commands.hpp
 // setCommandValue: 0..100 written without leading zeros). Keep in step.
+// go:warmUp and set:force are the force limit additions (OSSM HAT).
 bool startsWith(const std::string &text, const char *prefix) {
     return text.rfind(prefix, 0) == 0;
 }
@@ -30,9 +31,9 @@ bool ossmAccepts(const std::string &command) {
     static const char *const goTargets[] = {"simplePenetration", "strokeEngine",
                                             "streaming",         "menu",
                                             "restart",           "update",
-                                            "pairing"};
-    static const char *const settings[] = {"speed",     "stroke", "depth",
-                                           "sensation", "buffer", "pattern"};
+                                            "pairing",           "warmUp"};
+    static const char *const settings[] = {"speed",  "stroke",  "depth", "sensation",
+                                           "buffer", "pattern", "force"};
     if (startsWith(command, "go:")) {
         for (const char *target : goTargets) {
             if (command.compare(3, std::string::npos, target) == 0) return true;
@@ -66,6 +67,8 @@ void test_set_commands_use_ossm_names() {
                              ossm_command::set(Setting::Sensation, 0).c_str());
     TEST_ASSERT_EQUAL_STRING("set:pattern:3",
                              ossm_command::set(Setting::Pattern, 3).c_str());
+    TEST_ASSERT_EQUAL_STRING("set:force:30",
+                             ossm_command::set(Setting::Force, 30).c_str());
 }
 
 void test_set_values_are_clamped_to_what_the_ossm_accepts() {
@@ -82,8 +85,8 @@ void test_set_values_are_clamped_to_what_the_ossm_accepts() {
 }
 
 void test_every_set_command_is_accepted_by_the_ossm() {
-    const Setting all[] = {Setting::Speed, Setting::Stroke, Setting::Depth,
-                           Setting::Sensation, Setting::Pattern};
+    const Setting all[] = {Setting::Speed,     Setting::Stroke,  Setting::Depth,
+                           Setting::Sensation, Setting::Pattern, Setting::Force};
     for (Setting setting : all) {
         for (int value = -3; value <= 103; value++) {
             const std::string command = ossm_command::set(setting, value);
@@ -95,7 +98,7 @@ void test_every_set_command_is_accepted_by_the_ossm() {
 void test_go_commands_for_known_modes() {
     const char *modes[] = {"strokeEngine", "simplePenetration", "streaming",
                            "menu",         "restart",           "update",
-                           "pairing"};
+                           "pairing",      "warmUp"};
     for (const char *mode : modes) {
         const std::string command = ossm_command::go(mode);
         TEST_ASSERT_EQUAL_STRING((std::string("go:") + mode).c_str(),
@@ -108,12 +111,21 @@ void test_go_rejects_unknown_or_malformed_modes() {
     // The OSSM would answer "fail:" (and old firmware fell back to the menu).
     const char *modes[] = {"",          "strokeengine", "strokeEngine ",
                            "menu\n",    "go:menu",      "stroke Engine",
-                           "streaming:1"};
+                           "streaming:1", "warmup",      "warmUpMode"};
     for (const char *mode : modes) {
         TEST_ASSERT_TRUE_MESSAGE(ossm_command::go(mode).empty(), mode);
     }
     const std::string oversized(600, 'a');
     TEST_ASSERT_TRUE(ossm_command::go(oversized).empty());
+}
+
+void test_force_limit_the_ossm_sets_on_entering_a_mode() {
+    // Off in the regular modes, gentle in Warm Up Mode.
+    TEST_ASSERT_EQUAL(100, ossm_command::forceOnEntry("strokeEngine"));
+    TEST_ASSERT_EQUAL(100, ossm_command::forceOnEntry("simplePenetration"));
+    TEST_ASSERT_EQUAL(100, ossm_command::forceOnEntry("streaming"));
+    TEST_ASSERT_EQUAL(30, ossm_command::forceOnEntry("warmUp"));
+    TEST_ASSERT_EQUAL(ossm_command::kForceOff, ossm_command::forceOnEntry(""));
 }
 
 void test_grammar_copy_rejects_what_the_ossm_rejects() {
@@ -138,6 +150,7 @@ int main(int, char **) {
     RUN_TEST(test_every_set_command_is_accepted_by_the_ossm);
     RUN_TEST(test_go_commands_for_known_modes);
     RUN_TEST(test_go_rejects_unknown_or_malformed_modes);
+    RUN_TEST(test_force_limit_the_ossm_sets_on_entering_a_mode);
     RUN_TEST(test_grammar_copy_rejects_what_the_ossm_rejects);
     return UNITY_END();
 }

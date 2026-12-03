@@ -16,6 +16,31 @@ void test_ready_when_ossm_is_in_the_mode() {
     TEST_ASSERT_TRUE(next("streaming.idle", "streaming", 0) == Step::Ready);
 }
 
+void test_warm_up_mode_is_reached_in_the_stroke_engine_states() {
+    // go:warmUp lands in the Stroke Engine states.
+    TEST_ASSERT_TRUE(next("strokeEngine", "warmUp", 0) == Step::Ready);
+    TEST_ASSERT_TRUE(next("strokeEngine.preflight", "warmUp", 0) == Step::Ready);
+    TEST_ASSERT_TRUE(next("strokeEngine.idle", "warmUp", 1) == Step::Ready);
+    TEST_ASSERT_TRUE(next("strokeEngine.pattern", "warmUp", 0) == Step::Ready);
+    TEST_ASSERT_TRUE(inMode("strokeEngine.idle", "warmUp"));
+    TEST_ASSERT_TRUE(inMode("strokeEngine.idle", "strokeEngine"));
+    TEST_ASSERT_FALSE(inMode("menu.idle", "warmUp"));
+    TEST_ASSERT_FALSE(inMode("simplePenetration.idle", "warmUp"));
+    // The OSSM has no state called warmUp.
+    TEST_ASSERT_FALSE(inMode("warmUp", "warmUp"));
+    TEST_ASSERT_FALSE(inMode("strokeEngine.idle", ""));
+}
+
+void test_warm_up_mode_is_asked_for_again_after_homing() {
+    // The follower sends go:<mode>, so the wanted mode stays "warmUp" and a
+    // repeat after homing is go:warmUp, never go:strokeEngine.
+    TEST_ASSERT_TRUE(next("idle", "warmUp", 0) == Step::WaitForHoming);
+    TEST_ASSERT_TRUE(next("homing.forward", "warmUp", 0) == Step::WaitForHoming);
+    TEST_ASSERT_TRUE(next("menu.idle", "warmUp", 0) == Step::Request);
+    TEST_ASSERT_TRUE(next("menu.idle", "warmUp", kMaxRequests) == Step::GiveUp);
+    TEST_ASSERT_TRUE(next("error.idle", "warmUp", 0) == Step::GiveUp);
+}
+
 void test_waits_while_the_ossm_homes() {
     TEST_ASSERT_TRUE(next("homing", "strokeEngine", 0) == Step::WaitForHoming);
     TEST_ASSERT_TRUE(next("homing.forward", "strokeEngine", 0) == Step::WaitForHoming);
@@ -107,11 +132,17 @@ void test_connect_presses_once_from_the_menu_with_a_follower() {
 void test_connect_presses_twice_only_on_old_firmware_in_the_menu() {
     TEST_ASSERT_EQUAL(ConnectAction::PressTwice,
                       connectAction(true, "menu.idle", "strokeEngine", false));
+    TEST_ASSERT_EQUAL(ConnectAction::PressOnce,
+                      connectAction(true, "menu.idle", "warmUp", true));
+    TEST_ASSERT_EQUAL(ConnectAction::PressOnce,
+                      connectAction(true, "menu.idle", "warmUp", false));
 }
 
 void test_connect_does_nothing_in_the_wanted_mode() {
     TEST_ASSERT_EQUAL(ConnectAction::None,
                       connectAction(true, "strokeEngine.idle", "strokeEngine", true));
+    TEST_ASSERT_EQUAL(ConnectAction::None,
+                      connectAction(true, "strokeEngine.idle", "warmUp", true));
     TEST_ASSERT_EQUAL(ConnectAction::None,
                       connectAction(true, "menu.idle", "", true));
 }
@@ -121,6 +152,8 @@ void test_connect_does_nothing_in_the_wanted_mode() {
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_ready_when_ossm_is_in_the_mode);
+    RUN_TEST(test_warm_up_mode_is_reached_in_the_stroke_engine_states);
+    RUN_TEST(test_warm_up_mode_is_asked_for_again_after_homing);
     RUN_TEST(test_waits_while_the_ossm_homes);
     RUN_TEST(test_requests_the_mode_from_the_menu_after_homing);
     RUN_TEST(test_gives_up_after_the_request_limit);

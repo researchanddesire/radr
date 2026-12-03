@@ -23,10 +23,16 @@ set:stroke:<0-100>       # Stroke length percentage
 set:depth:<0-100>        # Penetration depth percentage
 set:sensation:<0-100>    # Sensation intensity percentage
 set:pattern:<0-6>        # Stroke pattern (0-6)
+set:force:<0-100>        # Force limit percentage, 100 = no limit (OSSM HAT only)
 go:simplePenetration     # Switch to simple penetration mode
 go:strokeEngine          # Switch to stroke engine mode
+go:warmUp                # Switch to Warm Up Mode (OSSM HAT only)
 go:menu                  # Return to main menu
 ```
+
+`set:force` and `go:warmUp` need an OSSM with an OSSM HAT and firmware that
+has the force limit. The remote sends them only when the state reports
+`"hat": true` (see [Force limit and Warm Up Mode](#force-limit-and-warm-up-mode)).
 
 **Responses**:
 
@@ -47,9 +53,16 @@ go:menu                  # Return to main menu
   "stroke": <0-100>,
   "sensation": <0-100>,
   "depth": <0-100>,
-  "pattern": <0-6>
+  "pattern": <0-6>,
+  "hat": <true|false>,
+  "force": <0-100>
 }
 ```
+
+`hat` (an OSSM HAT is installed) and `force` (the force limit, 100 = no
+limit) come from OSSM firmware with the force limit. Older firmware sends
+neither: the remote then reads `hat` as `false` and `force` as `100`
+(`ossmStateHat`, `ossmStateForce` in `ossm_state_parser.hpp`).
 
 **Key States**:
 
@@ -107,9 +120,9 @@ go:menu                  # Return to main menu
 2. Connect and discover service
 3. Subscribe to state notifications
 4. Read initial state and patterns
-5. Request the control mode (`go:strokeEngine` or `go:simplePenetration`),
-   unless the OSSM shows an error page: there a press opens help and the next
-   one restarts the OSSM
+5. Request the control mode (`go:strokeEngine`, `go:warmUp` or
+   `go:simplePenetration`), unless the OSSM shows an error page: there a
+   press opens help and the next one restarts the OSSM
 6. Send commands as needed
 
 ### Modes and homing
@@ -124,6 +137,29 @@ ends (at most 3 times), and stops on an error page, on a menu, restart,
 update or pairing request, on disconnect, or after 150 s. It holds only the
 shared RAD BLE client, never the device, and does nothing on OSSM firmware
 without RAD BLE replies.
+
+### Force limit and Warm Up Mode
+
+An OSSM with an OSSM HAT can limit its stroke force. The limit is a
+percentage; 100 means no limit. The remote offers it only when the state read
+on connect has `"hat": true`. Without that, every screen is as it was.
+
+- **Warm Up Mode** is Stroke Engine with the force limit starting at 30. It
+  is the OSSM menu entry after Stroke Engine and sends `go:warmUp`. The OSSM
+  runs it in its Stroke Engine states (`strokeEngine`, `strokeEngine.idle`,
+  ...), so the follower asks again with `go:warmUp` and treats a
+  `strokeEngine` state as reached (`ossm_mode_follow::inMode`). The remote
+  shows the Stroke Engine controls.
+- **Force Limit** is one more setting on the right dial, between Depth and
+  Sens. (the dial orders its settings by name), with a Force tab. It is
+  changed like the others and sent as `set:force:<0-100>`; the dial shows 100
+  as "Off". Simple Penetration gains Force and Stroke tabs. Streaming shows
+  a Force Limit dial instead of the text page.
+- The OSSM resets the limit each time it enters a mode: to 100 in Stroke
+  Engine, Simple Penetration and streaming, to 30 in Warm Up Mode. The remote
+  reads `force` from the state on connect and, as it never reads the state
+  again while a mode runs, sets its copy to the same value whenever it asks
+  for a mode (`ossm_command::forceOnEntry`).
 
 ## RAD BLE Requests (Machine Settings)
 
