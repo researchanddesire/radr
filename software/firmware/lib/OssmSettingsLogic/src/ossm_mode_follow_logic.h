@@ -90,6 +90,42 @@ inline ConnectAction connectAction(bool stateKnown, const std::string &state,
     return ConnectAction::PressTwice;
 }
 
+/// True when an OSSM in `state` runs a play mode with the settings its state
+/// reports. A mode's preflight page comes before the mode: the OSSM resets
+/// its settings when it leaves that page.
+inline bool isPlaying(const std::string &state) {
+    static const char *const modes[] = {"strokeEngine", "simplePenetration",
+                                        "streaming"};
+    static const std::string preflight = ".preflight";
+    for (const char *mode : modes) {
+        if (!startsWith(state, mode)) continue;
+        return state.size() < preflight.size() ||
+               state.compare(state.size() - preflight.size(),
+                             preflight.size(), preflight) != 0;
+    }
+    return false;
+}
+
+enum class ConnectSettings {
+    Keep,              // the OSSM plays with the settings just read
+    Entry,             // the OSSM resets them on its way into the mode
+    EntryExceptSpeed,  // unknown state: as Entry, but never hide a speed
+};
+
+/// Which settings the RADR shows right after connecting. The OSSM resets its
+/// settings each time it enters a mode (ossm_command::settingsOnEntry) and
+/// the RADR reads them only on connect. An OSSM already playing keeps what
+/// was read. Any other one enters the mode from its menu, now or once the
+/// follower asks, so the RADR takes the entry settings. With an unknown
+/// state the speed is left as it is: showing 0 for an OSSM that is moving
+/// would keep Pause from sending the stop (a dial value that did not change
+/// is not written).
+inline ConnectSettings connectSettings(bool stateKnown,
+                                       const std::string &state) {
+    if (!stateKnown) return ConnectSettings::EntryExceptSpeed;
+    return isPlaying(state) ? ConnectSettings::Keep : ConnectSettings::Entry;
+}
+
 /// State name from a RAD BLE state.read result: {"state":"menu.idle"} or
 /// {"state":{"state":"menu.idle",...}}. False when there is none.
 inline bool parseStateName(const std::string &resultJson, std::string &state) {

@@ -147,6 +147,49 @@ void test_connect_does_nothing_in_the_wanted_mode() {
                       connectAction(true, "menu.idle", "", true));
 }
 
+void test_playing_only_once_the_ossm_is_in_a_mode() {
+    TEST_ASSERT_TRUE(isPlaying("strokeEngine.idle"));
+    TEST_ASSERT_TRUE(isPlaying("strokeEngine.pattern"));
+    TEST_ASSERT_TRUE(isPlaying("simplePenetration.idle"));
+    TEST_ASSERT_TRUE(isPlaying("streaming.idle"));
+    // The settings are reset when the preflight page is left.
+    TEST_ASSERT_FALSE(isPlaying("strokeEngine.preflight"));
+    TEST_ASSERT_FALSE(isPlaying("simplePenetration.preflight"));
+    TEST_ASSERT_FALSE(isPlaying("streaming.preflight"));
+    TEST_ASSERT_FALSE(isPlaying("menu.idle"));
+    TEST_ASSERT_FALSE(isPlaying("homing.forward"));
+    TEST_ASSERT_FALSE(isPlaying("idle"));
+    TEST_ASSERT_FALSE(isPlaying("error.idle"));
+    TEST_ASSERT_FALSE(isPlaying(""));
+}
+
+void test_connect_keeps_the_settings_of_a_playing_ossm() {
+    TEST_ASSERT_EQUAL(ConnectSettings::Keep,
+                      connectSettings(true, "strokeEngine.idle"));
+    TEST_ASSERT_EQUAL(ConnectSettings::Keep,
+                      connectSettings(true, "simplePenetration.idle"));
+    TEST_ASSERT_EQUAL(ConnectSettings::Keep,
+                      connectSettings(true, "streaming.idle"));
+}
+
+void test_connect_takes_the_entry_settings_of_an_ossm_yet_to_enter() {
+    // From the menu the request resets the OSSM's settings; after homing or
+    // preflight the OSSM resets them when it gets there.
+    TEST_ASSERT_EQUAL(ConnectSettings::Entry, connectSettings(true, "menu.idle"));
+    TEST_ASSERT_EQUAL(ConnectSettings::Entry,
+                      connectSettings(true, "homing.forward"));
+    TEST_ASSERT_EQUAL(ConnectSettings::Entry, connectSettings(true, "idle"));
+    TEST_ASSERT_EQUAL(ConnectSettings::Entry,
+                      connectSettings(true, "strokeEngine.preflight"));
+}
+
+void test_connect_never_hides_the_speed_of_an_unknown_state() {
+    TEST_ASSERT_EQUAL(ConnectSettings::EntryExceptSpeed,
+                      connectSettings(false, ""));
+    TEST_ASSERT_EQUAL(ConnectSettings::EntryExceptSpeed,
+                      connectSettings(false, "strokeEngine.idle"));
+}
+
 }  // namespace
 
 int main(int, char **) {
@@ -169,5 +212,9 @@ int main(int, char **) {
     RUN_TEST(test_connect_presses_once_from_the_menu_with_a_follower);
     RUN_TEST(test_connect_presses_twice_only_on_old_firmware_in_the_menu);
     RUN_TEST(test_connect_does_nothing_in_the_wanted_mode);
+    RUN_TEST(test_playing_only_once_the_ossm_is_in_a_mode);
+    RUN_TEST(test_connect_keeps_the_settings_of_a_playing_ossm);
+    RUN_TEST(test_connect_takes_the_entry_settings_of_an_ossm_yet_to_enter);
+    RUN_TEST(test_connect_never_hides_the_speed_of_an_unknown_state);
     return UNITY_END();
 }
