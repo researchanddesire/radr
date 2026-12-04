@@ -355,10 +355,17 @@ class OSSM : public Device {
                 send("command", ossm_command::go(wanted));
                 break;
         }
-        // The OSSM resets its force limit when it enters a mode (see
-        // requestMode). One already in the mode keeps the limit just read.
-        if (!stateKnown || !ossm_mode_follow::inMode(ossmState, wanted)) {
-            settings.force = ossm_command::forceOnEntry(wanted);
+        // The OSSM resets its settings when it enters a mode (see
+        // requestMode). One already playing keeps the settings just read.
+        switch (ossm_mode_follow::connectSettings(stateKnown, ossmState)) {
+            case ossm_mode_follow::ConnectSettings::Keep:
+                break;
+            case ossm_mode_follow::ConnectSettings::Entry:
+                applyEntrySettings(wanted);
+                break;
+            case ossm_mode_follow::ConnectSettings::EntryExceptSpeed:
+                applyEntrySettings(wanted, false);
+                break;
         }
         vTaskDelay(pdMS_TO_TICKS(250));
 
@@ -780,14 +787,27 @@ class OSSM : public Device {
         return false;
     }
 
-    // Asks the OSSM for `mode` and follows it there. The OSSM resets its force
-    // limit on the way in (off, or gentle in Warm Up Mode), so the remote's
-    // copy is reset with it.
+    // Asks the OSSM for `mode` and follows it there. The OSSM resets its
+    // settings on the way in, so the remote's copy is reset with them. The
+    // control screen is drawn after this and takes its dials from the copy.
     void requestMode(const char *mode) {
         streaming = strcmp(mode, "streaming") == 0;
-        settings.force = ossm_command::forceOnEntry(mode);
+        applyEntrySettings(mode);
         send("command", ossm_command::go(mode));
         followWantedMode(mode);
+    }
+
+    // Sets the remote's copy of the settings to what the OSSM starts `mode`
+    // with (ossm_command::settingsOnEntry). Nothing is sent: the OSSM sets
+    // the same values itself when it enters the mode.
+    void applyEntrySettings(const char *mode, bool withSpeed = true) {
+        const ossm_command::EntrySettings entry =
+            ossm_command::settingsOnEntry(mode);
+        if (withSpeed) settings.speed = entry.speed;
+        settings.stroke = entry.stroke;
+        settings.depth = entry.depth;
+        settings.sensation = entry.sensation;
+        settings.force = entry.force;
     }
 
     // Records `mode` as the one the RADR wants and, unless one is running,
@@ -924,11 +944,10 @@ class OSSM : public Device {
         rightEncoder.setBoundaries(0, 100);
         rightEncoder.setAcceleration(50);
 
-        // Reset to match OSSM's resetSettingsSimplePen (speed=0, stroke=0)
-        settings.speed = 0;
-        settings.stroke = 0;
-        leftEncoder.setEncoderValue(0);
-        rightEncoder.setEncoderValue(0);
+        // Speed and Stroke start at 0 when the mode is entered
+        // (applyEntrySettings). Drawing the screen again, after the settings
+        // pages or a reconnect, keeps the values the OSSM is using.
+        syncLeftEncoder();
 
         // Bottom buttons — Menu (left, enabled when paused or at speed 0),
         // Pause/Stop (center)
@@ -976,6 +995,7 @@ class OSSM : public Device {
         RightSetting shown[4];
         const int count = rightSettings(shown);
         rightFocusedIndex = count - 1;
+        syncRightEncoder();
         if (count > 1) drawRightTabs();
         drawRightDial((int16_t)(DISPLAY_WIDTH - 90 - 5));
 

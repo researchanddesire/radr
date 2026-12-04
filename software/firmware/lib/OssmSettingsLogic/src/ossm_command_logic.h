@@ -29,6 +29,31 @@ inline int forceOnEntry(const std::string &mode) {
     return mode == "warmUp" ? kWarmUpForce : kForceOff;
 }
 
+// The settings an OSSM starts a mode with, in percent. The OSSM sets them
+// each time it enters the mode, whatever they were before (OSSM
+// software/firmware/src/ossm/state/actions.cpp:
+// ossmResetSettingsStrokeEngine, ossmResetSettingsSimplePen and
+// ossmResetSettingsStreaming; keep in step). The RADR writes a dial only
+// when it changes, so it takes the same values when it asks for the mode.
+// Otherwise a dial would keep showing a value from an earlier session that
+// the OSSM no longer uses (Test Rig 2026-12-03: the RADR showed Depth 80
+// while the OSSM stroked at depth 10). The pattern is not reset.
+struct EntrySettings {
+    int speed;
+    int stroke;
+    int depth;
+    int sensation;
+    int force;
+};
+
+inline EntrySettings settingsOnEntry(const std::string &mode) {
+    if (mode == "simplePenetration") return {0, 0, 50, 50, kForceOff};
+    if (mode == "streaming") return {0, 50, 50, 50, kForceOff};
+    // Stroke Engine, and Warm Up Mode: Stroke Engine with a gentle force
+    // limit.
+    return {0, 50, 10, 50, forceOnEntry(mode)};
+}
+
 inline const char *settingName(Setting setting) {
     switch (setting) {
         case Setting::Speed: return "speed";

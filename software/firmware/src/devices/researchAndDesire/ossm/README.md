@@ -173,9 +173,35 @@ on connect has `"hat": true`. Without that, every screen is as it was.
   of the limit, so it moves with the dial.
 - The OSSM resets the limit each time it enters a mode: to 100 in Stroke
   Engine, Simple Penetration and streaming, to 30 in Warm Up Mode. The remote
-  reads `force` from the state on connect and, as it never reads the state
-  again while a mode runs, sets its copy to the same value whenever it asks
-  for a mode (`ossm_command::forceOnEntry`).
+  resets its copy with the other settings (see "Settings on entering a mode").
+
+### Settings on entering a mode
+
+The OSSM sets its settings each time it enters a mode, whatever they were
+before:
+
+| Mode | Speed | Stroke | Depth | Sensation | Force limit |
+| --- | --- | --- | --- | --- | --- |
+| Stroke Engine | 0 | 50 | 10 | 50 | 100 (off) |
+| Warm Up Mode | 0 | 50 | 10 | 50 | 30 |
+| Simple Penetration | 0 | 0 | 50 | 50 | 100 (off) |
+| Streaming | 0 | 50 | 50 | 50 | 100 (off) |
+
+The remote reads the state once, on connect, and sends a dial only when it
+changes. So it sets its copy to the same values whenever it asks for a mode
+(`ossm_command::settingsOnEntry`, which mirrors the OSSM's reset functions in
+`software/firmware/src/ossm/state/actions.cpp`; keep the two in step). Nothing
+is sent for this, and the control screen is drawn afterwards from the copy.
+The pattern is not reset.
+
+On connect the remote keeps the settings it just read when the OSSM is
+already in a play mode, and takes the entry settings when the OSSM has yet to
+enter one (`ossm_mode_follow::connectSettings`). If the state cannot be read,
+it takes them too but leaves Speed alone: a Speed shown as 0 is not sent
+again, so Pause would not stop an OSSM that is moving.
+
+Simple Penetration has no depth on the remote. Its stroke bar is drawn with
+depth 100.
 
 ### When a dial value is sent
 
