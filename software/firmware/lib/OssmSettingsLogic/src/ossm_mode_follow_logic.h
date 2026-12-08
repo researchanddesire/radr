@@ -49,8 +49,11 @@ inline bool isHoming(const std::string &state) {
 /// request is a press of the OSSM's button. On the error page the first
 /// press opens help and the second restarts the OSSM (two picks from the
 /// RADR menu restarted an OSSM on both test rigs, 2026-12-09); on the
-/// "update available" page a press starts the install.
+/// "update available" page a press starts the install. The two update
+/// result pages ("no update", "update failed") are the exception: a press
+/// there only goes back to the menu, which is where a mode is asked for.
 inline bool neverPress(const std::string &state) {
+    if (state == "update.idle" || state == "update.failed") return false;
     return startsWith(state, "error") || startsWith(state, "update") ||
            startsWith(state, "restart");
 }
@@ -148,6 +151,17 @@ constexpr uint32_t kMenuStateFreshMs = 2000;
 inline bool menuCommandNeeded(bool stateKnown, const std::string &state,
                               uint32_t ageMs) {
     return !(stateKnown && ageMs <= kMenuStateFreshMs && isHoming(state));
+}
+
+/// True when the RADR should read the OSSM's state again before deciding
+/// about go:menu. The follower reads the state only while a mode is wanted,
+/// and opening the RADR menu clears the wanted mode, so the last read grows
+/// old while the OSSM is still homing. Without this, the second menu opening
+/// during one home (Settings and back) sent go:menu and cancelled the home.
+/// Only a last read that said "homing" is worth the round trip.
+inline bool menuStateReadNeeded(bool stateKnown, const std::string &state,
+                                uint32_t ageMs) {
+    return stateKnown && isHoming(state) && ageMs > kMenuStateFreshMs;
 }
 
 /// True when an OSSM in `state` runs a play mode with the settings its state

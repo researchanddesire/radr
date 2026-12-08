@@ -303,6 +303,33 @@ void test_menu_command_is_sent_in_every_other_state() {
     }
 }
 
+void test_update_result_pages_are_pressed_back_to_the_menu() {
+    // "No update" and "update failed" leave for the menu on a press.
+    TEST_ASSERT_FALSE(neverPress("update.idle"));
+    TEST_ASSERT_FALSE(neverPress("update.failed"));
+    TEST_ASSERT_TRUE(next("update.idle", "strokeEngine", 0) == Step::Request);
+    TEST_ASSERT_TRUE(pickAction(true, "update.failed", "strokeEngine") == PickAction::Press);
+    TEST_ASSERT_TRUE(connectAction(true, "update.idle", "strokeEngine", true) ==
+                     ConnectAction::PressOnce);
+    // The bare "update" state is on its way to a check: still never pressed.
+    TEST_ASSERT_TRUE(neverPress("update"));
+}
+
+void test_an_old_homing_read_is_refreshed_before_go_menu() {
+    TEST_ASSERT_TRUE(menuStateReadNeeded(true, "homing.forward", kMenuStateFreshMs + 1));
+    TEST_ASSERT_TRUE(menuStateReadNeeded(true, "idle", 60000));
+    // A fresh one is used as it is, and nothing else is worth a read.
+    TEST_ASSERT_FALSE(menuStateReadNeeded(true, "homing.forward", kMenuStateFreshMs));
+    TEST_ASSERT_FALSE(menuStateReadNeeded(true, "menu.idle", 60000));
+    TEST_ASSERT_FALSE(menuStateReadNeeded(true, "strokeEngine.idle", 60000));
+    TEST_ASSERT_FALSE(menuStateReadNeeded(false, "homing.forward", 60000));
+    // The refreshed read (age 0) then decides: still homing, no go:menu.
+    TEST_ASSERT_FALSE(menuCommandNeeded(true, "homing.backward", 0));
+    TEST_ASSERT_TRUE(menuCommandNeeded(true, "menu.idle", 0));
+    // A refresh that got no answer leaves the state unknown: go:menu is sent.
+    TEST_ASSERT_TRUE(menuCommandNeeded(false, "homing.forward", 0));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_ready_when_ossm_is_in_the_mode);
@@ -338,5 +365,7 @@ int main(int, char **) {
     RUN_TEST(test_menu_command_is_skipped_only_while_the_ossm_is_known_to_home);
     RUN_TEST(test_menu_command_is_sent_when_the_state_is_old_or_unknown);
     RUN_TEST(test_menu_command_is_sent_in_every_other_state);
+    RUN_TEST(test_update_result_pages_are_pressed_back_to_the_menu);
+    RUN_TEST(test_an_old_homing_read_is_refreshed_before_go_menu);
     return UNITY_END();
 }

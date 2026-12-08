@@ -220,8 +220,11 @@ class OSSM : public Device {
                      // enter controls
     }
 
-    void onConnect() override {
-        // when we connect, pull the current state from the device
+    // Takes the settings the OSSM is using from its state characteristic.
+    // The long read can come back mixed or cut short (see readOssmState), so
+    // it is tried up to `attempts` times. It is the only place the OSSM HAT
+    // shows. False when no read parsed.
+    bool readOssmSettings(int attempts) {
         const auto applyState = [this](const JsonObject &state) {
             this->settings.speed = state["speed"].as<float>();
             this->settings.stroke = state["stroke"].as<float>();
@@ -239,13 +242,17 @@ class OSSM : public Device {
                      this->settings.sensation, this->settings.depth,
                      static_cast<int>(this->settings.pattern));
         };
-        // The long read can come back mixed or cut short (see readOssmState).
-        // It is the only place the OSSM HAT shows, so a failed read is tried
-        // again.
-        for (int attempt = 0; attempt < 3 && !connectionAborted(); attempt++) {
+        for (int attempt = 0; attempt < attempts && !connectionAborted();
+             attempt++) {
             if (attempt > 0) vTaskDelay(pdMS_TO_TICKS(200));
-            if (readJson<JsonObject>("state", applyState)) break;
+            if (readJson<JsonObject>("state", applyState)) return true;
         }
+        return false;
+    }
+
+    void onConnect() override {
+        // when we connect, pull the current state from the device
+        readOssmSettings(3);
 
         if (isFirstConnect || menu.empty()) {
             // And then we pull the patterns from the device
@@ -465,7 +472,15 @@ class OSSM : public Device {
         // Not while the OSSM homes: see ossm_mode_follow::menuCommandNeeded.
         std::string ossmState;
         uint32_t ageMs = 0;
-        const bool stateKnown = radBle->lastStateName(ossmState, ageMs);
+        bool stateKnown = radBle->lastStateName(ossmState, ageMs);
+        // The last read said "homing" but is old: ask again before deciding.
+        if (ossm_mode_follow::menuStateReadNeeded(stateKnown, ossmState,
+                                                  ageMs) &&
+            radBle->isAvailable()) {
+            stateKnown = radBle->readStateName(
+                ossmState, ossm_mode_follow::kPickStateReadMs);
+            ageMs = 0;
+        }
         if (!ossm_mode_follow::menuCommandNeeded(stateKnown, ossmState,
                                                  ageMs)) {
             ESP_LOGI(TAG, "OSSM is homing (%s); go:menu not sent",
@@ -812,8 +827,17 @@ class OSSM : public Device {
                                   ossm_mode_follow::kPickStateReadMs);
         const PickAction action =
             ossm_mode_follow::pickAction(stateKnown, ossmState, mode);
-        // An OSSM already in the mode keeps its settings.
-        if (action != PickAction::AlreadyThere) applyEntrySettings(mode);
+        // An OSSM already in the mode keeps its settings, so the remote
+        // takes them from it: its own copy can be old (the mode was entered
+        // from the OSSM's knob or another remote), and a dial that starts
+        // at an old speed sends that speed on its first click. If they
+        // cannot be read, everything but the speed is reset, as for an
+        // unknown state on connect.
+        if (action != PickAction::AlreadyThere) {
+            applyEntrySettings(mode);
+        } else if (!readOssmSettings(2)) {
+            applyEntrySettings(mode, false);
+        }
         if (action == PickAction::Press) {
             send("command", ossm_command::go(mode));
         } else {
