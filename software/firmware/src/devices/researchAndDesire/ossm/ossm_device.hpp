@@ -462,6 +462,16 @@ class OSSM : public Device {
 
     void onMenuOpen() override {
         radBle->setWantedMode(nullptr);
+        // Not while the OSSM homes: see ossm_mode_follow::menuCommandNeeded.
+        std::string ossmState;
+        uint32_t ageMs = 0;
+        const bool stateKnown = radBle->lastStateName(ossmState, ageMs);
+        if (!ossm_mode_follow::menuCommandNeeded(stateKnown, ossmState,
+                                                 ageMs)) {
+            ESP_LOGI(TAG, "OSSM is homing (%s); go:menu not sent",
+                     ossmState.c_str());
+            return;
+        }
         send("command", "go:menu");
     }
 
@@ -769,11 +779,7 @@ class OSSM : public Device {
         for (int attempt = 0; attempt < 3 && !connectionAborted(); attempt++) {
             if (attempt > 0) vTaskDelay(pdMS_TO_TICKS(400));
             if (radBle->isAvailable()) {
-                const ossm_rad_ble::Reply reply =
-                    radBle->request("state.read", nullptr);
-                if (reply.ok &&
-                    ossm_mode_follow::parseStateName(reply.resultJson, state))
-                    return true;
+                if (radBle->readStateName(state)) return true;
                 continue;
             }
             const std::string json = readString("state");
@@ -790,10 +796,30 @@ class OSSM : public Device {
     // Asks the OSSM for `mode` and follows it there. The OSSM resets its
     // settings on the way in, so the remote's copy is reset with them. The
     // control screen is drawn after this and takes its dials from the copy.
+    //
+    // The request is a button press on the OSSM, so the OSSM's state is read
+    // first (ossm_mode_follow::pickAction): nothing is sent to an error or
+    // update page, and while the OSSM homes the follower asks once homing
+    // has ended. OSSM firmware without RAD BLE replies, or one that does not
+    // answer in time, gets the press as before.
     void requestMode(const char *mode) {
+        using ossm_mode_follow::PickAction;
         streaming = strcmp(mode, "streaming") == 0;
-        applyEntrySettings(mode);
-        send("command", ossm_command::go(mode));
+        std::string ossmState;
+        const bool stateKnown =
+            radBle->isAvailable() &&
+            radBle->readStateName(ossmState,
+                                  ossm_mode_follow::kPickStateReadMs);
+        const PickAction action =
+            ossm_mode_follow::pickAction(stateKnown, ossmState, mode);
+        // An OSSM already in the mode keeps its settings.
+        if (action != PickAction::AlreadyThere) applyEntrySettings(mode);
+        if (action == PickAction::Press) {
+            send("command", ossm_command::go(mode));
+        } else {
+            ESP_LOGW(TAG, "OSSM shows %s; not requesting %s now",
+                     ossmState.c_str(), mode);
+        }
         followWantedMode(mode);
     }
 
@@ -855,10 +881,8 @@ class OSSM : public Device {
                 mode = wanted;
                 requests = 0;
             }
-            const ossm_rad_ble::Reply reply = client->request("state.read", nullptr);
             std::string state;
-            if (!reply.ok ||
-                !ossm_mode_follow::parseStateName(reply.resultJson, state)) {
+            if (!client->readStateName(state)) {
                 if (++failedReads >= 5) break;
                 vTaskDelay(pdMS_TO_TICKS(1000));
                 continue;
@@ -877,6 +901,10 @@ class OSSM : public Device {
                 vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kHomingPollMs));
                 continue;
             }
+            // The RADR menu may have opened while the state was being read
+            // (it clears the wanted mode and sends go:menu). A request sent
+            // now would start the mode, or a second home, behind the menu.
+            if (client->wantedMode() != mode) continue;
             ESP_LOGI("OSSM_FOLLOW", "OSSM %s: asking for %s again", state.c_str(),
                      mode.c_str());
             const std::string command = ossm_command::go(mode);
