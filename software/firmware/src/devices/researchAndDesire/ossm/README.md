@@ -138,6 +138,22 @@ update or pairing request, on disconnect, or after 150 s. It holds only the
 shared RAD BLE client, never the device, and does nothing on OSSM firmware
 without RAD BLE replies.
 
+A mode request is a press of the OSSM's button, so the remote reads the
+OSSM's state before it sends one, both on connect and when a mode is picked
+from the menu (`connectAction`, `pickAction`):
+
+- While the OSSM homes nothing is sent. The follower asks once homing ends.
+- On the error page, "update available", a running check or install, and the
+  restart page nothing is sent, ever (`neverPress`). Two presses on the error
+  page restart the OSSM. The "no update" and "update failed" pages are
+  pressed: a press there only goes back to the OSSM menu.
+- An OSSM already in the mode is left alone.
+
+The remote sends `go:menu` each time its own menu opens. It skips it while
+the OSSM is known to be homing (`menuCommandNeeded`), because on OSSM firmware
+up to 1.0.77 that cancels the home. If the last state read said "homing" but
+is more than 2 s old, the state is read again first (`menuStateReadNeeded`).
+
 ### Force limit and Warm Up Mode
 
 An OSSM with an OSSM HAT can limit its stroke force. The limit is a
@@ -199,6 +215,10 @@ already in a play mode, and takes the entry settings when the OSSM has yet to
 enter one (`ossm_mode_follow::connectSettings`). If the state cannot be read,
 it takes them too but leaves Speed alone: a Speed shown as 0 is not sent
 again, so Pause would not stop an OSSM that is moving.
+
+When a mode is picked and the OSSM is already in it, the remote reads the
+settings again instead of taking the entry settings: the OSSM did not reset
+them, and the remote's copy can be old.
 
 Simple Penetration has no depth on the remote. Its stroke bar is drawn with
 depth 100.
