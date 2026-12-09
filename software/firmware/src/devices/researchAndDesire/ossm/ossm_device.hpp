@@ -6,6 +6,7 @@
 #include <ArduinoJson.h>
 #include <components/DynamicText.h>
 #include <components/EncoderDial.h>
+#include <components/ForceGauge.h>
 #include <components/LinearRailGraph.h>
 #include <components/TextButton.h>
 #include <esp_wifi.h>
@@ -15,6 +16,7 @@
 #include <structs/SettingPercents.h>
 
 #include "../../device.h"
+#include "force_gauge_logic.h"
 #include "ossm_command_logic.h"
 #include "ossm_mode_follow_logic.h"
 #include "ossm_rad_ble.h"
@@ -30,6 +32,10 @@
 
 #define OSSM_CHARACTERISTIC_UUID_PAIRING "522B443A-4F53-534D-0010-420BADBABE69"
 #define OSSM_CHARACTERISTIC_UUID_STATE "522b443a-4f53-534d-2000-420badbabe69"
+// RAD BLE status notification ("essential"): a short JSON the OSSM sends a few
+// times a second while it changes. With an OSSM HAT it carries the live force
+// reading for the force gauge.
+#define OSSM_CHARACTERISTIC_UUID_STATUS "522b443a-4f53-534d-2010-420badbabe69"
 #define OSSM_CHARACTERISTIC_UUID_PATTERNS "522b443a-4f53-534d-3000-420badbabe69"
 #define OSSM_CHARACTERISTIC_UUID_PATTERN_DESCRIPTION \
     "522b443a-4f53-534d-3010-420badbabe69"
@@ -55,6 +61,13 @@ class OSSM : public Device {
     // The OSSM was sent to streaming, which is not an operationMode: leaving
     // it returns to the last control screen.
     bool streaming = false;
+
+    // The OSSM's live force reading for the force gauge, 0-100 on the Force
+    // Limit's scale; negative until the OSSM sends one (it needs an OSSM HAT
+    // and firmware with the gauge). Written by the BLE notification
+    // callback, read by ForceGauge.
+    std::shared_ptr<std::atomic<int>> forceLoad =
+        std::make_shared<std::atomic<int>>(-1);
 
     // The settings the right dial can adjust. EncoderDial orders its
     // parameters by name, so this is also the order of the tabs and of
@@ -178,6 +191,8 @@ class OSSM : public Device {
         patternNameDisplay =
             draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
 
+        drawForceGauge();
+
         // Create a left encoder dial with Speed parameter
         std::map<String, float *> leftParams = {
             {"Speed", &this->settings.speed}};
@@ -205,8 +220,11 @@ class OSSM : public Device {
                      // enter controls
     }
 
-    void onConnect() override {
-        // when we connect, pull the current state from the device
+    // Takes the settings the OSSM is using from its state characteristic.
+    // The long read can come back mixed or cut short (see readOssmState), so
+    // it is tried up to `attempts` times. It is the only place the OSSM HAT
+    // shows. False when no read parsed.
+    bool readOssmSettings(int attempts) {
         const auto applyState = [this](const JsonObject &state) {
             this->settings.speed = state["speed"].as<float>();
             this->settings.stroke = state["stroke"].as<float>();
@@ -218,19 +236,23 @@ class OSSM : public Device {
             this->settings.force = ossmStateForce(state);
 
             ESP_LOGI(TAG,
-                     "UPDATED SETTINGS: Speed: %d, Stroke: %d, Sensation: %d, "
-                     "Depth: %d, Pattern: %d",
+                     "UPDATED SETTINGS: Speed: %.1f, Stroke: %.1f, "
+                     "Sensation: %.1f, Depth: %.1f, Pattern: %d",
                      this->settings.speed, this->settings.stroke,
                      this->settings.sensation, this->settings.depth,
-                     this->settings.pattern);
+                     static_cast<int>(this->settings.pattern));
         };
-        // The long read can come back mixed or cut short (see readOssmState).
-        // It is the only place the OSSM HAT shows, so a failed read is tried
-        // again.
-        for (int attempt = 0; attempt < 3 && !connectionAborted(); attempt++) {
+        for (int attempt = 0; attempt < attempts && !connectionAborted();
+             attempt++) {
             if (attempt > 0) vTaskDelay(pdMS_TO_TICKS(200));
-            if (readJson<JsonObject>("state", applyState)) break;
+            if (readJson<JsonObject>("state", applyState)) return true;
         }
+        return false;
+    }
+
+    void onConnect() override {
+        // when we connect, pull the current state from the device
+        readOssmSettings(3);
 
         if (isFirstConnect || menu.empty()) {
             // And then we pull the patterns from the device
@@ -305,6 +327,8 @@ class OSSM : public Device {
                            responseCharacteristic);
         }
 
+        subscribeForceGauge();
+
         // A mode request is a button press on the OSSM. On its error page the
         // first press opens help and the second restarts the OSSM, which then
         // homes again and drops this connection. So the RADR presses only
@@ -338,10 +362,17 @@ class OSSM : public Device {
                 send("command", ossm_command::go(wanted));
                 break;
         }
-        // The OSSM resets its force limit when it enters a mode (see
-        // requestMode). One already in the mode keeps the limit just read.
-        if (!stateKnown || !ossm_mode_follow::inMode(ossmState, wanted)) {
-            settings.force = ossm_command::forceOnEntry(wanted);
+        // The OSSM resets its settings when it enters a mode (see
+        // requestMode). One already playing keeps the settings just read.
+        switch (ossm_mode_follow::connectSettings(stateKnown, ossmState)) {
+            case ossm_mode_follow::ConnectSettings::Keep:
+                break;
+            case ossm_mode_follow::ConnectSettings::Entry:
+                applyEntrySettings(wanted);
+                break;
+            case ossm_mode_follow::ConnectSettings::EntryExceptSpeed:
+                applyEntrySettings(wanted, false);
+                break;
         }
         vTaskDelay(pdMS_TO_TICKS(250));
 
@@ -438,6 +469,24 @@ class OSSM : public Device {
 
     void onMenuOpen() override {
         radBle->setWantedMode(nullptr);
+        // Not while the OSSM homes: see ossm_mode_follow::menuCommandNeeded.
+        std::string ossmState;
+        uint32_t ageMs = 0;
+        bool stateKnown = radBle->lastStateName(ossmState, ageMs);
+        // The last read said "homing" but is old: ask again before deciding.
+        if (ossm_mode_follow::menuStateReadNeeded(stateKnown, ossmState,
+                                                  ageMs) &&
+            radBle->isAvailable()) {
+            stateKnown = radBle->readStateName(
+                ossmState, ossm_mode_follow::kPickStateReadMs);
+            ageMs = 0;
+        }
+        if (!ossm_mode_follow::menuCommandNeeded(stateKnown, ossmState,
+                                                 ageMs)) {
+            ESP_LOGI(TAG, "OSSM is homing (%s); go:menu not sent",
+                     ossmState.c_str());
+            return;
+        }
         send("command", "go:menu");
     }
 
@@ -559,10 +608,12 @@ class OSSM : public Device {
     }
 
     // Helper functions.
+    // Each setter reads and clears its dial's moved flag on every call, and
+    // sends only what ossm_command::shouldWriteSetting allows: a new whole
+    // percent, or the same one turned against the dial's end stop (radr#134).
     bool setSpeed(int speed) {
-        // Send if value changed OR if encoder has moved
-        // (even if sent value claims to be the same as previous)
-        if (speed == settings.speed && !hasLeftEncoderChanged(true)) {
+        if (!ossm_command::shouldWriteSetting(speed, settings.speed,
+                                              hasLeftEncoderChanged(true))) {
             return true;
         }
         settings.speed = speed;
@@ -574,9 +625,8 @@ class OSSM : public Device {
     float getDepth() { return constrain(settings.depth, 0.0f, 100.0f); }
 
     bool setDepth(int depth) {
-        // Send if value changed OR if encoder has moved
-        // (even if sent value claims to be the same as previous)
-        if (depth == settings.depth && !hasRightEncoderChanged(true)) {
+        if (!ossm_command::shouldWriteSetting(depth, settings.depth,
+                                              hasRightEncoderChanged(true))) {
             return true;
         }
         settings.depth = depth;
@@ -587,9 +637,8 @@ class OSSM : public Device {
     float getStroke() { return constrain(settings.stroke, 0.0f, 100.0f); }
 
     bool setStroke(int stroke) {
-        // Send if value changed OR if encoder has moved
-        // (even if sent value claims to be the same as previous)
-        if (stroke == settings.stroke && !hasRightEncoderChanged(true)) {
+        if (!ossm_command::shouldWriteSetting(stroke, settings.stroke,
+                                              hasRightEncoderChanged(true))) {
             return true;
         }
         settings.stroke = stroke;
@@ -598,9 +647,8 @@ class OSSM : public Device {
     }
 
     bool setSensation(int sensation) {
-        // Send if value changed OR if encoder has moved (even if value stayed
-        // same due to boundaries)
-        if (sensation == settings.sensation && !hasRightEncoderChanged(true)) {
+        if (!ossm_command::shouldWriteSetting(sensation, settings.sensation,
+                                              hasRightEncoderChanged(true))) {
             return true;
         }
         settings.sensation = sensation;
@@ -611,9 +659,8 @@ class OSSM : public Device {
     // Force limit in percent; 100 is no limit. Only on the dial when the OSSM
     // has an OSSM HAT.
     bool setForce(int force) {
-        // Send if value changed OR if encoder has moved
-        // (even if sent value claims to be the same as previous)
-        if (force == settings.force && !hasRightEncoderChanged(true)) {
+        if (!ossm_command::shouldWriteSetting(force, settings.force,
+                                              hasRightEncoderChanged(true))) {
             return true;
         }
         settings.force = force;
@@ -672,12 +719,16 @@ class OSSM : public Device {
         return RIGHT_SETTINGS[static_cast<uint8_t>(setting)];
     }
 
+    // The dials take the whole percent the setters compare with, so a
+    // setting read from the OSSM as a fraction is not written back on entry.
     void syncRightEncoder() {
-        rightEncoder.setEncoderValue(
-            settings.*rightInfo(focusedRightSetting()).value);
+        rightEncoder.setEncoderValue(ossm_command::wholePercent(
+            settings.*rightInfo(focusedRightSetting()).value));
     };
 
-    void syncLeftEncoder() { leftEncoder.setEncoderValue(settings.speed); }
+    void syncLeftEncoder() {
+        leftEncoder.setEncoderValue(ossm_command::wholePercent(settings.speed));
+    }
 
     void onLeftBumperClick() override { stepRightSetting(-1); }
 
@@ -743,11 +794,7 @@ class OSSM : public Device {
         for (int attempt = 0; attempt < 3 && !connectionAborted(); attempt++) {
             if (attempt > 0) vTaskDelay(pdMS_TO_TICKS(400));
             if (radBle->isAvailable()) {
-                const ossm_rad_ble::Reply reply =
-                    radBle->request("state.read", nullptr);
-                if (reply.ok &&
-                    ossm_mode_follow::parseStateName(reply.resultJson, state))
-                    return true;
+                if (radBle->readStateName(state)) return true;
                 continue;
             }
             const std::string json = readString("state");
@@ -761,14 +808,58 @@ class OSSM : public Device {
         return false;
     }
 
-    // Asks the OSSM for `mode` and follows it there. The OSSM resets its force
-    // limit on the way in (off, or gentle in Warm Up Mode), so the remote's
-    // copy is reset with it.
+    // Asks the OSSM for `mode` and follows it there. The OSSM resets its
+    // settings on the way in, so the remote's copy is reset with them. The
+    // control screen is drawn after this and takes its dials from the copy.
+    //
+    // The request is a button press on the OSSM, so the OSSM's state is read
+    // first (ossm_mode_follow::pickAction): nothing is sent to an error or
+    // update page, and while the OSSM homes the follower asks once homing
+    // has ended. OSSM firmware without RAD BLE replies, or one that does not
+    // answer in time, gets the press as before.
     void requestMode(const char *mode) {
+        using ossm_mode_follow::PickAction;
         streaming = strcmp(mode, "streaming") == 0;
-        settings.force = ossm_command::forceOnEntry(mode);
-        send("command", ossm_command::go(mode));
+        std::string ossmState;
+        const bool stateKnown =
+            radBle->isAvailable() &&
+            radBle->readStateName(ossmState,
+                                  ossm_mode_follow::kPickStateReadMs);
+        const PickAction action =
+            ossm_mode_follow::pickAction(stateKnown, ossmState, mode);
+        // An OSSM already in the mode keeps its settings, so the remote
+        // takes them from it: its own copy can be old (the mode was entered
+        // from the OSSM's knob or another remote), and a dial that starts
+        // at an old speed sends that speed on its first click. If they
+        // cannot be read, everything but the speed is reset, as for an
+        // unknown state on connect. An OSSM on the mode's preflight page
+        // resets its settings when it leaves, so there the entry values
+        // apply.
+        if (!ossm_mode_follow::pickReadsSettings(action, ossmState)) {
+            applyEntrySettings(mode);
+        } else if (!readOssmSettings(2)) {
+            applyEntrySettings(mode, false);
+        }
+        if (action == PickAction::Press) {
+            send("command", ossm_command::go(mode));
+        } else {
+            ESP_LOGW(TAG, "OSSM shows %s; not requesting %s now",
+                     ossmState.c_str(), mode);
+        }
         followWantedMode(mode);
+    }
+
+    // Sets the remote's copy of the settings to what the OSSM starts `mode`
+    // with (ossm_command::settingsOnEntry). Nothing is sent: the OSSM sets
+    // the same values itself when it enters the mode.
+    void applyEntrySettings(const char *mode, bool withSpeed = true) {
+        const ossm_command::EntrySettings entry =
+            ossm_command::settingsOnEntry(mode);
+        if (withSpeed) settings.speed = entry.speed;
+        settings.stroke = entry.stroke;
+        settings.depth = entry.depth;
+        settings.sensation = entry.sensation;
+        settings.force = entry.force;
     }
 
     // Records `mode` as the one the RADR wants and, unless one is running,
@@ -816,10 +907,8 @@ class OSSM : public Device {
                 mode = wanted;
                 requests = 0;
             }
-            const ossm_rad_ble::Reply reply = client->request("state.read", nullptr);
             std::string state;
-            if (!reply.ok ||
-                !ossm_mode_follow::parseStateName(reply.resultJson, state)) {
+            if (!client->readStateName(state)) {
                 if (++failedReads >= 5) break;
                 vTaskDelay(pdMS_TO_TICKS(1000));
                 continue;
@@ -838,6 +927,10 @@ class OSSM : public Device {
                 vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kHomingPollMs));
                 continue;
             }
+            // The RADR menu may have opened while the state was being read
+            // (it clears the wanted mode and sends go:menu). A request sent
+            // now would start the mode, or a second home, behind the menu.
+            if (client->wantedMode() != mode) continue;
             ESP_LOGI("OSSM_FOLLOW", "OSSM %s: asking for %s again", state.c_str(),
                      mode.c_str());
             const std::string command = ossm_command::go(mode);
@@ -905,11 +998,10 @@ class OSSM : public Device {
         rightEncoder.setBoundaries(0, 100);
         rightEncoder.setAcceleration(50);
 
-        // Reset to match OSSM's resetSettingsSimplePen (speed=0, stroke=0)
-        settings.speed = 0;
-        settings.stroke = 0;
-        leftEncoder.setEncoderValue(0);
-        rightEncoder.setEncoderValue(0);
+        // Speed and Stroke start at 0 when the mode is entered
+        // (applyEntrySettings). Drawing the screen again, after the settings
+        // pages or a reconnect, keeps the values the OSSM is using.
+        syncLeftEncoder();
 
         // Bottom buttons — Menu (left, enabled when paused or at speed 0),
         // Pause/Stop (center)
@@ -934,6 +1026,8 @@ class OSSM : public Device {
         patternNameDisplay =
             draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
 
+        drawForceGauge();
+
         // Left encoder dial — Speed (purple)
         std::map<String, float *> leftParams = {
             {"Speed", &this->settings.speed}};
@@ -955,6 +1049,7 @@ class OSSM : public Device {
         RightSetting shown[4];
         const int count = rightSettings(shown);
         rightFocusedIndex = count - 1;
+        syncRightEncoder();
         if (count > 1) drawRightTabs();
         drawRightDial((int16_t)(DISPLAY_WIDTH - 90 - 5));
 
@@ -981,7 +1076,81 @@ class OSSM : public Device {
         patternNameDisplay =
             draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
 
+        // Where the other screens show the stroke on the rail.
+        if (hasHat) {
+            draw<ForceGauge>(forceLoad, &this->settings.force, (int16_t)10,
+                             (int16_t)(Display::PageHeight - 19),
+                             (int16_t)(Display::WIDTH - 20), (int16_t)14);
+        }
+
         drawRightDial(-1);  // centered: there is no speed dial beside it
+    }
+
+    // The force gauge between the two dials, one pixel per percent. Only an
+    // OSSM with an OSSM HAT has a force reading.
+    void drawForceGauge() {
+        if (!hasHat) return;
+        draw<ForceGauge>(forceLoad, &this->settings.force,
+                         (int16_t)(DISPLAY_WIDTH / 2 - 51),
+                         (int16_t)(Display::PageY + 74), (int16_t)102,
+                         (int16_t)14);
+    }
+
+    // Asks the OSSM for its status notifications, which carry the live force
+    // reading ("forceLoad") when it has an OSSM HAT. Not asked of an OSSM
+    // without one, so nothing changes on that link. OSSM firmware from
+    // before the gauge sends the notification without a reading, and the
+    // gauge then stays hidden.
+    //
+    // The status characteristic is not in `characteristics`: it is looked up
+    // here, after all of those. NimBLE-Arduino 2.4.0 searches for a
+    // characteristic's subscription descriptor (CCCD) up to the handle of
+    // the characteristic it discovered next, and `characteristics` is
+    // discovered in hash order, not handle order. Discovered in the middle,
+    // the search can end before it starts, and subscribe() then reports
+    // success without subscribing. Discovered last, the search runs to the
+    // end of the service.
+    void subscribeForceGauge() {
+        forceLoad->store(-1);
+        if (!hasHat || connectionAborted() || pService == nullptr) return;
+        NimBLERemoteCharacteristic *status = pService->getCharacteristic(
+            NimBLEUUID(OSSM_CHARACTERISTIC_UUID_STATUS));
+        if (status == nullptr || !status->canNotify() || !status->canRead()) {
+            return;
+        }
+        // subscribe() is true even without a descriptor to write to.
+        if (status->getDescriptor(NimBLEUUID((uint16_t)0x2902)) == nullptr) {
+            ESP_LOGW(TAG, "No force gauge: status has no subscription");
+            return;
+        }
+        std::shared_ptr<std::atomic<int>> reading = forceLoad;
+        // Runs on the BLE task for every notification: no allocation, no
+        // JSON document (force_gauge::readInt).
+        const bool subscribed = status->subscribe(
+            true, NotifyGate::wrap(
+                      notifyGate,
+                      [reading](NimBLERemoteCharacteristic *, uint8_t *data,
+                                size_t length, bool) {
+                          int value = 0;
+                          if (force_gauge::readInt(
+                                  reinterpret_cast<const char *>(data), length,
+                                  "forceLoad", value)) {
+                              reading->store(force_gauge::clampPercent(value));
+                          }
+                      }));
+        if (!subscribed) {
+            ESP_LOGW(TAG, "No force gauge: subscribe failed");
+            return;
+        }
+        // The OSSM notifies only when something changes. Read the value it
+        // holds now, so the gauge is there before the OSSM next moves.
+        const NimBLEAttValue held = status->readValue();
+        int value = 0;
+        if (force_gauge::readInt(reinterpret_cast<const char *>(held.data()),
+                                 held.size(), "forceLoad", value) &&
+            forceLoad->load() < 0) {
+            forceLoad->store(force_gauge::clampPercent(value));
+        }
     }
 
     // One tab per right dial setting across the top of the page, and the

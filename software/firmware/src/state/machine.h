@@ -50,7 +50,7 @@ struct ossm_remote_state {
             "main_menu"_s + event<left_button_pressed>[isConnected && isSimplePenetrationMode] / start = "simple_penetration_control"_s,
             "main_menu"_s + event<left_button_pressed>[isConnected] / start = "device_draw_control"_s,
             "main_menu"_s + event<connected_event>[isCurrentConnection] / start = "device_draw_control"_s,
-            "main_menu"_s + event<disconnected_event> / disconnect,
+            "main_menu"_s + event<disconnected_event> / disconnectFromMainMenu,
 
 
             "settings_menu"_s + on_entry<_> / drawSettingsMenu,

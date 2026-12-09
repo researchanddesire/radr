@@ -19,15 +19,38 @@ void test_boot_record_is_one_prefixed_json_line() {
     char record[RECORD_CAPACITY];
     const size_t size = formatBoot(
         record, sizeof(record),
-        {4294967295UL, 1234ULL, "0123abcd", "main", "r8", deviceId, imageSha256, 1});
+        {4294967295UL, 1234ULL, "0123abcd", "main", "r8", deviceId, imageSha256, 1,
+         "1234-5678-9ABC"});
     TEST_ASSERT_EQUAL_STRING(
         "\nRADR_HEALTH {\"event\":\"boot\",\"boot_id\":4294967295,\"uptime_ms\":1234,"
         "\"build_sha\":\"0123abcd\",\"track\":\"main\",\"variant\":\"r8\","
         "\"device_id\":\"112233445566\",\"image_sha256\":"
         "\"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\","
-        "\"reset_reason\":1}\n",
+        "\"reset_reason\":1,\"factory_id\":\"1234-5678-9ABC\"}\n",
         record);
     TEST_ASSERT_EQUAL(std::strlen(record), size);
+}
+
+// A board without a valid factory ID reports its state in the same field, and
+// the longest record still fits.
+void test_boot_record_without_a_factory_id_fits() {
+    char imageSha256[65];
+    uint8_t digest[32] = {};
+    formatSha256(digest, imageSha256);
+    const char* const states[] = {"none", "foreign", "unreadable"};
+    for (const char* state : states) {
+        char record[RECORD_CAPACITY];
+        const size_t size = formatBoot(
+            record, sizeof(record),
+            {4294967295UL, 18446744073709551615ULL,
+             "0123456789abcdef0123456789abcdef01234567", "development", "r8",
+             "112233445566", imageSha256, -2147483647 - 1, state});
+        TEST_ASSERT_TRUE(size > 0);
+        TEST_ASSERT_EQUAL(std::strlen(record), size);
+        char expected[40];
+        snprintf(expected, sizeof(expected), ",\"factory_id\":\"%s\"}\n", state);
+        TEST_ASSERT_EQUAL_STRING(expected, record + size - std::strlen(expected));
+    }
 }
 
 void test_device_id_matches_serial_identity_order() {
@@ -45,11 +68,17 @@ void test_missing_image_hash_prints_empty_string() {
 void test_boot_refuses_values_that_need_escaping() {
     char record[RECORD_CAPACITY];
     TEST_ASSERT_EQUAL(0, formatBoot(record, sizeof(record),
-                                    {1, 1, "bad\"sha", "main", "r8", "0", "", 0}));
+                                    {1, 1, "bad\"sha", "main", "r8", "0", "", 0, "none"}));
     TEST_ASSERT_EQUAL(0, formatBoot(record, sizeof(record),
-                                    {1, 1, "sha", "main\n", "r8", "0", "", 0}));
+                                    {1, 1, "sha", "main\n", "r8", "0", "", 0, "none"}));
     TEST_ASSERT_EQUAL(0, formatBoot(record, sizeof(record),
-                                    {1, 1, nullptr, "main", "r8", "0", "", 0}));
+                                    {1, 1, nullptr, "main", "r8", "0", "", 0, "none"}));
+    TEST_ASSERT_EQUAL(0, formatBoot(record, sizeof(record),
+                                    {1, 1, "sha", "main", "r8", "0", "", 0, "a\"b"}));
+    TEST_ASSERT_EQUAL(0, formatBoot(record, sizeof(record),
+                                    {1, 1, "sha", "main", "r8", "0", "", 0, nullptr}));
+    TEST_ASSERT_TRUE(formatBoot(record, sizeof(record),
+                                {1, 1, "sha", "main", "r8", "0", "", 0, "none"}) > 0);
 }
 
 void test_wifi_record_prints_lwip_ipv4_in_octet_order() {
@@ -108,6 +137,7 @@ void test_heartbeat_is_due_every_five_seconds() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_boot_record_is_one_prefixed_json_line);
+    RUN_TEST(test_boot_record_without_a_factory_id_fits);
     RUN_TEST(test_device_id_matches_serial_identity_order);
     RUN_TEST(test_missing_image_hash_prints_empty_string);
     RUN_TEST(test_boot_refuses_values_that_need_escaping);

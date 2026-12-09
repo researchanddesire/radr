@@ -41,9 +41,19 @@ class OssmRadBle {
     // Response characteristic indication callback (BLE host task).
     void onIndication(const uint8_t *data, size_t length);
 
-    ossm_rad_ble::Reply request(const char *op, const char *path,
-                                const std::string &argsJson = "",
-                                uint32_t lease = 0);
+    ossm_rad_ble::Reply request(
+        const char *op, const char *path, const std::string &argsJson = "",
+        uint32_t lease = 0,
+        uint32_t timeoutMs = ossm_rad_ble::kRequestTimeoutMs);
+
+    // Reads the OSSM's state name ("menu.idle") with a state.read and
+    // remembers it for lastStateName(). False when the OSSM did not answer
+    // within `timeoutMs` or sent no state.
+    bool readStateName(std::string &state,
+                       uint32_t timeoutMs = ossm_rad_ble::kRequestTimeoutMs);
+    // The state name last read from the OSSM and how long ago that was.
+    // False when none was read on this connection.
+    bool lastStateName(std::string &state, uint32_t &ageMs);
 
     bool readSetting(const char *path, ossm_rad_ble::SettingRead &out,
                      ossm_rad_ble::Reply &failure);
@@ -73,7 +83,8 @@ class OssmRadBle {
   private:
     SemaphoreHandle_t requestMutex = nullptr;
     SemaphoreHandle_t replySemaphore = nullptr;
-    SemaphoreHandle_t stateMutex = nullptr;  // guards pendingId/pendingReply
+    // Guards pendingId, pendingReply, wanted and lastState.
+    SemaphoreHandle_t stateMutex = nullptr;
 
     NimBLERemoteCharacteristic *commandCharacteristic = nullptr;
     NimBLERemoteCharacteristic *responseCharacteristic = nullptr;
@@ -84,5 +95,7 @@ class OssmRadBle {
     ossm_rad_ble::Reply pendingReply;
 
     std::string wanted;               // guarded by stateMutex
+    std::string lastState;            // guarded by stateMutex
+    uint32_t lastStateAtMs = 0;       // millis() of the read; with lastState
     std::atomic<bool> following{false};
 };

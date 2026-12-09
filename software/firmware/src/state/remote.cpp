@@ -50,6 +50,18 @@ void fireStateMachineConnectedErrorEvent() {
     xTimerPendFunctionCall(postConnectedErrorEvent, nullptr, 0, pdMS_TO_TICKS(10));
 }
 
+// Deferred for the same reason: fired from the control screen's on_entry
+// action when there is no device to draw.
+static void postNoDeviceEvent(void *, uint32_t) {
+    if (stateMachine) {
+        stateMachine->process_event(disconnected_event{});
+    }
+}
+
+void fireStateMachineNoDeviceEvent() {
+    xTimerPendFunctionCall(postNoDeviceEvent, nullptr, 0, pdMS_TO_TICKS(10));
+}
+
 void fireStateMachineTaskFailedEvent() {
     xTimerPendFunctionCall(postTaskFailedEvent, nullptr, 0, pdMS_TO_TICKS(10));
 }

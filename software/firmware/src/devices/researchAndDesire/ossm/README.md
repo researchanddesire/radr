@@ -138,6 +138,22 @@ update or pairing request, on disconnect, or after 150 s. It holds only the
 shared RAD BLE client, never the device, and does nothing on OSSM firmware
 without RAD BLE replies.
 
+A mode request is a press of the OSSM's button, so the remote reads the
+OSSM's state before it sends one, both on connect and when a mode is picked
+from the menu (`connectAction`, `pickAction`):
+
+- While the OSSM homes nothing is sent. The follower asks once homing ends.
+- On the error page, "update available", a running check or install, and the
+  restart page nothing is sent, ever (`neverPress`). Two presses on the error
+  page restart the OSSM. The "no update" and "update failed" pages are
+  pressed: a press there only goes back to the OSSM menu.
+- An OSSM already in the mode is left alone.
+
+The remote sends `go:menu` each time its own menu opens. It skips it while
+the OSSM is known to be homing (`menuCommandNeeded`), because on OSSM firmware
+up to 1.0.77 that cancels the home. If the last state read said "homing" but
+is more than 2 s old, the state is read again first (`menuStateReadNeeded`).
+
 ### Force limit and Warm Up Mode
 
 An OSSM with an OSSM HAT can limit its stroke force. The limit is a
@@ -155,11 +171,68 @@ on connect has `"hat": true`. Without that, every screen is as it was.
   changed like the others and sent as `set:force:<0-100>`; the dial shows 100
   as "Off". Simple Penetration gains Force and Stroke tabs. Streaming shows
   a Force Limit dial instead of the text page.
+- **The force gauge** is a bar that fills with the OSSM's live force reading,
+  with a tick at the force limit (`components/ForceGauge.h`). Both are 0 to
+  100 on one scale, so the OSSM backs off where the fill reaches the tick;
+  there is no tick while the limit is off. It sits between the two dials on
+  the Stroke Engine, Warm Up Mode and Simple Penetration screens and under
+  the dial on the streaming screen. The reading is `forceLoad` in the OSSM's
+  RAD BLE status notification (characteristic `...2010...`), which the remote
+  subscribes to on connect, only for an OSSM with an OSSM HAT, and reads once
+  so the gauge is there before the OSSM moves. That characteristic is looked
+  up after every other one, not through `characteristics` (see
+  `subscribeForceGauge` for why the order matters). The notification arrives when
+  the OSSM's status changes, four times a second at most; the callback reads
+  the one number without building a JSON document
+  (`force_gauge::readInt`). OSSM firmware from before the gauge sends no
+  reading, and the gauge stays hidden. The tick follows the remote's own copy
+  of the limit, so it moves with the dial.
 - The OSSM resets the limit each time it enters a mode: to 100 in Stroke
   Engine, Simple Penetration and streaming, to 30 in Warm Up Mode. The remote
-  reads `force` from the state on connect and, as it never reads the state
-  again while a mode runs, sets its copy to the same value whenever it asks
-  for a mode (`ossm_command::forceOnEntry`).
+  resets its copy with the other settings (see "Settings on entering a mode").
+
+### Settings on entering a mode
+
+The OSSM sets its settings each time it enters a mode, whatever they were
+before:
+
+| Mode | Speed | Stroke | Depth | Sensation | Force limit |
+| --- | --- | --- | --- | --- | --- |
+| Stroke Engine | 0 | 50 | 10 | 50 | 100 (off) |
+| Warm Up Mode | 0 | 50 | 10 | 50 | 30 |
+| Simple Penetration | 0 | 0 | 50 | 50 | 100 (off) |
+| Streaming | 0 | 50 | 50 | 50 | 100 (off) |
+
+The remote reads the state once, on connect, and sends a dial only when it
+changes. So it sets its copy to the same values whenever it asks for a mode
+(`ossm_command::settingsOnEntry`, which mirrors the OSSM's reset functions in
+`software/firmware/src/ossm/state/actions.cpp`; keep the two in step). Nothing
+is sent for this, and the control screen is drawn afterwards from the copy.
+The pattern is not reset.
+
+On connect the remote keeps the settings it just read when the OSSM is
+already in a play mode, and takes the entry settings when the OSSM has yet to
+enter one (`ossm_mode_follow::connectSettings`). If the state cannot be read,
+it takes them too but leaves Speed alone: a Speed shown as 0 is not sent
+again, so Pause would not stop an OSSM that is moving.
+
+When a mode is picked and the OSSM is already in it, the remote reads the
+settings again instead of taking the entry settings: the OSSM did not reset
+them, and the remote's copy can be old.
+
+Simple Penetration has no depth on the remote. Its stroke bar is drawn with
+depth 100.
+
+### When a dial value is sent
+
+The remote keeps the settings as floats and the OSSM's state can report a
+fraction, while the dials and `set:` use whole percents. A setter compares
+the dial value with the rounded setting (`ossm_command::wholePercent`) and
+sends `set:` once for each new whole percent. The same value goes out again
+only when the dial is turned against its end stop, so turning Speed down at 0
+repeats the stop (`ossm_command::shouldWriteSetting`, native test
+`test/test_ossm_command_encoding`). The quarter steps between two detents do
+not send anything (radr#134).
 
 ## RAD BLE Requests (Machine Settings)
 

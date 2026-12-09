@@ -1,6 +1,7 @@
 #pragma once
 
 #include <climits>
+#include <cmath>
 #include <string>
 
 // Legacy text commands the RADR writes to the OSSM command characteristic.
@@ -28,6 +29,31 @@ inline int forceOnEntry(const std::string &mode) {
     return mode == "warmUp" ? kWarmUpForce : kForceOff;
 }
 
+// The settings an OSSM starts a mode with, in percent. The OSSM sets them
+// each time it enters the mode, whatever they were before (OSSM
+// software/firmware/src/ossm/state/actions.cpp:
+// ossmResetSettingsStrokeEngine, ossmResetSettingsSimplePen and
+// ossmResetSettingsStreaming; keep in step). The RADR writes a dial only
+// when it changes, so it takes the same values when it asks for the mode.
+// Otherwise a dial would keep showing a value from an earlier session that
+// the OSSM no longer uses (Test Rig 2026-12-03: the RADR showed Depth 80
+// while the OSSM stroked at depth 10). The pattern is not reset.
+struct EntrySettings {
+    int speed;
+    int stroke;
+    int depth;
+    int sensation;
+    int force;
+};
+
+inline EntrySettings settingsOnEntry(const std::string &mode) {
+    if (mode == "simplePenetration") return {0, 0, 50, 50, kForceOff};
+    if (mode == "streaming") return {0, 50, 50, 50, kForceOff};
+    // Stroke Engine, and Warm Up Mode: Stroke Engine with a gentle force
+    // limit.
+    return {0, 50, 10, 50, forceOnEntry(mode)};
+}
+
 inline const char *settingName(Setting setting) {
     switch (setting) {
         case Setting::Speed: return "speed";
@@ -49,6 +75,26 @@ inline int clampPercent(int value) {
 inline std::string set(Setting setting, int value) {
     return std::string("set:") + settingName(setting) + ":" +
            std::to_string(clampPercent(value));
+}
+
+// A setting as the whole percent a dial shows and set: sends. The RADR keeps
+// settings as floats (SettingPercents) and the OSSM's state can report a
+// fraction such as 37.5, while the dials and set: work in whole percents, so
+// a dial value is compared with this, never with the float itself.
+inline int wholePercent(float value) {
+    return static_cast<int>(std::lround(value));
+}
+
+// Whether a dial value is written to the OSSM (radr#134). A new whole percent
+// always is. The same one is written again only when the dial was turned
+// against its end stop (0 or 100), so turning Speed down at 0 repeats the
+// stop. The quarter steps between two detents, a second pass over a change
+// that was already sent, and a setting read from the OSSM as a fraction send
+// nothing. dialMoved is the dial's moved flag, which the caller reads and
+// clears on every call.
+inline bool shouldWriteSetting(int dialValue, float current, bool dialMoved) {
+    if (dialValue != wholePercent(current)) return true;
+    return dialMoved && (dialValue <= 0 || dialValue >= 100);
 }
 
 inline bool isGoTarget(const std::string &mode) {

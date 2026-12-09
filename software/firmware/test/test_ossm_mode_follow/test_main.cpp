@@ -147,7 +147,201 @@ void test_connect_does_nothing_in_the_wanted_mode() {
                       connectAction(true, "menu.idle", "", true));
 }
 
+void test_playing_only_once_the_ossm_is_in_a_mode() {
+    TEST_ASSERT_TRUE(isPlaying("strokeEngine.idle"));
+    TEST_ASSERT_TRUE(isPlaying("strokeEngine.pattern"));
+    TEST_ASSERT_TRUE(isPlaying("simplePenetration.idle"));
+    TEST_ASSERT_TRUE(isPlaying("streaming.idle"));
+    // The settings are reset when the preflight page is left.
+    TEST_ASSERT_FALSE(isPlaying("strokeEngine.preflight"));
+    TEST_ASSERT_FALSE(isPlaying("simplePenetration.preflight"));
+    TEST_ASSERT_FALSE(isPlaying("streaming.preflight"));
+    TEST_ASSERT_FALSE(isPlaying("menu.idle"));
+    TEST_ASSERT_FALSE(isPlaying("homing.forward"));
+    TEST_ASSERT_FALSE(isPlaying("idle"));
+    TEST_ASSERT_FALSE(isPlaying("error.idle"));
+    TEST_ASSERT_FALSE(isPlaying(""));
+}
+
+void test_connect_keeps_the_settings_of_a_playing_ossm() {
+    TEST_ASSERT_EQUAL(ConnectSettings::Keep,
+                      connectSettings(true, "strokeEngine.idle"));
+    TEST_ASSERT_EQUAL(ConnectSettings::Keep,
+                      connectSettings(true, "simplePenetration.idle"));
+    TEST_ASSERT_EQUAL(ConnectSettings::Keep,
+                      connectSettings(true, "streaming.idle"));
+}
+
+void test_connect_takes_the_entry_settings_of_an_ossm_yet_to_enter() {
+    // From the menu the request resets the OSSM's settings; after homing or
+    // preflight the OSSM resets them when it gets there.
+    TEST_ASSERT_EQUAL(ConnectSettings::Entry, connectSettings(true, "menu.idle"));
+    TEST_ASSERT_EQUAL(ConnectSettings::Entry,
+                      connectSettings(true, "homing.forward"));
+    TEST_ASSERT_EQUAL(ConnectSettings::Entry, connectSettings(true, "idle"));
+    TEST_ASSERT_EQUAL(ConnectSettings::Entry,
+                      connectSettings(true, "strokeEngine.preflight"));
+}
+
+void test_connect_never_hides_the_speed_of_an_unknown_state() {
+    TEST_ASSERT_EQUAL(ConnectSettings::EntryExceptSpeed,
+                      connectSettings(false, ""));
+    TEST_ASSERT_EQUAL(ConnectSettings::EntryExceptSpeed,
+                      connectSettings(false, "strokeEngine.idle"));
+}
+
 }  // namespace
+
+void test_never_presses_into_an_update_or_a_restart() {
+    // On "update available" a press starts the install.
+    TEST_ASSERT_TRUE(neverPress("update.available"));
+    TEST_ASSERT_TRUE(neverPress("update.checking"));
+    TEST_ASSERT_TRUE(neverPress("update.installing"));
+    TEST_ASSERT_TRUE(neverPress("restart"));
+    TEST_ASSERT_TRUE(neverPress("error.idle"));
+    TEST_ASSERT_TRUE(neverPress("error.help"));
+    TEST_ASSERT_FALSE(neverPress("menu.idle"));
+    TEST_ASSERT_FALSE(neverPress("homing.forward"));
+    TEST_ASSERT_FALSE(neverPress("strokeEngine.idle"));
+    TEST_ASSERT_FALSE(neverPress(""));
+    TEST_ASSERT_TRUE(next("update.available", "strokeEngine", 0) == Step::GiveUp);
+    TEST_ASSERT_TRUE(next("restart", "strokeEngine", 0) == Step::GiveUp);
+    TEST_ASSERT_TRUE(connectAction(true, "update.available", "strokeEngine", true) ==
+                     ConnectAction::None);
+    TEST_ASSERT_TRUE(connectAction(true, "update.available", "strokeEngine", false) ==
+                     ConnectAction::None);
+    TEST_ASSERT_TRUE(connectAction(true, "restart", "simplePenetration", true) ==
+                     ConnectAction::None);
+}
+
+void test_homing_covers_the_boot_state() {
+    TEST_ASSERT_TRUE(isHoming("idle"));
+    TEST_ASSERT_TRUE(isHoming("homing"));
+    TEST_ASSERT_TRUE(isHoming("homing.forward"));
+    TEST_ASSERT_TRUE(isHoming("homing.backward"));
+    TEST_ASSERT_FALSE(isHoming("menu.idle"));
+    TEST_ASSERT_FALSE(isHoming("strokeEngine.idle"));
+    TEST_ASSERT_FALSE(isHoming("error.idle"));
+    TEST_ASSERT_FALSE(isHoming(""));
+}
+
+void test_pick_presses_from_the_menu() {
+    TEST_ASSERT_TRUE(pickAction(true, "menu.idle", "strokeEngine") == PickAction::Press);
+    TEST_ASSERT_TRUE(pickAction(true, "menu", "simplePenetration") == PickAction::Press);
+    TEST_ASSERT_TRUE(pickAction(true, "menu.idle", "warmUp") == PickAction::Press);
+    TEST_ASSERT_TRUE(pickAction(true, "menu.idle", "streaming") == PickAction::Press);
+    // An info page is left with a press, as the follower does.
+    TEST_ASSERT_TRUE(pickAction(true, "help", "strokeEngine") == PickAction::Press);
+}
+
+void test_pick_never_presses_an_error_page() {
+    // Two picks on the error page restarted the OSSM on both test rigs.
+    for (const char *mode : {"strokeEngine", "simplePenetration", "streaming", "warmUp"}) {
+        TEST_ASSERT_TRUE(pickAction(true, "error", mode) == PickAction::Leave);
+        TEST_ASSERT_TRUE(pickAction(true, "error.idle", mode) == PickAction::Leave);
+        TEST_ASSERT_TRUE(pickAction(true, "error.help", mode) == PickAction::Leave);
+    }
+}
+
+void test_pick_never_presses_an_update_or_a_restart() {
+    TEST_ASSERT_TRUE(pickAction(true, "update.available", "strokeEngine") == PickAction::Leave);
+    TEST_ASSERT_TRUE(pickAction(true, "update.installing", "strokeEngine") == PickAction::Leave);
+    TEST_ASSERT_TRUE(pickAction(true, "restart", "strokeEngine") == PickAction::Leave);
+}
+
+void test_pick_leaves_homing_to_the_follower() {
+    TEST_ASSERT_TRUE(pickAction(true, "idle", "strokeEngine") == PickAction::WaitForHoming);
+    TEST_ASSERT_TRUE(pickAction(true, "homing.forward", "strokeEngine") ==
+                     PickAction::WaitForHoming);
+    TEST_ASSERT_TRUE(pickAction(true, "homing.backward", "warmUp") ==
+                     PickAction::WaitForHoming);
+    // The follower then asks from the menu.
+    TEST_ASSERT_TRUE(next("menu.idle", "warmUp", 0) == Step::Request);
+}
+
+void test_pick_sends_nothing_to_an_ossm_already_in_the_mode() {
+    TEST_ASSERT_TRUE(pickAction(true, "strokeEngine.idle", "strokeEngine") ==
+                     PickAction::AlreadyThere);
+    TEST_ASSERT_TRUE(pickAction(true, "strokeEngine.pattern", "warmUp") ==
+                     PickAction::AlreadyThere);
+    TEST_ASSERT_TRUE(pickAction(true, "simplePenetration.idle", "simplePenetration") ==
+                     PickAction::AlreadyThere);
+    // Another mode is still asked for.
+    TEST_ASSERT_TRUE(pickAction(true, "strokeEngine.idle", "simplePenetration") ==
+                     PickAction::Press);
+}
+
+void test_pick_presses_when_the_state_could_not_be_read() {
+    // As before the state was read: old OSSM firmware, or no answer in time.
+    TEST_ASSERT_TRUE(pickAction(false, "", "strokeEngine") == PickAction::Press);
+    TEST_ASSERT_TRUE(pickAction(false, "error.idle", "strokeEngine") == PickAction::Press);
+    TEST_ASSERT_TRUE(pickAction(false, "homing.forward", "simplePenetration") ==
+                     PickAction::Press);
+}
+
+void test_menu_command_is_skipped_only_while_the_ossm_is_known_to_home() {
+    TEST_ASSERT_FALSE(menuCommandNeeded(true, "homing.forward", 0));
+    TEST_ASSERT_FALSE(menuCommandNeeded(true, "homing.backward", 700));
+    TEST_ASSERT_FALSE(menuCommandNeeded(true, "homing", kMenuStateFreshMs));
+    TEST_ASSERT_FALSE(menuCommandNeeded(true, "idle", 100));
+}
+
+void test_menu_command_is_sent_when_the_state_is_old_or_unknown() {
+    // The OSSM may have gone on to a play mode since.
+    TEST_ASSERT_TRUE(menuCommandNeeded(true, "homing.forward", kMenuStateFreshMs + 1));
+    TEST_ASSERT_TRUE(menuCommandNeeded(true, "idle", 60000));
+    TEST_ASSERT_TRUE(menuCommandNeeded(false, "", 0));
+    TEST_ASSERT_TRUE(menuCommandNeeded(false, "homing.forward", 0));
+}
+
+void test_menu_command_is_sent_in_every_other_state() {
+    for (const char *state :
+         {"menu.idle", "strokeEngine.idle", "strokeEngine.pattern", "strokeEngine.preflight",
+          "simplePenetration.idle", "streaming.idle", "error.idle", "error.help", "help",
+          "wifi", "pairing", "update.available", "update.idle", "restart", "", "unknown"}) {
+        TEST_ASSERT_TRUE_MESSAGE(menuCommandNeeded(true, state, 0), state);
+    }
+}
+
+void test_update_result_pages_are_pressed_back_to_the_menu() {
+    // "No update" and "update failed" leave for the menu on a press.
+    TEST_ASSERT_FALSE(neverPress("update.idle"));
+    TEST_ASSERT_FALSE(neverPress("update.failed"));
+    TEST_ASSERT_TRUE(next("update.idle", "strokeEngine", 0) == Step::Request);
+    TEST_ASSERT_TRUE(pickAction(true, "update.failed", "strokeEngine") == PickAction::Press);
+    TEST_ASSERT_TRUE(connectAction(true, "update.idle", "strokeEngine", true) ==
+                     ConnectAction::PressOnce);
+    // The bare "update" state is on its way to a check: still never pressed.
+    TEST_ASSERT_TRUE(neverPress("update"));
+}
+
+// Picking the mode the OSSM already plays reads its settings; on that
+// mode's preflight page the OSSM is about to reset them.
+void test_a_pick_reads_settings_only_from_a_playing_ossm() {
+    using ossm_mode_follow::PickAction;
+    using ossm_mode_follow::pickReadsSettings;
+    TEST_ASSERT_TRUE(pickReadsSettings(PickAction::AlreadyThere, "strokeEngine.idle"));
+    TEST_ASSERT_TRUE(pickReadsSettings(PickAction::AlreadyThere, "strokeEngine.pattern"));
+    TEST_ASSERT_TRUE(pickReadsSettings(PickAction::AlreadyThere, "simplePenetration.idle"));
+    TEST_ASSERT_FALSE(pickReadsSettings(PickAction::AlreadyThere, "strokeEngine.preflight"));
+    TEST_ASSERT_FALSE(pickReadsSettings(PickAction::AlreadyThere, "streaming.preflight"));
+    TEST_ASSERT_FALSE(pickReadsSettings(PickAction::Press, "menu.idle"));
+}
+
+void test_an_old_homing_read_is_refreshed_before_go_menu() {
+    TEST_ASSERT_TRUE(menuStateReadNeeded(true, "homing.forward", kMenuStateFreshMs + 1));
+    TEST_ASSERT_TRUE(menuStateReadNeeded(true, "idle", 60000));
+    // A fresh one is used as it is, and nothing else is worth a read.
+    TEST_ASSERT_FALSE(menuStateReadNeeded(true, "homing.forward", kMenuStateFreshMs));
+    TEST_ASSERT_FALSE(menuStateReadNeeded(true, "menu.idle", 60000));
+    TEST_ASSERT_FALSE(menuStateReadNeeded(true, "strokeEngine.idle", 60000));
+    TEST_ASSERT_FALSE(menuStateReadNeeded(false, "homing.forward", 60000));
+    // The refreshed read (age 0) then decides: still homing, no go:menu.
+    TEST_ASSERT_FALSE(menuCommandNeeded(true, "homing.backward", 0));
+    TEST_ASSERT_TRUE(menuCommandNeeded(true, "menu.idle", 0));
+    // A refresh that got no answer leaves the state unknown: go:menu is sent.
+    TEST_ASSERT_TRUE(menuCommandNeeded(false, "homing.forward", 0));
+}
 
 int main(int, char **) {
     UNITY_BEGIN();
@@ -169,5 +363,23 @@ int main(int, char **) {
     RUN_TEST(test_connect_presses_once_from_the_menu_with_a_follower);
     RUN_TEST(test_connect_presses_twice_only_on_old_firmware_in_the_menu);
     RUN_TEST(test_connect_does_nothing_in_the_wanted_mode);
+    RUN_TEST(test_playing_only_once_the_ossm_is_in_a_mode);
+    RUN_TEST(test_connect_keeps_the_settings_of_a_playing_ossm);
+    RUN_TEST(test_connect_takes_the_entry_settings_of_an_ossm_yet_to_enter);
+    RUN_TEST(test_connect_never_hides_the_speed_of_an_unknown_state);
+    RUN_TEST(test_never_presses_into_an_update_or_a_restart);
+    RUN_TEST(test_homing_covers_the_boot_state);
+    RUN_TEST(test_pick_presses_from_the_menu);
+    RUN_TEST(test_pick_never_presses_an_error_page);
+    RUN_TEST(test_pick_never_presses_an_update_or_a_restart);
+    RUN_TEST(test_pick_leaves_homing_to_the_follower);
+    RUN_TEST(test_pick_sends_nothing_to_an_ossm_already_in_the_mode);
+    RUN_TEST(test_pick_presses_when_the_state_could_not_be_read);
+    RUN_TEST(test_menu_command_is_skipped_only_while_the_ossm_is_known_to_home);
+    RUN_TEST(test_menu_command_is_sent_when_the_state_is_old_or_unknown);
+    RUN_TEST(test_menu_command_is_sent_in_every_other_state);
+    RUN_TEST(test_update_result_pages_are_pressed_back_to_the_menu);
+    RUN_TEST(test_an_old_homing_read_is_refreshed_before_go_menu);
+    RUN_TEST(test_a_pick_reads_settings_only_from_a_playing_ossm);
     return UNITY_END();
 }
