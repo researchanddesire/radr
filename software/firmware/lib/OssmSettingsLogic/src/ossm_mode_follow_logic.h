@@ -200,6 +200,14 @@ inline ConnectSettings connectSettings(bool stateKnown,
     return isPlaying(state) ? ConnectSettings::Keep : ConnectSettings::Entry;
 }
 
+/// A pick that finds the OSSM already in the mode takes the settings from
+/// the OSSM only when it is past the preflight page. On that page the OSSM
+/// still shows the values from before and resets them when it leaves, so
+/// the entry values are the right ones.
+inline bool pickReadsSettings(PickAction action, const std::string &state) {
+    return action == PickAction::AlreadyThere && isPlaying(state);
+}
+
 /// State name from a RAD BLE state.read result: {"state":"menu.idle"} or
 /// {"state":{"state":"menu.idle",...}}. False when there is none.
 inline bool parseStateName(const std::string &resultJson, std::string &state) {

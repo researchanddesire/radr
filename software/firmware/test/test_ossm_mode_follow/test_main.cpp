@@ -315,6 +315,19 @@ void test_update_result_pages_are_pressed_back_to_the_menu() {
     TEST_ASSERT_TRUE(neverPress("update"));
 }
 
+// Picking the mode the OSSM already plays reads its settings; on that
+// mode's preflight page the OSSM is about to reset them.
+void test_a_pick_reads_settings_only_from_a_playing_ossm() {
+    using ossm_mode_follow::PickAction;
+    using ossm_mode_follow::pickReadsSettings;
+    TEST_ASSERT_TRUE(pickReadsSettings(PickAction::AlreadyThere, "strokeEngine.idle"));
+    TEST_ASSERT_TRUE(pickReadsSettings(PickAction::AlreadyThere, "strokeEngine.pattern"));
+    TEST_ASSERT_TRUE(pickReadsSettings(PickAction::AlreadyThere, "simplePenetration.idle"));
+    TEST_ASSERT_FALSE(pickReadsSettings(PickAction::AlreadyThere, "strokeEngine.preflight"));
+    TEST_ASSERT_FALSE(pickReadsSettings(PickAction::AlreadyThere, "streaming.preflight"));
+    TEST_ASSERT_FALSE(pickReadsSettings(PickAction::Press, "menu.idle"));
+}
+
 void test_an_old_homing_read_is_refreshed_before_go_menu() {
     TEST_ASSERT_TRUE(menuStateReadNeeded(true, "homing.forward", kMenuStateFreshMs + 1));
     TEST_ASSERT_TRUE(menuStateReadNeeded(true, "idle", 60000));
@@ -367,5 +380,6 @@ int main(int, char **) {
     RUN_TEST(test_menu_command_is_sent_in_every_other_state);
     RUN_TEST(test_update_result_pages_are_pressed_back_to_the_menu);
     RUN_TEST(test_an_old_homing_read_is_refreshed_before_go_menu);
+    RUN_TEST(test_a_pick_reads_settings_only_from_a_playing_ossm);
     return UNITY_END();
 }

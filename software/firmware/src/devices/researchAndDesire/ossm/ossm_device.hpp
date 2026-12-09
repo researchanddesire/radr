@@ -832,8 +832,10 @@ class OSSM : public Device {
         // from the OSSM's knob or another remote), and a dial that starts
         // at an old speed sends that speed on its first click. If they
         // cannot be read, everything but the speed is reset, as for an
-        // unknown state on connect.
-        if (action != PickAction::AlreadyThere) {
+        // unknown state on connect. An OSSM on the mode's preflight page
+        // resets its settings when it leaves, so there the entry values
+        // apply.
+        if (!ossm_mode_follow::pickReadsSettings(action, ossmState)) {
             applyEntrySettings(mode);
         } else if (!readOssmSettings(2)) {
             applyEntrySettings(mode, false);
