@@ -46,6 +46,7 @@ void onScanComplete();
 void fireStateMachineDoneEvent();
 void fireStateMachineTaskFailedEvent();
 void fireStateMachineConnectedErrorEvent();
+void fireStateMachineNoDeviceEvent();
 
 namespace actions {
 
@@ -131,6 +132,13 @@ namespace actions {
     };
 
     inline auto drawControl = []() {
+        // No device: the controller task would read through a null pointer.
+        // Leave the control screen the way a lost link does.
+        if (device == nullptr) {
+            fireStateMachineNoDeviceEvent();
+            return;
+        }
+
         // Safety-critical: Ensure left encoder monitoring is active if the
         // device needs it
         if (device != nullptr &&
@@ -237,6 +245,17 @@ namespace actions {
         currentOption = 0;
         clearPage();
         drawMenuWithTabs();
+    };
+
+    // A link lost while the main menu shows. disconnect stops the menu task
+    // and deletes the device, so the menu is drawn again: left as it was, it
+    // no longer scrolled and still offered the OSSM's modes, and picking one
+    // opened the control screen with no device (a null pointer read in the
+    // controller task).
+    inline auto disconnectFromMainMenu = []() {
+        const bool hadDevice = device != nullptr;
+        disconnectImpl(false);
+        if (hadDevice) drawMainMenu();
     };
 
     inline auto sendOssmRestart = []() {

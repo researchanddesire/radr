@@ -1,5 +1,7 @@
 #include "ossm_rad_ble.h"
 
+#include "ossm_mode_follow_logic.h"
+
 static const char *RAD_TAG = "OSSM_RAD_BLE";
 
 using ossm_rad_ble::Reply;
@@ -60,13 +62,12 @@ void OssmRadBle::onIndication(const uint8_t *data, size_t length) {
 }
 
 Reply OssmRadBle::request(const char *op, const char *path,
-                          const std::string &argsJson, uint32_t lease) {
+                          const std::string &argsJson, uint32_t lease,
+                          uint32_t timeoutMs) {
     if (!isAvailable())
         return ossm_rad_ble::failedReply("unavailable",
                                          "OSSM has no RAD BLE responses");
-    if (xSemaphoreTake(requestMutex,
-                       pdMS_TO_TICKS(ossm_rad_ble::kRequestTimeoutMs)) !=
-        pdTRUE)
+    if (xSemaphoreTake(requestMutex, pdMS_TO_TICKS(timeoutMs)) != pdTRUE)
         return ossm_rad_ble::failedReply("busy", "Another request is running");
 
     // Drop a wake-up left over from a request that already timed out.
@@ -87,8 +88,7 @@ Reply OssmRadBle::request(const char *op, const char *path,
     if (detached || !commandCharacteristic->writeValue(message)) {
         reply = ossm_rad_ble::failedReply("write_failed",
                                           "Could not send to the OSSM");
-    } else if (xSemaphoreTake(replySemaphore,
-                              pdMS_TO_TICKS(ossm_rad_ble::kRequestTimeoutMs)) !=
+    } else if (xSemaphoreTake(replySemaphore, pdMS_TO_TICKS(timeoutMs)) !=
                    pdTRUE ||
                detached) {
         reply = ossm_rad_ble::failedReply("timeout", "The OSSM did not reply");
@@ -107,6 +107,30 @@ Reply OssmRadBle::request(const char *op, const char *path,
         ESP_LOGW(RAD_TAG, "%s %s failed: %s %s", op, path ? path : "",
                  reply.code.c_str(), reply.message.c_str());
     return reply;
+}
+
+bool OssmRadBle::readStateName(std::string &state, uint32_t timeoutMs) {
+    const Reply reply = request("state.read", nullptr, "", 0, timeoutMs);
+    std::string name;
+    if (!reply.ok || !ossm_mode_follow::parseStateName(reply.resultJson, name))
+        return false;
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    lastState = name;
+    lastStateAtMs = millis();
+    xSemaphoreGive(stateMutex);
+    state = std::move(name);
+    return true;
+}
+
+bool OssmRadBle::lastStateName(std::string &state, uint32_t &ageMs) {
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    const bool known = !lastState.empty();
+    if (known) {
+        state = lastState;
+        ageMs = millis() - lastStateAtMs;
+    }
+    xSemaphoreGive(stateMutex);
+    return known;
 }
 
 void OssmRadBle::setWantedMode(const char *mode) {
