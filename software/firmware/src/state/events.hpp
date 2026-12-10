@@ -79,3 +79,10 @@ struct task_failed_event : public base_event {};
 // setupPortal::IDLE_TIMEOUT_S, Exit was chosen in the browser, or it could not
 // be started (services/wm.h).
 struct wifi_portal_closed : public base_event {};
+
+// A Bluetooth app holding the control lease asked to control the remote; the
+// RADR asks the person on screen first (services/bleControl.h).
+struct ble_consent_requested : public base_event {};
+
+// The Bluetooth control prompt timed out, or the app's lease ended.
+struct ble_consent_closed : public base_event {};

@@ -1,6 +1,7 @@
 #include "devices/researchAndDesire/ossm/ossm_state.h"
 #include "events.hpp"
 #include "pages/ossmSettings.h"
+#include "services/bleControl.h"
 #include "services/encoder.h"
 #include "tasks/update.h"
 
@@ -96,6 +97,9 @@ const auto canRestartOssmSettings = []() -> bool {
 const auto ossmSettingsSaved = []() -> bool {
     return ossmSettings::saveSucceeded();
 };
+
+// The Bluetooth control prompt has been on screen long enough to answer.
+const auto isBleConsentArmed = []() -> bool { return bleConsentPromptArmed(); };
 
 const auto isConnected = []() -> bool {
     return device != nullptr && device->isConnected;

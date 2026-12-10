@@ -81,6 +81,11 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - The portal closes after five minutes without a browser request, on Exit, and when its page is left; the page then returns to Settings (`wifi_portal_closed`).
 - It opens only on the remote's own Right button (`pressedByHand`); Bluetooth requests never open it.
 
+## Bluetooth Control
+
+- Holding the RAD BLE control lease never lets an app act on its own. Every operation that is not read-only goes through `checkBleControlConsent` (`src/services/bleControl.cpp`) in `handleCommand`, and `prepareOta` (direct OTA and `system.restart`) requires `bleControlApproved()`. A person approves the lease on the RADR's "Allow Bluetooth control?" prompt (`ble_consent` state), which opens only from the main menu, settings or device list with the screen awake. Do not add a control path, state target or library hook that skips it, and keep `lib/BleControlGuard` covered by `test_ble_control_guard`.
+- Approved apps raise speed, stroke, depth and the dials through `limitBleRaise` only; lowering is never limited.
+
 ## Development Safety
 
 - Keep stable eFuse identity, update protocol, filesystem/application ordering, and rollback behavior covered by native tests.

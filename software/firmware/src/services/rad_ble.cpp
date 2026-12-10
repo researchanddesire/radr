@@ -14,6 +14,7 @@
 #include "leds.h"
 #include "memory.h"
 #include "battery.h"
+#include "bleControl.h"
 #include "buzzer.h"
 #include "coms.h"
 #include "directOtaPolicy.h"
@@ -504,10 +505,34 @@ bool emitButton(const String& path, const String& event) {
     return false;
 }
 
+// A raise of speed, stroke, depth or a dial an app asks for goes through in
+// small steps only (services/bleControl.h). Lowering is never held back.
+radble::Result limitedValueResult(int value, int requested, bool limited) {
+    if (!limited) return radble::Result::success("{\"value\":" + String(value) + "}");
+    return radble::Result::success("{\"value\":" + String(value) +
+                                   ",\"requested\":" + String(requested) +
+                                   ",\"limited\":true}");
+}
+
+bool raiseControlFor(const String& name, BleRaiseControl& control) {
+    if (name == "speed") control = BleRaiseControl::Speed;
+    else if (name == "stroke") control = BleRaiseControl::Stroke;
+    else if (name == "depth") control = BleRaiseControl::Depth;
+    else return false;
+    return true;
+}
+
 radble::Result handleCommand(JsonObjectConst request, void*) {
     const String operation = request["op"] | "";
     const String path = request["path"] | "";
     const JsonObjectConst args = request["args"].as<JsonObjectConst>();
+
+    // Holding the lease is not enough: a person allows Bluetooth control on
+    // the RADR first. Only reads go through without that.
+    const BleConsentAnswer consent =
+        checkBleControlConsent(operation.c_str(), request["lease"] | 0U);
+    if (!consent.allowed)
+        return radble::Result::failure(consent.code, consent.message);
 
     if (operation == "ota.start" && String(args["transport"] | "") == "wifi") {
         if (WiFi.status() != WL_CONNECTED)
@@ -719,11 +744,24 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
         if (requested < 0 || requested > 100)
             return radble::Result::failure("invalid_value",
                                            "Encoder value must be 0..100");
-        const int value = requested;
         const String state = stateName();
         const bool controlsActive =
             state == "device_draw_control" ||
             state == "simple_penetration_control";
+        // Dials that drive the device: the left one is speed whenever a
+        // device is connected (the left-encoder monitor forwards it in the
+        // device's menus too), the right one on the control screens.
+        const bool connected = device != nullptr && device->isConnected;
+        const bool drivesDevice =
+            path == "encoder.left" ? connected : connected && controlsActive;
+        bool limited = false;
+        const int value =
+            drivesDevice
+                ? limitBleRaise(path == "encoder.left"
+                                    ? BleRaiseControl::Speed
+                                    : BleRaiseControl::RightDial,
+                                current, requested, limited)
+                : requested;
         if (path == "encoder.left") {
             leftEncoder.setEncoderValue(value);
             if (controlsActive && device != nullptr)
@@ -734,7 +772,7 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
                 device->onRightEncoderChange(value);
         }
         Serial.printf("[RAD BLE][RADR] %s=%d\n", path.c_str(), value);
-        return radble::Result::success("{\"value\":" + String(value) + "}");
+        return limitedValueResult(value, requested, limited);
     }
 
     if (operation == "setting.write" &&
@@ -756,10 +794,20 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
             return radble::Result::failure(
                 "invalid_state", "OSSM controls are not active");
         const String name = path.substring(strlen("peripheral.ossm."));
-        if (!device->writeControlSetting(name, value))
+        BleRaiseControl control;
+        bool limited = false;
+        int applied = value;
+        if (raiseControlFor(name, control)) {
+            float current = 0;
+            // Unknown current value: count from zero, the safe side.
+            if (!device->readControlSetting(name, current)) current = 0;
+            applied = limitBleRaise(control, static_cast<int>(current), value,
+                                    limited);
+        }
+        if (!device->writeControlSetting(name, applied))
             return radble::Result::failure(
                 "hardware_fault", "The peripheral rejected the setting");
-        return radble::Result::success("{\"value\":" + String(value) + "}");
+        return limitedValueResult(applied, value, limited);
     }
 
     if (operation == "target.set" &&
@@ -1015,6 +1063,13 @@ radble::Result prepareOta(bool starting, const char* component, void*) {
     if (!directOta::transferAllowed(FIRMWARE_TRACK, component))
         return radble::Result::failure(
             "ota_unavailable", "Direct OTA is unavailable on this build");
+    // Direct OTA and system.restart reach the RADR here, not through
+    // handleCommand; the library has checked the lease, the RADR checks
+    // that a person allowed it.
+    if (!bleControlApproved())
+        return radble::Result::failure(
+            "consent_required",
+            "Allow Bluetooth control on the RADR before this operation");
     if (device != nullptr && device->isConnected)
         return radble::Result::failure(
             "invalid_state", "Disconnect the controlled device before direct OTA");
@@ -1031,6 +1086,8 @@ radble::Result prepareOta(bool starting, const char* component, void*) {
 }
 
 void releaseDiagnosticOutputs(void*) {
+    // The lease ended (released, expired, or its app disconnected).
+    onBleControlLeaseEnded();
     stopVibrator();
     stopBuzzer();
     releaseAllIndividualLeds();

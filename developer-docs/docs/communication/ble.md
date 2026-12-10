@@ -161,6 +161,18 @@ RADR uses open BLE connections without pairing or bonding:
 !!! warning
     BLE communications are not encrypted. Use RADR in private settings where radio interception is not a concern.
 
+### Bluetooth control from an app
+
+RADR also offers the RAD BLE service, so R+D tools can read its state and drive it. Reading needs nothing. Before an app may change anything (press buttons, turn the dials, move between screens, change the connected device's speed, stroke, depth, sensation or pattern, restart or update RADR), a person allows it on RADR:
+
+- RADR asks **Allow Bluetooth control?** on its screen. Press **Allow** (right button) to approve, or **Deny** (left button). Presses in the prompt's first second are ignored.
+- RADR asks only from its main menu, settings or device list, with the screen awake. During a session or a job it does not ask; open the main menu first.
+- Deny, or 20 seconds without an answer, refuses. No app can ask again for 30 seconds.
+- The approval belongs to the app's control lease. It ends when the app releases the lease, lets it expire or disconnects; the next lease asks again.
+- Until then RADR answers every such request with the error code `consent_required` and a message saying what to do.
+- While an approved app is in control, the Bluetooth icon in the status bar turns yellow.
+- An approved app raises speed, stroke, depth or a dial by at most 10 points per request, and one raise per control goes through every 200 ms; the reply's `value` is what was applied (`limited: true` when it differs from the request). Lowering a value is never held back.
+
 ## Debugging
 
 For BLE debugging during development:

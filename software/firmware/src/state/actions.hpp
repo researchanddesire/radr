@@ -33,6 +33,7 @@
 #include "tasks/update.h"
 #include "utils/psramTask.h"
 #include "services/leftEncoderMonitor.h"
+#include "services/bleControl.h"
 
 // Forward declarations to avoid circular dependencies
 struct DiscoveredDevice;
@@ -109,6 +110,12 @@ namespace actions {
     };
 
     inline auto disconnect = []() { disconnectImpl(false); };
+
+    // Bluetooth control prompt (services/bleControl.h).
+    inline auto allowBleControl = []() { allowBleControlFromPrompt(); };
+    inline auto declineBleControl = []() { declineBleControlFromPrompt(); };
+    inline auto startBleConsentTimer = []() { startBleConsentTimeout(); };
+    inline auto cancelBleConsentTimer = []() { cancelBleConsentTimeout(); };
 
     inline auto drawPage = [](const TextPage &page) {
         // Capture reference to static const object - safe since it lives in
