@@ -387,11 +387,13 @@ namespace actions {
 
     inline auto sendOssmInstall = []() { confirmOssmInstall(); };
 
-    // Sends this remote's Wi-Fi credentials to the OSSM over BLE (no-op when
-    // the remote itself is offline or the OSSM already has Wi-Fi).
+    // Sends this remote's Wi-Fi name and password to the OSSM over BLE (no-op
+    // when the remote itself is offline or the OSSM already has Wi-Fi). Only
+    // the Share Wi-Fi button on the WiFi Required pages leads here, pressed
+    // on the remote itself (pressedByHand); nothing shares on its own.
     inline auto shareOssmWifi = []() {
         if (device == nullptr) return;
-        device->onWiFiConnected();
+        device->shareWiFi();
     };
 
     inline auto sendStrokeEngine = []() {

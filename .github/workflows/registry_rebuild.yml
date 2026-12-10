@@ -12,17 +12,24 @@ on:
   workflow_dispatch: {}
   workflow_call: {}
 
+permissions:
+  contents: read
+
 jobs:
   rebuild:
     runs-on: ubuntu-latest
+    # The registry is in the production firmware bucket, so the job runs only
+    # where the production alias key lives.
+    environment: firmware-production
     # Queue concurrent rebuilds instead of interleaving uploads. Rebuilds are
     # idempotent (full state from ground truth), so the last one wins safely.
     concurrency:
       group: radr-firmware-registry
       cancel-in-progress: false
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+      # A secret of the firmware-production environment only.
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.FIRMWARE_ALIAS_SUPABASE_TOKEN }}
+      SUPABASE_PROJECT_ID: acjajruwevyyatztbkdf
     steps:
       - uses: actions/checkout@v4
 

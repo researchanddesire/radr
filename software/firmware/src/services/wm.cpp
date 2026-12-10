@@ -1,7 +1,6 @@
 #include "wm.h"
 
 #include "WiFi.h"
-#include "devices/device.h"
 #include "hardwareHealth.h"
 #include "state/remote.h"
 
@@ -66,14 +65,10 @@ void initWM() {
     wm.setSaveConfigCallback(
         []() { wifiSavedPending = true; });
 
-    // When RADR gets an IP, share WiFi credentials with paired OSSM (if any)
+    // The remote never shares its Wi-Fi on its own: only the Share Wi-Fi
+    // button on the OSSM's WiFi Required pages does (state/machine.h).
     WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
         hardwareHealthWifiConnected(info.got_ip.ip_info.ip.addr);
-        xTimerPendFunctionCall([](void*, uint32_t) {
-            if (device != nullptr && device->isConnected) {
-                device->onWiFiConnected();
-            }
-        }, nullptr, 0, pdMS_TO_TICKS(100));
     }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
 }
 
