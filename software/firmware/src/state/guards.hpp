@@ -31,6 +31,10 @@ template <typename Event = done>
 const auto updateFailed =
     [](const Event &event) { return !updateFailureReason.isEmpty(); };
 
+// The right button was pressed on the remote itself (see events.hpp).
+const auto pressedByHand =
+    [](const right_button_pressed &event) { return event.byHand; };
+
 template <typename Event = right_button_pressed>
 const auto isOnline =
     [](const Event &event) { return WiFi.status() == WL_CONNECTED; };

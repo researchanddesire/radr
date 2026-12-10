@@ -430,6 +430,22 @@ namespace actions {
 
     inline auto espSilentRestart = []() { esp_restart(); };
 
+    // The Wi-Fi setup page: a new password for each portal, shown in the text
+    // and in the QR code that joins the setup network.
+    inline TextPage wifiSetupPage = {.title = WIFI_SETTINGS_TITLE,
+                                     .leftButtonText = GO_BACK};
+
+    inline auto drawWifiSetupPage = []() {
+        prepareSetupPortal();
+        wifiSetupPage.description =
+            String(WIFI_SETTINGS_DESCRIPTION) + setupPortalPassword();
+        wifiSetupPage.qrValue = setupPortalQrValue();
+        clearPage();
+        createPsramTask(drawPageTask, "drawPageTask",
+                        5 * configMINIMAL_STACK_SIZE, &wifiSetupPage, 5, NULL,
+                        1);
+    };
+
     inline auto startWiFiPortal = []() {
         // Give a second for any pending MQTT messages to be sent before
         // disconnecting WiFi Otherwise we lose this state_change message until
@@ -439,29 +455,10 @@ namespace actions {
         // disconnect from the network
         WiFi.disconnect(true);
 
-        if (wmMutex != nullptr &&
-            xSemaphoreTake(wmMutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
-            wm.setConfigPortalBlocking(false);
-            wm.setConnectTimeout(30);
-            wm.setConnectRetries(5);
-            wm.setEnableConfigPortal(true);
-            wm.setCleanConnect(true);
-            wm.startConfigPortal("RADR Setup");
-            xSemaphoreGive(wmMutex);
-        }
-
-        // if the wifi is not currently connected then make a small task the
-        // looks for the wifi connection and sends an event.
+        startSetupPortal();
     };
 
-    inline auto stopWiFiPortal = []() {
-        if (wmMutex != nullptr &&
-            xSemaphoreTake(wmMutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
-            wm.setConfigPortalBlocking(true);
-            wm.stopConfigPortal();
-            xSemaphoreGive(wmMutex);
-        }
-    };
+    inline auto stopWiFiPortal = []() { stopSetupPortal(); };
 
     inline auto enterDeepSleep = []() {
         // Disconnect from any connected devices first

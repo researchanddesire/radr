@@ -353,9 +353,15 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
     bool settingsItem = false;
     bool ossmItem = false;
     if (path == "state.wifiSetup") {
-        item = MenuItemE::WIFI_SETTINGS;
-        settingsItem = true;
+        // The Wi-Fi setup portal opens only on the remote's own button; the
+        // state machine refuses it here too (pressedByHand).
+        return radble::Result::failure(
+            "guard_rejected", "Open WiFi Settings with the remote's buttons");
     } else if (path == "state.localUpdate") {
+        // Offline, Update Device opens the Wi-Fi setup portal first.
+        if (WiFi.status() != WL_CONNECTED)
+            return radble::Result::failure(
+                "network_failed", "Wi-Fi is disconnected");
         item = MenuItemE::UPDATE;
         settingsItem = true;
     } else if (path == "state.restart") {

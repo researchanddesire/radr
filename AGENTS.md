@@ -72,6 +72,13 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - Every task on an internal-RAM stack is created through `createInternalTask` (or `startTask`) so an out-of-memory condition logs the heap state and shows on screen. Never call `xTaskCreate*` bare and drop the result.
 - Boot logs `[MEM] boot after BLE init: ... largest=...` at error level. A release whose largest block is below `RADR_MIN_LARGEST_BLOCK` (24 KB; measured 31.7 KB at boot on 2026-09-08) on the desk unit must not be promoted; record the number in the release PR.
 
+## Wi-Fi Setup Portal
+
+- The setup network "RADR Setup" is WPA2 with a new random password for every portal (`software/firmware/src/services/setupPortalPolicy.h`), shown on the screen and in its QR code. Never start it without one.
+- Only the root page, the network form, its save and Exit are served; WiFiManager's other routes answer 404 (`setupPortalRoutes.cpp`, covered by `test_setup_portal`). Firmware installs only through the verified network update.
+- The portal closes after five minutes without a browser request, on Exit, and when its page is left; the page then returns to Settings (`wifi_portal_closed`).
+- It opens only on the remote's own Right button (`pressedByHand`); Bluetooth requests never open it.
+
 ## Development Safety
 
 - Keep stable eFuse identity, update protocol, filesystem/application ordering, and rollback behavior covered by native tests.
