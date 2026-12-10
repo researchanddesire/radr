@@ -11,7 +11,7 @@
 
 namespace {
 
-constexpr const char *TAG = "BLE_CONTROL";
+constexpr const char *kLogTag = "BLE_CONTROL";
 
 constexpr const char *kPressAllow =
     "Press Allow on the RADR to let this app control it";
@@ -95,7 +95,7 @@ BleConsentAnswer checkBleControlConsent(const char *operation,
         gate.withdraw(lease);
         return refuse("consent_required", kOpenMenu);
     }
-    ESP_LOGI(TAG, "asking whether to allow Bluetooth control");
+    ESP_LOGI(kLogTag, "asking whether to allow Bluetooth control");
     return refuse("consent_required", kPressAllow);
 }
 
@@ -113,7 +113,7 @@ void onBleControlLeaseEnded() {
         wasApproved = gate.approved();
         gate.leaseEnded(millis());
     }
-    if (wasApproved) ESP_LOGI(TAG, "Bluetooth control ended with its lease");
+    if (wasApproved) ESP_LOGI(kLogTag, "Bluetooth control ended with its lease");
     // May run on the NimBLE host task: leave the prompt from the timer task.
     if (wasPrompting)
         xTimerPendFunctionCall(postPromptClosed, nullptr, 0,
@@ -150,7 +150,7 @@ void allowBleControlFromPrompt() {
         // Too late: the prompt leaves the screen as refused.
         if (!approved) gate.close(now);
     }
-    ESP_LOGI(TAG, "%s", approved ? "Bluetooth control allowed on the RADR"
+    ESP_LOGI(kLogTag, "%s", approved ? "Bluetooth control allowed on the RADR"
                                  : "Allow pressed after the prompt closed");
 }
 
