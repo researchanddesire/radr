@@ -219,7 +219,7 @@ struct ossm_remote_state {
 
             "ossm_pairing_wifi"_s + on_entry<_> / drawPage(ossmPairingWifiPage),
             "ossm_pairing_wifi"_s + event<left_button_pressed> = "main_menu"_s,
-            "ossm_pairing_wifi"_s + event<right_button_pressed> / shareOssmWifi = "main_menu"_s,
+            "ossm_pairing_wifi"_s + event<right_button_pressed>[pressedByHand] / shareOssmWifi = "main_menu"_s,
             "ossm_pairing_wifi"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             // OSSM firmware predates go:pairing / go:update
@@ -266,7 +266,7 @@ struct ossm_remote_state {
 
             "ossm_update_wifi"_s + on_entry<_> / drawPage(ossmUpdateWifiPage),
             "ossm_update_wifi"_s + event<left_button_pressed> = "main_menu"_s,
-            "ossm_update_wifi"_s + event<right_button_pressed> / shareOssmWifi = "main_menu"_s,
+            "ossm_update_wifi"_s + event<right_button_pressed>[pressedByHand] / shareOssmWifi = "main_menu"_s,
             "ossm_update_wifi"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             "restart"_s + on_entry<_> / espRestart,
