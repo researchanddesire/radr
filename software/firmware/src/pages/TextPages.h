@@ -70,6 +70,9 @@ extern const TextPage ossmRestartConfirmPage;
 extern const TextPage ossmRestartingPage;
 extern const TextPage streamingPage;
 
+// Bluetooth control prompt (defined in genericPages.cpp)
+extern const TextPage bleConsentPage;
+
 // OSSM Settings Pages (defined in ossmSettings.cpp)
 extern const TextPage ossmSettingsSavingPage;
 

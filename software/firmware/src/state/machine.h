@@ -27,6 +27,7 @@ struct ossm_remote_state {
             "device_list"_s + event<right_button_pressed> / selectDevice = "device_connecting"_s,
             "device_list"_s + event<middle_button_pressed> / clearDeviceList = "device_search"_s,
             "device_list"_s + event<left_button_pressed> / (disconnect, clearDeviceList) = "main_menu"_s,
+            "device_list"_s + event<ble_consent_requested> / clearDeviceList = "ble_consent"_s,
 
             "device_connecting"_s + on_entry<_> / drawPage(deviceConnectingPage),
             "device_connecting"_s + event<connected_event>[isCurrentConnection] = "device_draw_control"_s,
@@ -51,6 +52,7 @@ struct ossm_remote_state {
             "main_menu"_s + event<left_button_pressed>[isConnected] / start = "device_draw_control"_s,
             "main_menu"_s + event<connected_event>[isCurrentConnection] / start = "device_draw_control"_s,
             "main_menu"_s + event<disconnected_event> / disconnectFromMainMenu,
+            "main_menu"_s + event<ble_consent_requested> = "ble_consent"_s,
 
 
             "settings_menu"_s + on_entry<_> / drawSettingsMenu,
@@ -60,6 +62,19 @@ struct ossm_remote_state {
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::UPDATE) && isOnline<>] = "update"_s,
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::UPDATE)] = "update.wifi"_s,
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::RESTART)] = "restart"_s,
+            "settings_menu"_s + event<ble_consent_requested> = "ble_consent"_s,
+
+            // A Bluetooth app asked to control the remote (services/bleControl.h).
+            // Only the screens above open this prompt, never a session or a job.
+            // Allow takes only a press of the remote's own button (pressedByHand)
+            // and ignores presses in the prompt's first second; anything else
+            // (Deny, 20 s without an answer, the app's lease ending) refuses.
+            "ble_consent"_s + on_entry<_> / (drawPage(bleConsentPage), startBleConsentTimer),
+            "ble_consent"_s + event<right_button_pressed>[isBleConsentArmed && pressedByHand] / allowBleControl = "main_menu"_s,
+            "ble_consent"_s + event<left_button_pressed> / declineBleControl = "main_menu"_s,
+            "ble_consent"_s + event<ble_consent_closed> / declineBleControl = "main_menu"_s,
+            "ble_consent"_s + event<disconnected_event> / (declineBleControl, disconnect) = "main_menu"_s,
+            "ble_consent"_s + boost::sml::on_exit<_> / cancelBleConsentTimer,
 
 
 
