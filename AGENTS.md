@@ -72,6 +72,11 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - Every task on an internal-RAM stack is created through `createInternalTask` (or `startTask`) so an out-of-memory condition logs the heap state and shows on screen. Never call `xTaskCreate*` bare and drop the result.
 - Boot logs `[MEM] boot after BLE init: ... largest=...` at error level. A release whose largest block is below `RADR_MIN_LARGEST_BLOCK` (24 KB; measured 31.7 KB at boot on 2026-09-08) on the desk unit must not be promoted; record the number in the release PR.
 
+## Bluetooth Control
+
+- Holding the RAD BLE control lease never lets an app act on its own. Every operation that is not read-only goes through `checkBleControlConsent` (`src/services/bleControl.cpp`) in `handleCommand`, and `prepareOta` (direct OTA and `system.restart`) requires `bleControlApproved()`. A person approves the lease on the RADR's "Allow Bluetooth control?" prompt (`ble_consent` state), which opens only from the main menu, settings or device list with the screen awake. Do not add a control path, state target or library hook that skips it, and keep `lib/BleControlGuard` covered by `test_ble_control_guard`.
+- Approved apps raise speed, stroke, depth and the dials through `limitBleRaise` only; lowering is never limited.
+
 ## Development Safety
 
 - Keep stable eFuse identity, update protocol, filesystem/application ordering, and rollback behavior covered by native tests.
