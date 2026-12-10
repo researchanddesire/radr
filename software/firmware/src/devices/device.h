@@ -144,7 +144,9 @@ class Device : public NimBLEClientCallbacks {
     virtual void onResume() {}
     virtual void onConnect() {}
     virtual void onDisconnect() {}
-    virtual void onWiFiConnected() {}
+    // Sends this remote's Wi-Fi network to the peripheral. Called only when
+    // the person holding the remote presses Share Wi-Fi.
+    virtual void shareWiFi() {}
     virtual void onDeviceMenuItemSelected(int index) {}
     virtual void onRestart() {}
     virtual void onUpdate() {}

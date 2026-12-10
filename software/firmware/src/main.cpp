@@ -117,7 +117,9 @@ void setup() {
     underRightBtn = OneButton(pins::BTN_UNDER_R, true, true);
     underRightBtn.attachClick([]() {
         setNotIdle("under_right_btn");
-        stateMachine->process_event(right_button_pressed());
+        right_button_pressed press;
+        press.byHand = true;
+        stateMachine->process_event(press);
     });
 
     initMemoryService();

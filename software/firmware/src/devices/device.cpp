@@ -390,8 +390,9 @@ bool Device::send(const std::string &command, const std::string &value) {
         return false;
     }
 
-    ESP_LOGI(TAG, "Writing value '%s' to characteristic '%s' on device '%s'",
-             value.c_str(), command.c_str(), getName());
+    // The value itself is not logged: some writes carry a Wi-Fi password.
+    ESP_LOGI(TAG, "Writing %u bytes to characteristic '%s' on device '%s'",
+             static_cast<unsigned>(value.size()), command.c_str(), getName());
     std::string encodedValue = value;
     if (it->second.encode) {
         encodedValue = it->second.encode(value);
