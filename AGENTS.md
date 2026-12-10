@@ -80,6 +80,7 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 ## Development Safety
 
 - Keep stable eFuse identity, update protocol, filesystem/application ordering, and rollback behavior covered by native tests.
+- Staging and production builds never offer the RAD BLE direct OTA channels (`CHANNEL_APPLICATION_OTA`, `CHANNEL_FILESYSTEM_OTA`); they update only over Wi-Fi from the dashboard. Only development builds (track `dev`) keep them (`src/services/directOtaPolicy.h`, `test_direct_ota_policy`). Do not turn them back on for a release track without AJ's approval.
 - Never commit credentials, local build products, or generated secrets.
 
 ## PR hardware validation

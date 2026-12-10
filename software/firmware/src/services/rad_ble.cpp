@@ -17,6 +17,7 @@
 #include "bleControl.h"
 #include "buzzer.h"
 #include "coms.h"
+#include "directOtaPolicy.h"
 #include "vibrator.h"
 #include "pages/menus.h"
 #include "state/events.hpp"
@@ -26,7 +27,19 @@
 #define FIRMWARE_BUILD_SHA "unknown"
 #endif
 
+// A build without a track is treated as a release build (see directOtaPolicy.h).
+#ifndef FIRMWARE_TRACK
+#define FIRMWARE_TRACK ""
+#endif
+
 namespace {
+
+// Release builds update only over Wi-Fi from the dashboard, so the direct OTA
+// characteristics are not even created there.
+constexpr radble::ChannelMask DIRECT_OTA_CHANNELS =
+    directOta::offeredOnTrack(FIRMWARE_TRACK)
+        ? (radble::CHANNEL_APPLICATION_OTA | radble::CHANNEL_FILESYSTEM_OTA)
+        : 0;
 
 constexpr uint16_t R = radble::RESOURCE_READABLE |
                        radble::RESOURCE_AVAILABLE;
@@ -1039,6 +1052,11 @@ radble::Result prepareOta(bool starting, const char* component, void*) {
                 "storage_failed", "Could not remount the filesystem");
         return radble::Result::success();
     }
+    // The library refuses without the channel; this keeps a release build
+    // closed even if the channel list above is ever changed by mistake.
+    if (!directOta::transferAllowed(FIRMWARE_TRACK, component))
+        return radble::Result::failure(
+            "ota_unavailable", "Direct OTA is unavailable on this build");
     // Direct OTA and system.restart reach the RADR here, not through
     // handleCommand; the library has checked the lease, the RADR checks
     // that a person allowed it.
@@ -1116,9 +1134,7 @@ bool initRadBle(NimBLEServer* server) {
                     radble::CHANNEL_POWER | radble::CHANNEL_CONNECTIVITY |
                     radble::CHANNEL_INDICATOR | radble::CHANNEL_HAPTIC |
                     radble::CHANNEL_AUDIO | radble::CHANNEL_DISPLAY |
-                    radble::CHANNEL_BATTERY |
-                    radble::CHANNEL_APPLICATION_OTA |
-                    radble::CHANNEL_FILESYSTEM_OTA,
+                    radble::CHANNEL_BATTERY | DIRECT_OTA_CHANNELS,
         .resources = RESOURCES,
         .resourceCount = sizeof(RESOURCES) / sizeof(RESOURCES[0]),
         .callbacks = {
