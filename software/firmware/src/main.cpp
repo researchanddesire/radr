@@ -150,11 +150,7 @@ void setup() {
                 underLeftBtn.tick();
                 underCenterBtn.tick();
                 underRightBtn.tick();
-                if (wmMutex != nullptr &&
-                    xSemaphoreTake(wmMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-                    wm.process();
-                    xSemaphoreGive(wmMutex);
-                }
+                serviceSetupPortal();
             }
         },
         "buttonTask", 6 * configMINIMAL_STACK_SIZE, NULL,

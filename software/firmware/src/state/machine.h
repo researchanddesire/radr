@@ -58,9 +58,10 @@ struct ossm_remote_state {
             "settings_menu"_s + on_entry<_> / drawSettingsMenu,
             "settings_menu"_s + event<left_button_pressed> = "main_menu"_s,
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::BACK)] = "main_menu"_s,
-            "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::WIFI_SETTINGS)] = "wmConfig"_s,
+            // The Wi-Fi setup portal opens only on a press of the remote's own button.
+            "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::WIFI_SETTINGS) && pressedByHand] = "wmConfig"_s,
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::UPDATE) && isOnline<>] = "update"_s,
-            "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::UPDATE)] = "update.wifi"_s,
+            "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::UPDATE) && pressedByHand] = "update.wifi"_s,
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::RESTART)] = "restart"_s,
             "settings_menu"_s + event<ble_consent_requested> = "ble_consent"_s,
 
@@ -107,14 +108,16 @@ struct ossm_remote_state {
             "update.failed"_s + boost::sml::on_exit<_> / cancelAutoRestart,
 
             
-            "update.wifi"_s + on_entry<_> / (drawPage(wifiSettingsPage), startWiFiPortal),
+            "update.wifi"_s + on_entry<_> / (drawWifiSetupPage, startWiFiPortal),
             "update.wifi"_s + event<left_button_pressed> = "settings_menu"_s,
             "update.wifi"_s + event<wifi_connected>  = "update"_s,
+            "update.wifi"_s + event<wifi_portal_closed> = "settings_menu"_s,
             "update.wifi"_s + boost::sml::on_exit<_> / stopWiFiPortal,
 
-            "wmConfig"_s + on_entry<_> / (drawPage(wifiSettingsPage), startWiFiPortal),
+            "wmConfig"_s + on_entry<_> / (drawWifiSetupPage, startWiFiPortal),
             "wmConfig"_s + event<left_button_pressed> = "settings_menu"_s,
             "wmConfig"_s + event<wifi_connected> / drawPage(wifiConnectedPage),
+            "wmConfig"_s + event<wifi_portal_closed> = "settings_menu"_s,
             "wmConfig"_s + boost::sml::on_exit<_> / stopWiFiPortal,
 
             "device_draw_control"_s + on_entry<_> / drawControl,

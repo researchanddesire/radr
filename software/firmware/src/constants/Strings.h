@@ -35,11 +35,10 @@ static const char RESTART_NAME[] PROGMEM = "Restart Device";
 static const char DEEP_SLEEP_NAME[] PROGMEM = "Sleep";
 
 static const char WIFI_SETTINGS_TITLE[] PROGMEM = "WiFi Settings";
+// Followed by the setup network's password, which changes every time
+// (services/setupPortalPolicy.h).
 static const char WIFI_SETTINGS_DESCRIPTION[] PROGMEM =
-    "Join the network called 'RADR Setup' to configure WiFi on this "
-    "device.";
-static const char WIFI_SETTINGS_QR_VALUE[] PROGMEM =
-    "WIFI:S:RADR Setup;T:nopass;;";
+    "Scan the code, or join 'RADR Setup' with this password:\n";
 
 static const char WIFI_CONNECTED_TITLE[] PROGMEM = "Wi-Fi Connected";
 static const char WIFI_CONNECTED_DESCRIPTION[] PROGMEM =
