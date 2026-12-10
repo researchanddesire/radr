@@ -74,7 +74,7 @@ screen. An OSSM showing an error page is not asked, so a press cannot restart it
 | --- | --- | --- | --- |
 | Pairing (`ossm_pairing`, `ossm_pairing_code`) | "Connecting to the RAD Dashboard...", then a pairing code and a QR code for the dashboard. The OSSM does the network work; the RADR follows its state over Bluetooth. | Left (Back): main menu. | Paired, Pairing Failed, WiFi Required, or Update Your OSSM. |
 | Paired (`ossm_pairing_success`) | "Already Paired: This OSSM is already linked to your RAD Dashboard account." | Left or Right: main menu. | Main menu. |
-| WiFi Required (`ossm_pairing_wifi`, `ossm_update_wifi`) | The OSSM has no Wi-Fi. | Right (Share Wi-Fi): sends the RADR's own Wi-Fi to the OSSM when the RADR has Wi-Fi, then main menu. Left: main menu. | Main menu; choose the item again. |
+| WiFi Required (`ossm_pairing_wifi`, `ossm_update_wifi`) | The OSSM has no Wi-Fi; Share Wi-Fi sends the RADR's Wi-Fi name and password to it. | Right (Share Wi-Fi): sends the RADR's own Wi-Fi to the OSSM when the RADR has Wi-Fi, then main menu. Only the RADR's own Right button shares; a Bluetooth client's press is refused. Left: main menu. | Main menu; choose the item again. |
 | Update Your OSSM (`ossm_unsupported`) | The OSSM firmware is too old for pairing or updates from the remote. | Left or Right: main menu. | Main menu. |
 | Update OSSM (`ossm_update_check`) | "Checking for updates..." on the OSSM. | Left (Back): main menu. | Up to Date, Update Available, Updating OSSM, Update Failed, WiFi Required. |
 | Update Available (`ossm_update_available`) | The new version; installing restarts the OSSM. | Right (Update), Left (Cancel). | Updating OSSM or main menu. |
@@ -112,7 +112,8 @@ settings. From Device Stopped, Back returns to play and Home disconnects.
 
 **Pairing an OSSM with the dashboard.** Main menu, OSSM tab, Pairing. If the OSSM has
 no Wi-Fi, Share Wi-Fi sends the RADR's network to it and the user starts Pairing
-again. The code and QR code go on the dashboard; the RADR shows Paired when the
+again. This button is the only way the RADR gives its Wi-Fi to an OSSM: it does not
+share on connecting or on joining a network itself. The code and QR code go on the dashboard; the RADR shows Paired when the
 dashboard has the OSSM.
 
 **Updating the OSSM.** Main menu, OSSM tab, Update OSSM; the same Wi-Fi step as

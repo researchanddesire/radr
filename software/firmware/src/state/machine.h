@@ -66,10 +66,11 @@ struct ossm_remote_state {
 
             // A Bluetooth app asked to control the remote (services/bleControl.h).
             // Only the screens above open this prompt, never a session or a job.
-            // Allow ignores presses in the prompt's first second; anything else
+            // Allow takes only a press of the remote's own button (pressedByHand)
+            // and ignores presses in the prompt's first second; anything else
             // (Deny, 20 s without an answer, the app's lease ending) refuses.
             "ble_consent"_s + on_entry<_> / (drawPage(bleConsentPage), startBleConsentTimer),
-            "ble_consent"_s + event<right_button_pressed>[isBleConsentArmed] / allowBleControl = "main_menu"_s,
+            "ble_consent"_s + event<right_button_pressed>[isBleConsentArmed && pressedByHand] / allowBleControl = "main_menu"_s,
             "ble_consent"_s + event<left_button_pressed> / declineBleControl = "main_menu"_s,
             "ble_consent"_s + event<ble_consent_closed> / declineBleControl = "main_menu"_s,
             "ble_consent"_s + event<disconnected_event> / (declineBleControl, disconnect) = "main_menu"_s,
@@ -233,7 +234,7 @@ struct ossm_remote_state {
 
             "ossm_pairing_wifi"_s + on_entry<_> / drawPage(ossmPairingWifiPage),
             "ossm_pairing_wifi"_s + event<left_button_pressed> = "main_menu"_s,
-            "ossm_pairing_wifi"_s + event<right_button_pressed> / shareOssmWifi = "main_menu"_s,
+            "ossm_pairing_wifi"_s + event<right_button_pressed>[pressedByHand] / shareOssmWifi = "main_menu"_s,
             "ossm_pairing_wifi"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             // OSSM firmware predates go:pairing / go:update
@@ -280,7 +281,7 @@ struct ossm_remote_state {
 
             "ossm_update_wifi"_s + on_entry<_> / drawPage(ossmUpdateWifiPage),
             "ossm_update_wifi"_s + event<left_button_pressed> = "main_menu"_s,
-            "ossm_update_wifi"_s + event<right_button_pressed> / shareOssmWifi = "main_menu"_s,
+            "ossm_update_wifi"_s + event<right_button_pressed>[pressedByHand] / shareOssmWifi = "main_menu"_s,
             "ossm_update_wifi"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             "restart"_s + on_entry<_> / espRestart,

@@ -25,7 +25,13 @@ struct left_button_pressed : public base_event {};
 
 struct wifi_connected : public base_event {};
 
-struct right_button_pressed : public base_event {};
+// `byHand` is set only for a press of the remote's own right button
+// (main.cpp). Presses a Bluetooth client asks for (services/rad_ble.cpp)
+// leave it false, so a step that must come from the person holding the
+// remote, such as sharing its Wi-Fi password, can refuse them.
+struct right_button_pressed : public base_event {
+    bool byHand = false;
+};
 
 struct middle_button_pressed : public base_event {};
 
