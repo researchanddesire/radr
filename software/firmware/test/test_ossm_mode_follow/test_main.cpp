@@ -97,6 +97,21 @@ void test_rejects_results_without_a_state() {
     TEST_ASSERT_FALSE(parseStateName(R"({"state":{"name":"menu"}})", state));
 }
 
+void test_rejects_state_names_that_are_not_state_names() {
+    std::string state = "menu.idle";
+    const std::string longest(64, 's');
+    TEST_ASSERT_TRUE(parseStateName(R"({"state":")" + longest + R"("})", state));
+    TEST_ASSERT_EQUAL(64, state.size());
+    state = "menu.idle";
+    TEST_ASSERT_FALSE(parseStateName(R"({"state":")" + std::string(65, 's') + R"("})", state));
+    TEST_ASSERT_FALSE(parseStateName(R"({"state":")" + std::string(400, 's') + R"("})", state));
+    TEST_ASSERT_FALSE(parseStateName(R"({"state":"menu idle"})", state));
+    TEST_ASSERT_FALSE(parseStateName(R"({"state":"menu\nidle"})", state));
+    TEST_ASSERT_FALSE(parseStateName(R"({"state":{"state":"menu%idle"}})", state));
+    // A refused name leaves the last one.
+    TEST_ASSERT_EQUAL_STRING("menu.idle", state.c_str());
+}
+
 void test_connect_never_presses_an_unknown_state() {
     // Test Rig 2026-11-23: an unreadable state let two presses restart an
     // OSSM on its error page.
@@ -357,6 +372,7 @@ int main(int, char **) {
     RUN_TEST(test_parses_flat_state_read_result);
     RUN_TEST(test_parses_nested_state_read_result);
     RUN_TEST(test_rejects_results_without_a_state);
+    RUN_TEST(test_rejects_state_names_that_are_not_state_names);
     RUN_TEST(test_connect_never_presses_an_unknown_state);
     RUN_TEST(test_connect_never_presses_an_error_page);
     RUN_TEST(test_connect_leaves_homing_to_the_follower);

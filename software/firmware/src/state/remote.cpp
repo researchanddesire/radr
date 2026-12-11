@@ -89,3 +89,14 @@ void fireStateMachineOssmLinkLostEvent() {
         stateMachine->process_event(disconnected_event{});
     }
 }
+
+// Deferred: the peripheral's code request arrives on NimBLE's host task.
+static void postPasskeyRequestedEvent(void *, uint32_t) {
+    if (stateMachine) {
+        stateMachine->process_event(passkey_requested_event{});
+    }
+}
+
+void fireStateMachinePasskeyRequestedEvent() {
+    xTimerPendFunctionCall(postPasskeyRequestedEvent, nullptr, 0, pdMS_TO_TICKS(10));
+}

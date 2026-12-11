@@ -114,18 +114,43 @@ neither: the remote then reads `hat` as `false` and `force` as `100`
 - **Read**: `MAC;chipModel;wifiConnected;md5;version;efuseMacHex`
 - **Write**: `9;SSID;PASSWORD` shares Wi-Fi credentials with the OSSM. The RADR writes it
   only when the user presses Share Wi-Fi on a WiFi Required page (`shareWiFi`), never on
-  connecting, and never logs the value.
+  connecting, and never logs the value. It writes it only to an OSSM that reports
+  `"security":"paired"` in its Protocol Info, over a link encrypted with a key from code
+  pairing (`canShareWiFi`, `ossm_link::maySendWifiPassword`, native test
+  `test/test_ossm_link_security`). An OSSM on older, open firmware never gets it.
+
+## Pairing with the remote
+
+An OSSM in RAD BLE Paired mode (`"security":"paired"` in the Protocol Info
+characteristic `522b443a-4f53-534d-0002-420badbabe69`, readable before pairing)
+answers only a remote paired with it by code. `OSSM::secureLink` runs on the
+connection task once the service is found, before anything is subscribed:
+
+- An open OSSM, or one without Protocol Info, connects as before.
+- With a stored bond, `secureConnection()` encrypts the link; no code is needed.
+- Without one, the link is dropped and the Pair with OSSM page asks the user to
+  choose Bluetooth pairing on the OSSM and press Pair. The remote then connects
+  again and pairs as a keyboard-only central inside `radble::CentralPairingScope`:
+  the OSSM shows six digits and the user types them (`services/linkPairing.h`,
+  `pages/linkPairing.h`). Nothing answers for the user: the remote never injects a
+  fixed code and refuses numeric comparison.
+- A link that is not encrypted with a key from code pairing afterwards (the OSSM's
+  pairing was not open, a wrong code, a timeout) leads back to the page. A bond the
+  OSSM has forgotten fails with "PIN or key missing"; NimBLE deletes it and the
+  next attempt pairs afresh.
 
 ## Connection Flow
 
 1. Scan for "OSSM" device
 2. Connect and discover service
-3. Subscribe to state notifications
-4. Read initial state and patterns
-5. Request the control mode (`go:strokeEngine`, `go:warmUp` or
+3. Read the Protocol Info security; pair or re-encrypt a Paired OSSM (see
+   "Pairing with the remote")
+4. Subscribe to state notifications
+5. Read initial state and patterns
+6. Request the control mode (`go:strokeEngine`, `go:warmUp` or
    `go:simplePenetration`), unless the OSSM shows an error page: there a
    press opens help and the next one restarts the OSSM
-6. Send commands as needed
+7. Send commands as needed
 
 ### Modes and homing
 

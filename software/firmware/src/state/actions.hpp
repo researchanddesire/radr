@@ -27,6 +27,7 @@
 #include "pages/controller.h"
 #include "pages/menus.h"
 #include "devices/researchAndDesire/ossm/ossm_state.h"
+#include "pages/linkPairing.h"
 #include "pages/ossmSettings.h"
 #include "pages/ossmUpdate.h"
 #include "pages/pairing.h"
@@ -286,6 +287,23 @@ namespace actions {
     // Quiet disconnect: cleanup without buzzer/LED (used during expected
     // restart flow where we don't want to alarm the user)
     inline auto disconnectQuiet = []() { disconnectImpl(true); };
+
+    // Pairing the remote with a peripheral by code (pages/linkPairing.h).
+    // Pair was pressed: the device connects again and pairs this time.
+    inline auto startLinkPairing = []() {
+        if (device == nullptr || !device->reconnectToPair()) {
+            fireStateMachineConnectedErrorEvent();
+        }
+    };
+    inline auto enterLinkCode = []() { linkCode::enter(); };
+    inline auto leaveLinkCode = []() { linkCode::leave(); };
+    inline auto nextLinkDigit = []() { linkCode::next(); };
+    inline auto previousLinkDigit = []() { linkCode::back(); };
+    inline auto submitLinkCode = []() {
+        // A code nobody asks for any more: the connection task reports the
+        // attempt as failed, which leads back to the pairing page.
+        if (!linkCode::submit()) ESP_LOGW("LINK_PAIRING", "Code not sent");
+    };
 
     inline TimerHandle_t ossmRestartTimer = nullptr;
 

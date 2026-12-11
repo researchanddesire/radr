@@ -12,8 +12,6 @@
 
 #include <NimBLEDevice.h>
 #include <esp_log.h>
-#include <queue>
-#include <regex>
 
 #include "blePairing.h"
 #include "rad_ble.h"
@@ -23,7 +21,6 @@ static const char *TAG_COMS = "COMS";
 // More than fit on the device list; bounds the memory a crowded room costs.
 static constexpr size_t kMaxDiscoveredDevices = 16;
 
-static std::queue<String> commandQueue;
 // Written by the BLE host task (scan results) and read by the UI and the
 // state machine; every access holds discoveredDevicesLock.
 static std::vector<DiscoveredDevice> discoveredDevices;
@@ -80,6 +77,7 @@ class ScanCallbacks : public NimBLEScanCallbacks {
     void onResult(const NimBLEAdvertisedDevice *advertisedDevice) override {
         // get all service UUIDs
         const DeviceFactory *factory = nullptr;
+        NimBLEUUID matchedService;
         auto countOfServiceUUIDs = advertisedDevice->getServiceUUIDCount();
         // No yield in here: this runs on the BLE host task with a pointer
         // into NimBLE's scan results, and the less time it holds it the
@@ -93,10 +91,12 @@ class ScanCallbacks : public NimBLEScanCallbacks {
             ESP_LOGI("DEBUG_FOLLOWER", "Service UUID: %s, Name: %s",
                      serviceUUID.toString().c_str(), name.c_str());
 
-            // check if the service UUID is in the registry
-            factory = getDeviceFactory(serviceUUID);
+            // check if the service UUID is in the registry; a Buttplug
+            // service also needs a name its protocol knows
+            factory = findDeviceFactory(serviceUUID, name);
 
             if (factory != nullptr) {
+                matchedService = serviceUUID;
                 ESP_LOGI("DEBUG_FOLLOWER", "Found factory for service UUID: %s",
                          serviceUUID.toString().c_str());
                 break;
@@ -123,6 +123,7 @@ class ScanCallbacks : public NimBLEScanCallbacks {
         DiscoveredDevice newDevice;
         newDevice.advertisement = *advertisedDevice;
         newDevice.factory = factory;
+        newDevice.service = matchedService;
         newDevice.name = advertisedDevice->getName().c_str();
         newDevice.rssi = advertisedDevice->getRSSI();
         discoveredDevices.push_back(std::move(newDevice));
@@ -151,49 +152,6 @@ void notifyCB(NimBLERemoteCharacteristic *pRemoteCharacteristic, uint8_t *pData,
     str += ", Value = " + std::string((char *)pData, length);
 
     ESP_LOGV(TAG_COMS, "%s", str.c_str());
-}
-
-void sendCommand(const String &command) {
-    // Only allow commands of the form:
-    // set:depth|sensation|pattern|speed|stroke:0-100 Example: set:speed:75
-
-    // Regex: ^set:(depth|sensation|pattern|speed|stroke):([0-9]{1,3})$
-    // Value must be 0-100
-
-    std::regex cmdRegex(
-        "^set:(depth|sensation|pattern|speed|stroke):([0-9]{1,3})$");
-    std::cmatch match;
-    if (std::regex_match(command.c_str(), match, cmdRegex)) {
-        int value = atoi(match[2].str().c_str());
-        if (value >= 0 && value <= 100) {
-            std::string cmdType = match[1].str();
-
-            // Remove any previous commands of the same type from the queue
-            std::queue<String> tempQueue;
-            while (!commandQueue.empty()) {
-                String queuedCmd = commandQueue.front();
-                commandQueue.pop();
-
-                std::cmatch queuedMatch;
-                if (std::regex_match(queuedCmd.c_str(), queuedMatch,
-                                     cmdRegex)) {
-                    std::string queuedType = queuedMatch[1].str();
-                    if (queuedType == cmdType) {
-                        // Skip this command (removes previous of same type)
-                        continue;
-                    }
-                }
-                tempQueue.push(queuedCmd);
-            }
-            // Restore the filtered queue
-            commandQueue = tempQueue;
-
-            // Add the new command
-            commandQueue.push(command);
-            return;
-        }
-    }
-    ESP_LOGW(TAG_COMS, "Invalid command format: %s", command.c_str());
 }
 
 void initBLE() {
@@ -288,7 +246,8 @@ void connectToDiscoveredDevice(int index) {
     }
 
     // Create device instance; it copies the advertisement.
-    Device *created = (*selected.factory)(&selected.advertisement);
+    Device *created =
+        (*selected.factory)(&selected.advertisement, selected.service);
     if (created == nullptr) {
         updateStatusText("This device is not supported.");
         fireStateMachineConnectedErrorEvent();
