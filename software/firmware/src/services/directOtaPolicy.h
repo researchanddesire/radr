@@ -34,4 +34,15 @@ constexpr bool transferAllowed(const char* track, const char* component) {
     return !imageTransfer || offeredOnTrack(track);
 }
 
+// The release track a direct OTA image must be signed for on a build of
+// `track`: a `main` build takes only `main` releases and a `staging` build
+// only `staging` ones. Other tracks (development) name none, so any genuine
+// R+D release of this product verifies.
+constexpr const char* verificationTrack(const char* track) {
+    if (track == nullptr) return nullptr;
+    if (sameText(track, "main")) return "main";
+    if (sameText(track, "staging")) return "staging";
+    return nullptr;
+}
+
 }  // namespace directOta

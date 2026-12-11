@@ -6,6 +6,7 @@
 
 using directOta::offeredOnTrack;
 using directOta::transferAllowed;
+using directOta::verificationTrack;
 
 // The decisions are constexpr, so the release tracks are also pinned at
 // compile time.
@@ -61,6 +62,19 @@ void test_missing_component_is_refused() {
     TEST_ASSERT_FALSE(transferAllowed("dev", nullptr));
 }
 
+void test_release_builds_verify_their_own_track() {
+    TEST_ASSERT_EQUAL_STRING("main", verificationTrack("main"));
+    TEST_ASSERT_EQUAL_STRING("staging", verificationTrack("staging"));
+}
+
+void test_other_builds_name_no_track() {
+    TEST_ASSERT_NULL(verificationTrack("dev"));
+    TEST_ASSERT_NULL(verificationTrack("test"));
+    TEST_ASSERT_NULL(verificationTrack(""));
+    TEST_ASSERT_NULL(verificationTrack(nullptr));
+    TEST_ASSERT_NULL(verificationTrack("Main"));
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_release_tracks_do_not_offer_direct_ota);
@@ -70,5 +84,7 @@ int main(int, char**) {
     RUN_TEST(test_development_builds_allow_both_image_transfers);
     RUN_TEST(test_restart_preflight_is_not_an_image_transfer);
     RUN_TEST(test_missing_component_is_refused);
+    RUN_TEST(test_release_builds_verify_their_own_track);
+    RUN_TEST(test_other_builds_name_no_track);
     return UNITY_END();
 }

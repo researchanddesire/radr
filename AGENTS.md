@@ -83,12 +83,13 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 
 ## Bluetooth Control
 
-- Holding the RAD BLE control lease never lets an app act on its own. Every operation that is not read-only goes through `checkBleControlConsent` (`src/services/bleControl.cpp`) in `handleCommand`, and `prepareOta` (direct OTA and `system.restart`) requires `bleControlApproved()`. A person approves the lease on the RADR's "Allow Bluetooth control?" prompt (`ble_consent` state), which opens only from the main menu, settings or device list with the screen awake. Do not add a control path, state target or library hook that skips it, and keep `lib/BleControlGuard` covered by `test_ble_control_guard`.
+- Holding the RAD BLE control lease never lets an app act on its own. Every operation that is not read-only goes through `checkBleControlConsent` (`src/services/bleControl.cpp`): rad-ble's `authorizeHandler` (`authorizeBleAccess` in `src/services/rad_ble.cpp`) calls it before every operation that needs the lease, the library's own `wifi.*`, `device.name`, `system.restart` and `ota.*` included, and `handleCommand` checks again. `prepareOta` (direct OTA and `system.restart`) requires `bleControlApproved()`. A person approves the lease on the RADR's "Allow Bluetooth control?" prompt (`ble_consent` state), which opens only from the main menu, settings or device list with the screen awake. Do not add a control path, state target or library hook that skips it, and keep `lib/BleControlGuard` covered by `test_ble_control_guard`.
 - Approved apps raise speed, stroke, depth and the dials through `limitBleRaise` only; lowering is never limited.
 
 ## Development Safety
 
 - Keep stable eFuse identity, update protocol, filesystem/application ordering, and rollback behavior covered by native tests.
+- The RADR pins rad-ble by full commit hash in `platformio.ini`. From rad-ble 2.0.0 direct OTA installs only signed releases: `Config::otaVerification` names hardware variant `default` and the build's own track (`directOta::verificationTrack`). Never define `RADBLE_ALLOW_UNSIGNED_OTA` in a staging or production profile.
 - Staging and production builds never offer the RAD BLE direct OTA channels (`CHANNEL_APPLICATION_OTA`, `CHANNEL_FILESYSTEM_OTA`); they update only over Wi-Fi from the dashboard. Only development builds (track `dev`) keep them (`src/services/directOtaPolicy.h`, `test_direct_ota_policy`). Do not turn them back on for a release track without AJ's approval.
 - Never commit credentials, local build products, or generated secrets.
 
