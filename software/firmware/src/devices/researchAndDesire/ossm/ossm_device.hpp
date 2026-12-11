@@ -11,6 +11,7 @@
 #include <components/TextButton.h>
 #include <esp_wifi.h>
 #include <memory>
+#include <pages/genericPages.h>
 #include <pages/menus.h>
 #include <services/leds.h>
 #include <structs/SettingPercents.h>
@@ -18,9 +19,11 @@
 #include "../../device.h"
 #include "force_gauge_logic.h"
 #include "ossm_command_logic.h"
+#include "ossm_link_pairing.h"
 #include "ossm_mode_follow_logic.h"
 #include "ossm_rad_ble.h"
 #include "ossm_state.h"
+#include "ossm_wifi_share.h"
 #include "state/remote.h"
 #include "utils/psramTask.h"
 
@@ -110,6 +113,10 @@ class OSSM : public Device {
     // RAD BLE client for the machine settings pages
     std::shared_ptr<OssmRadBle> radBle = std::make_shared<OssmRadBle>();
 
+    // What the OSSM reported about its link security on this connection
+    // (secureLink). Only a Paired OSSM, on a code-paired link, gets Wi-Fi.
+    ossm_link::Security linkSecurity = ossm_link::Security::Unknown;
+
     explicit OSSM(const NimBLEAdvertisedDevice *advertisedDevice)
         : Device(advertisedDevice) {
         std::weak_ptr<OssmRadBle> weakRadBle = radBle;
@@ -147,6 +154,48 @@ class OSSM : public Device {
     // from RAM), so the connection task can use a PSRAM stack.
     bool connectsWithoutFlash() const override { return true; }
     NimBLEUUID getServiceUUID() override { return NimBLEUUID(OSSM_SERVICE_ID); }
+
+    // An OSSM in RAD BLE Paired mode answers only a remote paired with it by
+    // code: the link is encrypted with the stored bond, or the person pairs
+    // (the OSSM shows a code, they type it here). The first pairing is asked
+    // for before it starts, because the OSSM shows a code only while its
+    // Bluetooth pairing is open and drops a link that has not paired within a
+    // minute. An open OSSM (older firmware) connects as before.
+    LinkCheck secureLink(NimBLEClient *client) override {
+        linkSecurity = ossm_link::readSecurity(pService);
+        if (linkSecurity != ossm_link::Security::Paired) {
+            ESP_LOGI(TAG, "OSSM link security: %s",
+                     linkSecurity == ossm_link::Security::Open ? "open"
+                                                               : "unknown");
+            return LinkCheck::Ready;
+        }
+
+        const bool pairNow = pairingRequested();
+        const bool bonded = NimBLEDevice::isBonded(client->getPeerAddress());
+        if (ossm_link::nextStep(linkSecurity, pairNow, bonded) ==
+            ossm_link::Step::AskToPair) {
+            ESP_LOGI(TAG, "OSSM needs pairing with this remote");
+            return LinkCheck::NeedsPairing;
+        }
+
+        updateStatusText(pairNow ? "Pairing with the OSSM..."
+                                 : "Securing the connection...");
+        bool codeAsked = false;
+        if (ossm_link::encryptOrPair(client, codeAsked)) return LinkCheck::Ready;
+        if (connectionAborted()) return LinkCheck::Failed;
+        // A bond the OSSM no longer has is deleted by NimBLE ("PIN or key
+        // missing"), so the next attempt pairs afresh.
+        ESP_LOGW(TAG, "OSSM pairing did not finish");
+        return LinkCheck::PairingFailed;
+    }
+
+    bool canShareWiFi() const override {
+        if (pClient == nullptr || !pClient->isConnected()) return false;
+        const NimBLEConnInfo info = pClient->getConnInfo();
+        return ossm_link::maySendWifiPassword(
+            linkSecurity, info.isEncrypted(), info.isAuthenticated(),
+            info.getSecKeySize());
+    }
 
     void drawControls() override {
         if (streaming) {
@@ -225,15 +274,11 @@ class OSSM : public Device {
     // it is tried up to `attempts` times. It is the only place the OSSM HAT
     // shows. False when no read parsed.
     bool readOssmSettings(int attempts) {
-        const auto applyState = [this](const JsonObject &state) {
-            this->settings.speed = state["speed"].as<float>();
-            this->settings.stroke = state["stroke"].as<float>();
-            this->settings.sensation = state["sensation"].as<float>();
-            this->settings.depth = state["depth"].as<float>();
-            this->settings.pattern =
-                static_cast<StrokePatterns>(state["pattern"].as<int>());
-            this->hasHat = ossmStateHat(state);
-            this->settings.force = ossmStateForce(state);
+        bool applied = false;
+        const auto applyState = [this, &applied](const JsonObject &state) {
+            // Checked and held to range in applyOssmStateSettings.
+            applied = applyOssmStateSettings(state, this->settings, this->hasHat);
+            if (!applied) return;
 
             ESP_LOGI(TAG,
                      "UPDATED SETTINGS: Speed: %.1f, Stroke: %.1f, "
@@ -245,7 +290,8 @@ class OSSM : public Device {
         for (int attempt = 0; attempt < attempts && !connectionAborted();
              attempt++) {
             if (attempt > 0) vTaskDelay(pdMS_TO_TICKS(200));
-            if (readJson<JsonObject>("state", applyState)) return true;
+            applied = false;
+            if (readJson<JsonObject>("state", applyState) && applied) return true;
         }
         return false;
     }
@@ -260,9 +306,10 @@ class OSSM : public Device {
                 // clear the patterns vector
                 this->menu.clear();
 
-                for (JsonVariant v : patterns) {
+                // Only entries with a showable name and a valid index.
+                for (const OssmPattern &pattern : parseOssmPatterns(patterns)) {
                     auto icon = researchAndDesireWaves;
-                    std::string name = v["name"].as<const char *>();
+                    const std::string &name = pattern.name;
                     std::string lowerName = name;
                     std::transform(lowerName.begin(), lowerName.end(),
                                    lowerName.begin(), ::tolower);
@@ -285,12 +332,18 @@ class OSSM : public Device {
 
                     // set pattern description char to idx.
 
-                    int idx = v["idx"].as<int>();
+                    const int idx = pattern.idx;
 
                     std::optional<std::string> description = std::nullopt;
                     if (send("patternDescription", std::to_string(idx))) {
-                        description = readString("patternDescription");
-                        ESP_LOGI(TAG, "Description: %s", description->c_str());
+                        std::string text = readString("patternDescription");
+                        if (ossm_text::isPatternDescription(text.c_str())) {
+                            ESP_LOGI(TAG, "Description: %s", text.c_str());
+                            description = std::move(text);
+                        } else {
+                            ESP_LOGW(TAG, "Pattern %d: description ignored (%u bytes)",
+                                     idx, static_cast<unsigned>(text.size()));
+                        }
                     }
 
                     ESP_LOGI(TAG, "Pattern: %s, %d", name.c_str(), idx);
@@ -383,8 +436,6 @@ class OSSM : public Device {
 
         isConnected = true;
         isFirstConnect = false;
-
-        shareWiFiCredentials();
     }
 
     void onPause() override {
@@ -770,7 +821,7 @@ class OSSM : public Device {
         }
     }
 
-    void onWiFiConnected() override { shareWiFiCredentials(); }
+    void shareWiFi() override { shareWiFiCredentials(); }
 
     // Enable persistent encoder monitoring for safety-critical speed control
     bool needsPersistentLeftEncoderMonitoring() const override { return true; }
@@ -941,53 +992,60 @@ class OSSM : public Device {
         client->endFollow();
     }
 
+    // Writes this remote's Wi-Fi name and password to the OSSM's pairing
+    // characteristic. Runs only from the Share Wi-Fi button (shareWiFi), and
+    // only for a Paired OSSM on a code-paired link (canShareWiFi);
+    // the OSSM then joins the network and the user starts Pairing or
+    // Update again.
     void shareWiFiCredentials() {
-        if (WiFi.status() != WL_CONNECTED) return;
+        // The password goes only over a link encrypted with a key from code
+        // pairing; an open OSSM sets up its Wi-Fi itself.
+        if (!canShareWiFi()) {
+            ESP_LOGW(TAG, "Not sharing Wi-Fi: this OSSM is not paired with "
+                          "the remote");
+            return;
+        }
+        if (WiFi.status() != WL_CONNECTED) {
+            ESP_LOGW(TAG, "Not sharing Wi-Fi: this remote is not connected");
+            return;
+        }
 
-        // Read OSSM's pairing characteristic:
-        // "MAC;chip;wifiConnected;md5;version"
-        std::string pairingInfo = readString("pairing");
+        // "MAC;chip;wifiConnected;md5;version[;efuseMacHex]"
+        const std::string pairingInfo = readString("pairing");
         if (pairingInfo.empty()) {
             ESP_LOGW(TAG, "Could not read pairing characteristic");
             return;
         }
-
-        // Parse field 2 (zero-indexed) — wifiConnected: "1" or "0"
-        int semicolonCount = 0;
-        size_t fieldStart = 0;
-        for (size_t i = 0; i < pairingInfo.size(); i++) {
-            if (pairingInfo[i] == ';') {
-                semicolonCount++;
-                if (semicolonCount == 2) {
-                    fieldStart = i + 1;
-                } else if (semicolonCount == 3) {
-                    if (pairingInfo.substr(fieldStart, i - fieldStart) == "1") {
-                        ESP_LOGI(
-                            TAG,
-                            "OSSM already has WiFi, skipping credential share");
-                        return;
-                    }
-                    break;
-                }
-            }
-        }
-
-        // Get RADR's credentials via ESP-IDF API
-        wifi_config_t conf;
-        if (esp_wifi_get_config(WIFI_IF_STA, &conf) != ESP_OK) {
-            ESP_LOGW(TAG, "Failed to get WiFi config");
+        if (pairingInfoHasWifi(pairingInfo)) {
+            ESP_LOGI(TAG, "OSSM already has Wi-Fi, not sharing");
             return;
         }
-        std::string ssid(reinterpret_cast<char *>(conf.sta.ssid));
-        std::string password(reinterpret_cast<char *>(conf.sta.password));
-        if (ssid.empty()) return;
 
-        // Write "9;SSID;PASSWORD" to pairing characteristic
-        if (send("pairing", "9;" + ssid + ";" + password)) {
-            ESP_LOGI(TAG, "WiFi credentials shared with OSSM (SSID: %s)",
-                     ssid.c_str());
+        wifi_config_t conf;
+        if (esp_wifi_get_config(WIFI_IF_STA, &conf) != ESP_OK) {
+            ESP_LOGW(TAG, "Failed to get Wi-Fi config");
+            return;
+        }
+        // Neither field is terminated when it is full (a 32-byte name, a
+        // 64-digit key).
+        const char *ssidBytes = reinterpret_cast<const char *>(conf.sta.ssid);
+        const char *passwordBytes =
+            reinterpret_cast<const char *>(conf.sta.password);
+        const std::string ssid(ssidBytes,
+                               strnlen(ssidBytes, sizeof(conf.sta.ssid)));
+        const std::string password(
+            passwordBytes, strnlen(passwordBytes, sizeof(conf.sta.password)));
+        const std::string value =
+            ossm_wifi_share::pairingWrite(ssid, password);
+        if (value.empty()) {
+            ESP_LOGW(TAG, "This remote's Wi-Fi network cannot be sent to the OSSM");
+            return;
+        }
+
+        if (send("pairing", value)) {
+            ESP_LOGI(TAG, "Wi-Fi shared with OSSM");
         } else {
-            ESP_LOGW(TAG, "Failed to write WiFi credentials to OSSM");
+            ESP_LOGW(TAG, "Failed to write Wi-Fi credentials to OSSM");
         }
     }
 

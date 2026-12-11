@@ -39,8 +39,8 @@ const TextPage ossmUpdateNonePage = {
 const TextPage ossmUpdateWifiPage = {
     .title = "WiFi Required",
     .description =
-        "Your OSSM needs WiFi to check for updates. Share this remote's "
-        "WiFi with it, then try again.",
+        "Your OSSM needs WiFi to check for updates. Share Wi-Fi sends this "
+        "remote's WiFi name and password to it. Then try again.",
     .leftButtonText = GO_BACK,
     .rightButtonText = "Share Wi-Fi",
 };

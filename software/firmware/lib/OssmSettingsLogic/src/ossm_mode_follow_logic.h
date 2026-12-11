@@ -4,6 +4,8 @@
 
 #include <string>
 
+#include "ossm_peripheral_text.h"
+
 // Keeps a connected OSSM in the mode the RADR asked for.
 //
 // The OSSM ignores a mode request (go:strokeEngine, go:simplePenetration,
@@ -209,16 +211,19 @@ inline bool pickReadsSettings(PickAction action, const std::string &state) {
 }
 
 /// State name from a RAD BLE state.read result: {"state":"menu.idle"} or
-/// {"state":{"state":"menu.idle",...}}. False when there is none.
+/// {"state":{"state":"menu.idle",...}}. False when there is none or it is
+/// not a state name (ossm_text::isStateName).
 inline bool parseStateName(const std::string &resultJson, std::string &state) {
     JsonDocument document;
     if (deserializeJson(document, resultJson) != DeserializationError::Ok)
         return false;
     JsonVariantConst value = document["state"];
     if (value.is<JsonObjectConst>()) value = value["state"];
-    if (!value.is<const char *>()) return false;
+    if (!value.is<const char *>() ||
+        !ossm_text::isStateName(value.as<const char *>()))
+        return false;
     state = value.as<const char *>();
-    return !state.empty();
+    return true;
 }
 
 }  // namespace ossm_mode_follow

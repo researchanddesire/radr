@@ -18,11 +18,11 @@
 struct DiscoveredDevice {
     NimBLEAdvertisedDevice advertisement;
     const DeviceFactory *factory = nullptr;
+    // The advertised service UUID the device was listed by.
+    NimBLEUUID service;
     std::string name;
     int rssi = 0;
 };
-
-void sendCommand(const String &command);
 
 void initBLE();
 

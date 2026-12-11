@@ -6,6 +6,7 @@
 
 #include "pages/genericPages.h"
 #include "services/leds.h"
+#include "services/linkPairing.h"
 #include "state/remote.h"
 
 Device *device = nullptr;
@@ -158,6 +159,12 @@ void Device::connectionTask(void *pvParameter) {
             connected_event event;
             event.source = self;
             stateMachine->process_event(event);
+        } else if (self->linkCheck == LinkCheck::NeedsPairing ||
+                   self->linkCheck == LinkCheck::PairingFailed) {
+            link_pairing_needed_event event;
+            event.source = self;
+            event.afterFailure = self->linkCheck == LinkCheck::PairingFailed;
+            stateMachine->process_event(event);
         } else {
             stateMachine->process_event(connected_error_event());
         }
@@ -187,6 +194,7 @@ bool Device::connectSteps() {
     const NimBLEAdvertisedDevice *advDevice = advertisedDevice;
     const NimBLEAddress address = advDevice->getAddress();
 
+    linkCheck = LinkCheck::Ready;
     updateStatusText("Initializing connection...");
     vTaskDelay(pdMS_TO_TICKS(1000));
     if (aborted) return false;
@@ -267,7 +275,9 @@ bool Device::connectSteps() {
         // block (~250 B, e.g. the OSSM state JSON) comes back with a
         // garbage tail (measured 2026-09-11: every read truncated at
         // 279 B). At MTU 23 every response is a small blob and long
-        // reads are reassembled correctly.
+        // reads are reassembled correctly. NimBLE-Arduino 2.5.2 copies
+        // every block; the MTU stays at 23 until a larger one has been
+        // measured on hardware.
         if (!created->connect(address, true, false, false)) {
             pClient = nullptr;
             created->setClientCallbacks(nullptr, false);
@@ -296,6 +306,22 @@ bool Device::connectSteps() {
     if (pService == nullptr) {
         updateStatusText("Device service not found!");
         ESP_LOGE(TAG, "Service not found");
+        return false;
+    }
+
+    // A peripheral that answers only a paired remote is paired, or encrypted
+    // with the stored bond, before anything is subscribed or read.
+    securingLink = true;
+    linkCheck = secureLink(client);
+    securingLink = false;
+    pairOnConnect = false;
+    if (aborted) return false;
+    if (linkCheck == LinkCheck::Failed) return false;
+    if (linkCheck != LinkCheck::Ready) {
+        // The pairing page takes over: drop the link without the disconnect
+        // alarm. reconnectToPair() registers the callbacks again.
+        client->setClientCallbacks(nullptr, false);
+        if (client->isConnected()) client->disconnect();
         return false;
     }
 
@@ -345,6 +371,43 @@ bool Device::connectSteps() {
     return true;
 }
 
+bool Device::reconnectToPair() {
+    if (aborted) return false;
+    // The connection task that asked for pairing may still be finishing.
+    const TickType_t start = xTaskGetTickCount();
+    for (;;) {
+        portENTER_CRITICAL(&lifecycleLock);
+        const bool running = connectionTaskRunning;
+        portEXIT_CRITICAL(&lifecycleLock);
+        if (!running) break;
+        if ((xTaskGetTickCount() - start) >= pdMS_TO_TICKS(1000)) return false;
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    pairOnConnect = true;
+    linkCheck = LinkCheck::Ready;
+    if (startConnection()) return true;
+    pairOnConnect = false;
+    return false;
+}
+
+void Device::onPassKeyEntry(NimBLEConnInfo &connInfo) {
+    linkPairing::requestCode(connInfo);
+}
+
+void Device::onConfirmPasskey(NimBLEConnInfo &connInfo, uint32_t) {
+    // The remote never pairs by comparing numbers: it cannot show one.
+    ESP_LOGW(TAG, "Refusing numeric comparison pairing with %s", getName());
+    NimBLEDevice::injectConfirmPasskey(connInfo, false);
+}
+
+void Device::onAuthenticationComplete(NimBLEConnInfo &connInfo) {
+    ESP_LOGI(TAG,
+             "Link to %s: encrypted=%d authenticated=%d bonded=%d key=%u",
+             getName(), connInfo.isEncrypted() ? 1 : 0,
+             connInfo.isAuthenticated() ? 1 : 0, connInfo.isBonded() ? 1 : 0,
+             static_cast<unsigned>(connInfo.getSecKeySize()));
+}
+
 void Device::onConnect(NimBLEClient *pClient) {
     ESP_LOGD(TAG, "Connected to %s", getName());
     playBuzzerPattern(BuzzerPattern::DEVICE_CONNECTED);
@@ -352,6 +415,12 @@ void Device::onConnect(NimBLEClient *pClient) {
 }
 
 void Device::onDisconnect(NimBLEClient *pClient, int reason) {
+    if (securingLink) {
+        // The connection task reports the outcome (pairing page or error).
+        ESP_LOGI(TAG, "%s dropped the link while securing it (reason %d)",
+                 getName(), reason);
+        return;
+    }
     playBuzzerPattern(BuzzerPattern::DEVICE_DISCONNECTED);
     ESP_LOGD(TAG, "Disconnected from %s (reason %d)", getName(), reason);
 
@@ -390,8 +459,9 @@ bool Device::send(const std::string &command, const std::string &value) {
         return false;
     }
 
-    ESP_LOGI(TAG, "Writing value '%s' to characteristic '%s' on device '%s'",
-             value.c_str(), command.c_str(), getName());
+    // The value itself is not logged: some writes carry a Wi-Fi password.
+    ESP_LOGI(TAG, "Writing %u bytes to characteristic '%s' on device '%s'",
+             static_cast<unsigned>(value.size()), command.c_str(), getName());
     std::string encodedValue = value;
     if (it->second.encode) {
         encodedValue = it->second.encode(value);

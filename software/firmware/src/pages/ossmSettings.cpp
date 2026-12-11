@@ -365,9 +365,9 @@ namespace ossmSettings {
                 return;
             }
             loadStatus = LoadStatus::Loading;
-            if (xTaskCreatePinnedToCore(loadTask, "ossmSettingsLoad",
-                                        8 * configMINIMAL_STACK_SIZE, holder,
-                                        1, nullptr, 1) != pdPASS) {
+            if (createInternalTask(loadTask, "ossmSettingsLoad",
+                                   8 * configMINIMAL_STACK_SIZE, holder, 1,
+                                   nullptr, 1) != pdPASS) {
                 delete holder;
                 loadError = "Could not start the read";
                 loadStatus = LoadStatus::Failed;
@@ -572,9 +572,9 @@ namespace ossmSettings {
         saveOk = false;
         auto *holder = takeClient();
         if (holder == nullptr ||
-            xTaskCreatePinnedToCore(saveTask, "ossmSettingsSave",
-                                    8 * configMINIMAL_STACK_SIZE, holder, 1,
-                                    nullptr, 1) != pdPASS) {
+            createInternalTask(saveTask, "ossmSettingsSave",
+                               8 * configMINIMAL_STACK_SIZE, holder, 1,
+                               nullptr, 1) != pdPASS) {
             delete holder;
             saveError = "Could not start saving";
             // Leave the state machine's on_entry before sending `done`.
