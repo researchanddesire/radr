@@ -33,7 +33,9 @@
 #include "tasks/update.h"
 #include "utils/psramTask.h"
 #include "services/leftEncoderMonitor.h"
+#include "pages/blePairingPage.h"
 #include "services/bleControl.h"
+#include "services/blePairing.h"
 
 // Forward declarations to avoid circular dependencies
 struct DiscoveredDevice;
@@ -116,6 +118,17 @@ namespace actions {
     inline auto declineBleControl = []() { declineBleControlFromPrompt(); };
     inline auto startBleConsentTimer = []() { startBleConsentTimeout(); };
     inline auto cancelBleConsentTimer = []() { cancelBleConsentTimeout(); };
+
+    // Settings > Bluetooth Pairing and Forget Bluetooth
+    // (services/blePairing.h). The page opens the pairing window; leaving it
+    // closes the window.
+    inline auto openBlePairing = []() {
+        openBlePairingWindow();
+        drawBlePairingPage();
+    };
+    inline auto closeBlePairing = []() { closeBlePairingWindow(); };
+    inline auto drawBlePairing = []() { drawBlePairingPage(); };
+    inline auto forgetBlePairings = []() { drawBleForgetResult(forgetBleDevices()); };
 
     inline auto drawPage = [](const TextPage &page) {
         // Capture reference to static const object - safe since it lives in

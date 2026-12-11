@@ -1,6 +1,7 @@
 #include <unity.h>
 
 #include "ble_control_consent.h"
+#include "ble_pairing_view.h"
 #include "remote_raise_limit.h"
 
 using ble_consent::Check;
@@ -225,6 +226,99 @@ void test_full_speed_takes_many_requests() {
 
 }  // namespace
 
+// --- Bluetooth Pairing page ---
+
+using ble_pairing::Status;
+using ble_pairing::Tracker;
+
+void assertStatus(Status expected, const Tracker &tracker) {
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(expected),
+                          static_cast<int>(tracker.view().status));
+}
+
+void test_pairing_page_starts_closed() {
+    Tracker tracker;
+    assertStatus(Status::Closed, tracker);
+    TEST_ASSERT_EQUAL_UINT32(0, tracker.view().passkey);
+}
+
+void test_pairing_shows_the_code_then_paired() {
+    Tracker tracker;
+    tracker.windowOpened();
+    assertStatus(Status::Waiting, tracker);
+    tracker.passkeyShown(42);
+    assertStatus(Status::ShowingCode, tracker);
+    TEST_ASSERT_EQUAL_UINT32(42, tracker.view().passkey);
+    tracker.finished(true);
+    tracker.windowClosed();
+    assertStatus(Status::Paired, tracker);
+    TEST_ASSERT_EQUAL_UINT32(0, tracker.view().passkey);
+}
+
+void test_paired_survives_the_window_closing_first() {
+    Tracker tracker;
+    tracker.windowOpened();
+    tracker.passkeyShown(123456);
+    tracker.windowClosed();
+    tracker.finished(true);
+    assertStatus(Status::Paired, tracker);
+}
+
+void test_failed_pairing_keeps_the_window_and_tries_again() {
+    Tracker tracker;
+    tracker.windowOpened();
+    tracker.passkeyShown(111111);
+    tracker.finished(false);
+    assertStatus(Status::Failed, tracker);
+    TEST_ASSERT_EQUAL_UINT32(0, tracker.view().passkey);
+    tracker.passkeyShown(222222);
+    assertStatus(Status::ShowingCode, tracker);
+    TEST_ASSERT_EQUAL_UINT32(222222, tracker.view().passkey);
+}
+
+void test_window_timing_out_closes_the_page() {
+    Tracker tracker;
+    tracker.windowOpened();
+    tracker.windowClosed();
+    assertStatus(Status::Closed, tracker);
+    tracker.windowOpened();
+    tracker.passkeyShown(5);
+    tracker.finished(false);
+    tracker.windowClosed();
+    assertStatus(Status::Closed, tracker);
+}
+
+void test_window_closing_mid_pairing_hides_the_code() {
+    Tracker tracker;
+    tracker.windowOpened();
+    tracker.passkeyShown(654321);
+    tracker.windowClosed();
+    assertStatus(Status::Closed, tracker);
+    TEST_ASSERT_EQUAL_UINT32(0, tracker.view().passkey);
+}
+
+void test_reopening_after_paired_waits_again() {
+    Tracker tracker;
+    tracker.windowOpened();
+    tracker.passkeyShown(1);
+    tracker.finished(true);
+    tracker.windowOpened();
+    assertStatus(Status::Waiting, tracker);
+}
+
+void test_passkey_is_six_digits_with_a_space() {
+    char text[8];
+    ble_pairing::formatPasskey(123456, text);
+    TEST_ASSERT_EQUAL_STRING("123 456", text);
+    ble_pairing::formatPasskey(42, text);
+    TEST_ASSERT_EQUAL_STRING("000 042", text);
+    ble_pairing::formatPasskey(0, text);
+    TEST_ASSERT_EQUAL_STRING("000 000", text);
+    ble_pairing::formatPasskey(1999999, text);
+    TEST_ASSERT_EQUAL_STRING("999 999", text);
+}
+
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_reads_need_no_approval);
@@ -250,5 +344,13 @@ int main(int, char **) {
     RUN_TEST(test_raises_are_spaced_out);
     RUN_TEST(test_lowering_between_raises_is_immediate);
     RUN_TEST(test_full_speed_takes_many_requests);
+    RUN_TEST(test_pairing_page_starts_closed);
+    RUN_TEST(test_pairing_shows_the_code_then_paired);
+    RUN_TEST(test_paired_survives_the_window_closing_first);
+    RUN_TEST(test_failed_pairing_keeps_the_window_and_tries_again);
+    RUN_TEST(test_window_timing_out_closes_the_page);
+    RUN_TEST(test_window_closing_mid_pairing_hides_the_code);
+    RUN_TEST(test_reopening_after_paired_waits_again);
+    RUN_TEST(test_passkey_is_six_digits_with_a_space);
     return UNITY_END();
 }

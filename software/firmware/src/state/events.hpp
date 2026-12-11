@@ -59,6 +59,9 @@ struct wake_up_event : public base_event {};
 
 struct devices_found_event : public base_event {};
 
+// The Bluetooth Pairing page's state changed (services/blePairing.h).
+struct ble_pairing_changed : public base_event {};
+
 struct device_selected_event : public base_event {};
 
 // The connected OSSM pushed a new state over BLE (see ossm_state.h).

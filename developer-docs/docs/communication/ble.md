@@ -152,14 +152,20 @@ If RADR loses connection to a device:
 
 ## Security
 
-RADR uses open BLE connections without pairing or bonding:
+RADR's own connections to toys and to the OSSM use each device's standard Bluetooth link.
 
-- No PIN required
-- No encryption (commands are plaintext)
-- Single connection at a time
+### Pairing an app with RADR
 
-!!! warning
-    BLE communications are not encrypted. Use RADR in private settings where radio interception is not a concern.
+Only a phone or computer paired with RADR can use its RAD BLE service. Pairing happens on RADR itself:
+
+1. On RADR open the RADR tab, **Settings**, **Bluetooth Pairing**. Pairing stays open for two minutes while the page shows; **Back** closes it. After two minutes press **Pair** to open it again.
+2. In the app, choose RADR. RADR shows a six-digit code; type it on the phone or computer.
+3. RADR shows **Paired**. The phone or computer reconnects later without a code.
+
+- Pairing is possible only while that page is open, and the page opens only from RADR's own button, never over Bluetooth.
+- A connection that is not paired can read only RADR's name, its protocol information and the basic device information (maker, model, firmware and hardware version); every request answers `pairing_required`, and RADR ends a connection that has not paired within a minute. The protocol information reports `"security": "paired"`.
+- Pairing does not replace the **Allow Bluetooth control?** prompt below: a paired app still asks on RADR before it takes control.
+- **Settings**, **Forget Bluetooth** removes every pairing, an OSSM's included. Remove RADR from the Bluetooth settings of the phones and computers too, then pair them again.
 
 ### Bluetooth control from an app
 

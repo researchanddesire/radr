@@ -15,6 +15,7 @@
 #include "memory.h"
 #include "battery.h"
 #include "bleControl.h"
+#include "blePairing.h"
 #include "buzzer.h"
 #include "coms.h"
 #include "directOtaPolicy.h"
@@ -1172,6 +1173,13 @@ bool initRadBle(NimBLEServer* server) {
         // release build that ever does takes only its own track's releases.
         .otaVerification = {.hardwareVariant = "default",
                             .track = directOta::verificationTrack(FIRMWARE_TRACK)},
+        .queueDepth = 0,
+        // Only paired phones and computers use the RADR over Bluetooth; they
+        // pair on Settings > Bluetooth Pairing (services/blePairing.h).
+        .security = radble::Security::Paired,
+        .pairing = {.showPasskey = onBlePasskeyShown,
+                    .pairingFinished = onBlePairingFinished,
+                    .windowChanged = onBlePairingWindowChanged},
     };
     return radBleServer.begin(server, config);
 }

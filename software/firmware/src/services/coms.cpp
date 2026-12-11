@@ -15,6 +15,7 @@
 #include <queue>
 #include <regex>
 
+#include "blePairing.h"
 #include "rad_ble.h"
 
 static const char *TAG_COMS = "COMS";
@@ -57,6 +58,20 @@ class PeripheralCallbacks final : public NimBLEServerCallbacks {
                       int) override {
         radBleServer.onDisconnect(connection.getConnHandle());
         server->startAdvertising();
+    }
+
+    // Passkey pairing (services/blePairing.h): the RAD BLE server supplies a
+    // fresh code for each pairing and decides which pairings to keep.
+    uint32_t onPassKeyDisplay() override {
+        return radBleServer.onPassKeyDisplay();
+    }
+
+    void onConfirmPassKey(NimBLEConnInfo &connection, uint32_t passkey) override {
+        radBleServer.onConfirmPassKey(connection, passkey);
+    }
+
+    void onAuthenticationComplete(NimBLEConnInfo &connection) override {
+        radBleServer.onAuthenticationComplete(connection);
     }
 } peripheralCallbacks;
 
@@ -186,6 +201,7 @@ void initBLE() {
 
     /** Initialize NimBLE and set the device name */
     static String deviceName = radble::loadDeviceName("RADR");
+    installBleStoreGuard();
     NimBLEDevice::init(deviceName.c_str());
     NimBLEDevice::setMTU(512);
 
