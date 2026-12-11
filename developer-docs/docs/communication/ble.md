@@ -163,7 +163,7 @@ RADR uses open BLE connections without pairing or bonding:
 
 ### Bluetooth control from an app
 
-RADR also offers the RAD BLE service, so R+D tools can read its state and drive it. Reading needs nothing. Before an app may change anything (press buttons, turn the dials, move between screens, change the connected device's speed, stroke, depth, sensation or pattern, restart or update RADR), a person allows it on RADR:
+RADR also offers the RAD BLE service, so R+D tools can read its state and drive it. Reading needs nothing. Before an app may change anything (press buttons, turn the dials, move between screens, change the connected device's speed, stroke, depth, sensation or pattern, set up or forget Wi-Fi, rename RADR, restart or update RADR), a person allows it on RADR:
 
 - RADR asks **Allow Bluetooth control?** on its screen. Press **Allow** (right button) to approve, or **Deny** (left button). Presses in the prompt's first second are ignored.
 - RADR asks only from its main menu, settings or device list, with the screen awake. During a session or a job it does not ask; open the main menu first.

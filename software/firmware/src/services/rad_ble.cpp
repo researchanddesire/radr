@@ -528,7 +528,8 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
     const JsonObjectConst args = request["args"].as<JsonObjectConst>();
 
     // Holding the lease is not enough: a person allows Bluetooth control on
-    // the RADR first. Only reads go through without that.
+    // the RADR first. Only reads go through without that. authorizeBleAccess
+    // has already asked; this repeats it for this handler's own operations.
     const BleConsentAnswer consent =
         checkBleControlConsent(operation.c_str(), request["lease"] | 0U);
     if (!consent.allowed)
@@ -1095,6 +1096,17 @@ void releaseDiagnosticOutputs(void*) {
     restoreScreenBrightness();
 }
 
+// Runs before every operation that needs the control lease, including the
+// library's own Wi-Fi, device name, restart and direct OTA operations, which
+// never reach handleCommand. Same consent as handleCommand.
+radble::Result authorizeBleAccess(const radble::AccessRequest& request, void*) {
+    const BleConsentAnswer consent =
+        checkBleControlConsent(request.operation, request.lease);
+    if (!consent.allowed)
+        return radble::Result::failure(consent.code, consent.message);
+    return radble::Result::success();
+}
+
 radble::Result prepareStream(const char* path, uint16_t rateHz, void*) {
     if (NimBLEDevice::getScan()->isScanning())
         return radble::Result::failure("busy", "Stop BLE scanning first");
@@ -1150,8 +1162,16 @@ bool initRadBle(NimBLEServer* server) {
             .otaSafetyHandler = prepareOta,
             .leaseReleaseHandler = releaseDiagnosticOutputs,
             .streamSafetyHandler = prepareStream,
+            .readSnapshotHandler = nullptr,
+            .otaVerifyHandler = nullptr,
+            .authorizeHandler = authorizeBleAccess,
         },
         .context = nullptr,
+        .taskStackBytes = 0,
+        // Only development builds offer direct OTA (directOtaPolicy.h); a
+        // release build that ever does takes only its own track's releases.
+        .otaVerification = {.hardwareVariant = "default",
+                            .track = directOta::verificationTrack(FIRMWARE_TRACK)},
     };
     return radBleServer.begin(server, config);
 }
