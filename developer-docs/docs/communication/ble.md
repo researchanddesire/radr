@@ -156,7 +156,9 @@ RADR's own connections to toys and to the OSSM use each device's standard Blueto
 
 ### Pairing an app with RADR
 
-Only a phone or computer paired with RADR can use its RAD BLE service. Pairing happens on RADR itself:
+Released firmware is open: a phone or computer uses RADR's RAD BLE service without pairing, the protocol information reports `"security": "open"`, and Settings has no **Bluetooth Pairing** or **Forget Bluetooth** entry. The **Allow Bluetooth control?** prompt below still applies.
+
+Firmware built with `-D RADR_BLE_PAIRING=1` requires pairing, and the rest of this section describes such a build. Only a phone or computer paired with RADR can use its RAD BLE service. Pairing happens on RADR itself:
 
 1. On RADR open the RADR tab, **Settings**, **Bluetooth Pairing**. Pairing stays open for two minutes while the page shows; **Back** closes it. After two minutes press **Pair** to open it again.
 2. In the app, choose RADR. RADR shows a six-digit code; type it on the phone or computer.

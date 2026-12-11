@@ -1180,9 +1180,11 @@ bool initRadBle(NimBLEServer* server) {
         .otaVerification = {.hardwareVariant = "default",
                             .track = directOta::verificationTrack(FIRMWARE_TRACK)},
         .queueDepth = 0,
-        // Only paired phones and computers use the RADR over Bluetooth; they
-        // pair on Settings > Bluetooth Pairing (services/blePairing.h).
-        .security = radble::Security::Paired,
+        // Open unless the build asks for pairing (services/blePairing.h):
+        // then only phones and computers paired on Settings > Bluetooth
+        // Pairing use the RADR over Bluetooth.
+        .security = RADR_BLE_PAIRING ? radble::Security::Paired
+                                     : radble::Security::Open,
         .pairing = {.showPasskey = onBlePasskeyShown,
                     .pairingFinished = onBlePairingFinished,
                     .windowChanged = onBlePairingWindowChanged},
