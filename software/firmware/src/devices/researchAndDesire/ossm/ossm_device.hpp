@@ -274,15 +274,11 @@ class OSSM : public Device {
     // it is tried up to `attempts` times. It is the only place the OSSM HAT
     // shows. False when no read parsed.
     bool readOssmSettings(int attempts) {
-        const auto applyState = [this](const JsonObject &state) {
-            this->settings.speed = state["speed"].as<float>();
-            this->settings.stroke = state["stroke"].as<float>();
-            this->settings.sensation = state["sensation"].as<float>();
-            this->settings.depth = state["depth"].as<float>();
-            this->settings.pattern =
-                static_cast<StrokePatterns>(state["pattern"].as<int>());
-            this->hasHat = ossmStateHat(state);
-            this->settings.force = ossmStateForce(state);
+        bool applied = false;
+        const auto applyState = [this, &applied](const JsonObject &state) {
+            // Checked and held to range in applyOssmStateSettings.
+            applied = applyOssmStateSettings(state, this->settings, this->hasHat);
+            if (!applied) return;
 
             ESP_LOGI(TAG,
                      "UPDATED SETTINGS: Speed: %.1f, Stroke: %.1f, "
@@ -294,7 +290,8 @@ class OSSM : public Device {
         for (int attempt = 0; attempt < attempts && !connectionAborted();
              attempt++) {
             if (attempt > 0) vTaskDelay(pdMS_TO_TICKS(200));
-            if (readJson<JsonObject>("state", applyState)) return true;
+            applied = false;
+            if (readJson<JsonObject>("state", applyState) && applied) return true;
         }
         return false;
     }
@@ -309,9 +306,10 @@ class OSSM : public Device {
                 // clear the patterns vector
                 this->menu.clear();
 
-                for (JsonVariant v : patterns) {
+                // Only entries with a showable name and a valid index.
+                for (const OssmPattern &pattern : parseOssmPatterns(patterns)) {
                     auto icon = researchAndDesireWaves;
-                    std::string name = v["name"].as<const char *>();
+                    const std::string &name = pattern.name;
                     std::string lowerName = name;
                     std::transform(lowerName.begin(), lowerName.end(),
                                    lowerName.begin(), ::tolower);
@@ -334,12 +332,18 @@ class OSSM : public Device {
 
                     // set pattern description char to idx.
 
-                    int idx = v["idx"].as<int>();
+                    const int idx = pattern.idx;
 
                     std::optional<std::string> description = std::nullopt;
                     if (send("patternDescription", std::to_string(idx))) {
-                        description = readString("patternDescription");
-                        ESP_LOGI(TAG, "Description: %s", description->c_str());
+                        std::string text = readString("patternDescription");
+                        if (ossm_text::isPatternDescription(text.c_str())) {
+                            ESP_LOGI(TAG, "Description: %s", text.c_str());
+                            description = std::move(text);
+                        } else {
+                            ESP_LOGW(TAG, "Pattern %d: description ignored (%u bytes)",
+                                     idx, static_cast<unsigned>(text.size()));
+                        }
                     }
 
                     ESP_LOGI(TAG, "Pattern: %s, %d", name.c_str(), idx);
