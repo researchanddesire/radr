@@ -129,7 +129,7 @@ connection task once the service is found, before anything is subscribed:
 - An open OSSM, or one without Protocol Info, connects as before.
 - With a stored bond, `secureConnection()` encrypts the link; no code is needed.
 - Without one, the link is dropped and the Pair with OSSM page asks the user to
-  choose Bluetooth pairing on the OSSM and press Pair. The remote then connects
+  choose Bluetooth Pairing on the OSSM and press Pair. The remote then connects
   again and pairs as a keyboard-only central inside `radble::CentralPairingScope`:
   the OSSM shows six digits and the user types them (`services/linkPairing.h`,
   `pages/linkPairing.h`). Nothing answers for the user: the remote never injects a
