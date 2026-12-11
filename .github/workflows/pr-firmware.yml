@@ -59,10 +59,10 @@ jobs:
       matrix:
         environment: [development]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: python -m pip install platformio==6.2.0
@@ -81,8 +81,10 @@ jobs:
     if: needs.changes.outputs.firmware == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: python -m pip install -r software/scripts/hil/requirements.txt
@@ -109,11 +111,11 @@ jobs:
             track: production
             variant: r8
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: python -m pip install platformio==6.2.0
@@ -138,7 +140,7 @@ jobs:
           python ../scripts/hil/bundle.py --repository "$GITHUB_REPOSITORY"
           --build-sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
           --variant "$VARIANT" --build-dir ".pio/build/$PIO_ENV" --output hardware-parts
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: matrix.track == 'staging'
         with:
           name: hardware-parts-${{ github.sha }}-${{ github.run_attempt }}-${{ matrix.variant }}
@@ -149,11 +151,13 @@ jobs:
     needs: firmware
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: hardware-parts-${{ github.sha }}-${{ github.run_attempt }}-*
           merge-multiple: true
@@ -163,7 +167,7 @@ jobs:
           python software/scripts/hil/bundle.py --merge --repository "$GITHUB_REPOSITORY"
           --build-sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
           --output hardware-bundle
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: hardware-firmware-${{ github.sha }}-${{ github.run_attempt }}
           path: hardware-bundle/
@@ -198,6 +202,10 @@ jobs:
     if: needs.changes.outputs.firmware == 'true' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 345
+    # firmware_queue.py sends this job's token to the dashboard queue as
+    # X-GitHub-Token, and the queue reads the run and pull request with it.
+    # Keep it read-only: id-token: write only mints the OIDC proof, and
+    # test_workflow_secrets.py fails if any other write permission is added.
     permissions:
       contents: read
       actions: read
@@ -206,7 +214,7 @@ jobs:
     outputs:
       attempt: ${{ steps.admitted.outputs.attempt }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: vars.FIRMWARE_VALIDATION_QUEUE_ENV != ''
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -237,13 +245,17 @@ jobs:
     if: vars.FIRMWARE_VALIDATION_QUEUE_ENV != '' && needs.queue_admission.outputs.attempt == github.run_attempt
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # firmware_queue.py sends this job's token to the dashboard queue as
+    # X-GitHub-Token, and the queue reads the run and pull request with it.
+    # Keep it read-only: id-token: write only mints the OIDC proof, and
+    # test_workflow_secrets.py fails if any other write permission is added.
     permissions:
       contents: read
       actions: read
       pull-requests: read
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
@@ -262,13 +274,17 @@ jobs:
       needs.queue_admission.outputs.attempt == github.run_attempt
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # firmware_queue.py sends this job's token to the dashboard queue as
+    # X-GitHub-Token, and the queue reads the run and pull request with it.
+    # Keep it read-only: id-token: write only mints the OIDC proof, and
+    # test_workflow_secrets.py fails if any other write permission is added.
     permissions:
       contents: read
       actions: read
       pull-requests: read
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
@@ -317,14 +333,14 @@ jobs:
       # GitHub identity. The job holds no storage or Supabase credential.
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
         with:
           name: hardware-evidence-${{ github.sha }}-${{ github.run_attempt }}

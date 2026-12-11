@@ -4,8 +4,8 @@ name: Rebuild Firmware Registry
 # never edited in place. See .github/scripts/rebuild_registry.sh.
 #
 # Invoked:
-#   - by Master Branch Cleanup on every push to main (workflow_call)
-#   - at the end of every PR firmware upload (as an in-job step, not this file)
+#   - by release_production.yml after it replaces the master and production
+#     aliases (workflow_call); both address the production project below
 #   - manually via workflow_dispatch for on-demand healing/verification
 
 on:
@@ -27,11 +27,15 @@ jobs:
       group: radr-firmware-registry
       cancel-in-progress: false
     env:
-      # A secret of the firmware-production environment only.
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.FIRMWARE_ALIAS_SUPABASE_TOKEN }}
+      # Named here, never read from a secret or a cached CLI link.
       SUPABASE_PROJECT_ID: acjajruwevyyatztbkdf
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Rebuild registry from bucket contents
+        env:
+          # A secret of the firmware-production environment only.
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.FIRMWARE_ALIAS_SUPABASE_TOKEN }}
         run: bash .github/scripts/rebuild_registry.sh
