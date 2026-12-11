@@ -81,7 +81,7 @@ jobs:
             '<testsuite name="Hardware validation" tests="1" failures="1"><testcase name="harness-start"><failure message="Harness did not produce device evidence"/></testcase></testsuite>' |
               Set-Content -Encoding UTF8 (Join-Path $evidence 'junit.xml')
           }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: hardware-evidence-${{ github.sha }}-${{ github.run_attempt }}
