@@ -32,7 +32,9 @@ enum MenuItemE {
     OSSM_SETTINGS_MAIN_MENU,
     OSSM_SETTING_FIELD,
     OSSM_SETTINGS_INFO,
-    OSSM_WARM_UP
+    OSSM_WARM_UP,
+    BLE_PAIRING,
+    BLE_FORGET
 };
 
 struct MenuItem {
@@ -64,6 +66,8 @@ inline const int numMainMenu = mainMenu.size();
 inline std::vector<MenuItem> settingsMenu = {
     {MenuItemE::BACK, GO_BACK_NAME, bitmap_back},
     {MenuItemE::WIFI_SETTINGS, WIFI_SETTINGS_NAME, bitmap_wifi},
+    {MenuItemE::BLE_PAIRING, BLE_PAIRING_NAME, bitmap_ble_connect},
+    {MenuItemE::BLE_FORGET, BLE_FORGET_NAME, bitmap_ble_off},
     // {MenuItemE::PAIRING, PAIRING_NAME, bitmap_link},
     {MenuItemE::UPDATE, UPDATE_NAME, bitmap_update},
     {MenuItemE::RESTART, RESTART_NAME, bitmap_restart},

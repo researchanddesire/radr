@@ -99,5 +99,30 @@ uint16_t pixel(const void* snapshot, int x, int y) {
 }
 const screenCapture::Source source{ "RADR", kCaptureWidth, kCaptureHeight, copyScreen, pixel };
 }
-void startScreenCaptureConsole() { screenCapture::start(source); }
+
+#ifdef RADR_BLE_PAIRING_BENCH_HOOK
+// Development bench builds only: the Test Rig cannot press the RADR's
+// buttons, so it opens the pairing window over USB serial. Build with
+// -D RADBLE_LOG_PASSKEY as well to read the code from serial.
+#include "blePairing.h"
+#include "serialIdentity.h"
+namespace {
+void benchCommand(const char* text) {
+    if (strcmp(text, "ble-pair") == 0) {
+        Serial.printf("RADR_BENCH ble-pair %s\n", openBlePairingWindow() ? "open" : "failed");
+    } else if (strcmp(text, "ble-forget") == 0) {
+        Serial.printf("RADR_BENCH ble-forget %s\n", forgetBleDevices() ? "ok" : "failed");
+    } else {
+        screenCapture::command(text);
+    }
+}
+}  // namespace
+#endif
+
+void startScreenCaptureConsole() {
+    screenCapture::start(source);
+#ifdef RADR_BLE_PAIRING_BENCH_HOOK
+    setSerialDevelopmentHandler(benchCommand, screenCapture::poll);
+#endif
+}
 #endif

@@ -98,6 +98,23 @@ struct ossm_remote_state {
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::UPDATE) && pressedByHand] = "update.wifi"_s,
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::RESTART)] = "restart"_s,
             "settings_menu"_s + event<ble_consent_requested> = "ble_consent"_s,
+            // Pairing a phone or computer (services/blePairing.h). Both pages open
+            // only on a press of the remote's own button, never from Bluetooth.
+            "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::BLE_PAIRING) && pressedByHand] = "ble_pairing"_s,
+            "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::BLE_FORGET) && pressedByHand] = "ble_forget"_s,
+
+            // The pairing window is open while this page shows (two minutes at
+            // most); the page shows the code to type, and leaving it closes it.
+            "ble_pairing"_s + on_entry<_> / openBlePairing,
+            "ble_pairing"_s + event<ble_pairing_changed> / drawBlePairing,
+            "ble_pairing"_s + event<right_button_pressed>[isBlePairingClosed && pressedByHand] / openBlePairing,
+            "ble_pairing"_s + event<left_button_pressed> = "settings_menu"_s,
+            "ble_pairing"_s + boost::sml::on_exit<_> / closeBlePairing,
+
+            "ble_forget"_s + on_entry<_> / drawPage(bleForgetPage),
+            "ble_forget"_s + event<right_button_pressed>[pressedByHand] / forgetBlePairings = "ble_forget_done"_s,
+            "ble_forget"_s + event<left_button_pressed> = "settings_menu"_s,
+            "ble_forget_done"_s + event<left_button_pressed> = "settings_menu"_s,
 
             // A Bluetooth app asked to control the remote (services/bleControl.h).
             // Only the screens above open this prompt, never a session or a job.

@@ -3,6 +3,7 @@
 #include "pages/linkPairing.h"
 #include "pages/ossmSettings.h"
 #include "services/bleControl.h"
+#include "services/blePairing.h"
 #include "services/encoder.h"
 #include "tasks/update.h"
 
@@ -101,6 +102,11 @@ const auto ossmSettingsSaved = []() -> bool {
 
 // The Bluetooth control prompt has been on screen long enough to answer.
 const auto isBleConsentArmed = []() -> bool { return bleConsentPromptArmed(); };
+
+// The Bluetooth Pairing page shows "closed" (services/blePairing.h).
+const auto isBlePairingClosed = []() -> bool {
+    return blePairingView().status == ble_pairing::Status::Closed;
+};
 
 const auto isConnected = []() -> bool {
     return device != nullptr && device->isConnected;
