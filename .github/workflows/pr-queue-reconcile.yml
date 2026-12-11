@@ -14,13 +14,17 @@ jobs:
       (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # firmware_queue.py sends this job's token to the dashboard queue as
+    # X-GitHub-Token, and the queue reads the run and pull request with it.
+    # Keep it read-only: id-token: write only mints the OIDC proof, and
+    # test_workflow_secrets.py fails if any other write permission is added.
     permissions:
       contents: read
       actions: read
       pull-requests: read
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts/firmware_queue.py

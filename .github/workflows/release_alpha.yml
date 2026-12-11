@@ -16,28 +16,40 @@ jobs:
     runs-on: ubuntu-latest
     environment: firmware-staging
     env:
-      FIRMWARE_PUBLISH_TOKEN: ${{ secrets.FIRMWARE_PUBLISH_TOKEN }}
-      # A secret of this protected environment only, never of the repository
-      # or organization, so only jobs deploying to this environment read it.
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.FIRMWARE_ALIAS_SUPABASE_TOKEN }}
       SUPABASE_PROJECT_ID: meuaxbjzqrszxdvmacug
+    # Secrets are passed only to the steps that use them.
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: supabase/setup-cli@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          version: latest
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          # The last 2.x CLI: these commands target SUPABASE_PROJECT_ID by default,
+          # while 3.x targets a local stack unless told otherwise.
+          version: 2.122.1
 
       - name: Download and verify immutable release
         id: release
+        env:
+          FIRMWARE_PUBLISH_TOKEN: ${{ secrets.FIRMWARE_PUBLISH_TOKEN }}
+          RELEASE_ID: ${{ inputs.release_id }}
         run: |
+          if ! [[ "$RELEASE_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::release_id must be a release UUID"
+            exit 1
+          fi
           python .github/scripts/download_verified_release.py \
-            --release-id "${{ inputs.release_id }}" \
+            --release-id "$RELEASE_ID" \
             --track staging \
             --device radr \
             --output firmware
 
       - name: Replace explicit alpha alias
+        env:
+          # A secret of this protected environment only, never of the repository
+          # or organization, so only jobs deploying to this environment read it.
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.FIRMWARE_ALIAS_SUPABASE_TOKEN }}
         run: |
           supabase storage rm "ss:///radr-firmware/alpha/firmware.bin" "ss:///radr-firmware/alpha/partitions.bin" "ss:///radr-firmware/alpha/bootloader.bin" "ss:///radr-firmware/alpha/littlefs.bin" \
             "ss:///radr-firmware/alpha/manifest.json" \
@@ -51,4 +63,7 @@ jobs:
           supabase storage cp ./firmware/version.json "ss:///radr-firmware/alpha/version.json" --content-type "application/json" --cache-control "no-cache" --experimental
 
       - name: Summary
-        run: echo "alpha now points to validated release ${{ inputs.release_id }} (v${{ steps.release.outputs.version }})" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: echo "alpha now points to validated release $RELEASE_ID (v$VERSION)" >> "$GITHUB_STEP_SUMMARY"
