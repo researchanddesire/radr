@@ -56,6 +56,11 @@ jobs:
       - name: Run native unit tests
         run: pio test -e test_native
 
+      - name: Test signed update verification
+        run: |
+          python test/security_firmware_provenance/test_response.py
+          python ../../.github/scripts/test_firmware_provenance.py
+
       - name: Build PlatformIO Project
         run: |
           pio run -e staging
