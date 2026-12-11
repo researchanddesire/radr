@@ -275,7 +275,9 @@ bool Device::connectSteps() {
         // block (~250 B, e.g. the OSSM state JSON) comes back with a
         // garbage tail (measured 2026-09-11: every read truncated at
         // 279 B). At MTU 23 every response is a small blob and long
-        // reads are reassembled correctly.
+        // reads are reassembled correctly. NimBLE-Arduino 2.5.2 copies
+        // every block; the MTU stays at 23 until a larger one has been
+        // measured on hardware.
         if (!created->connect(address, true, false, false)) {
             pClient = nullptr;
             created->setClientCallbacks(nullptr, false);

@@ -200,6 +200,11 @@ void initBLE() {
     // stop() runs on several tasks while the BLE host task may still be in
     // onResult with one of them. The results are freed when the next scan
     // starts (no scan running then); the device list holds its own copies.
+    // Report a scannable device only once its scan response arrives, as
+    // before NimBLE-Arduino 2.5. Its timed report of devices still waiting
+    // for one reads the waiting list on the BLE host task while stop() clears
+    // it on ours; with the timeout off that timer never runs.
+    pScan->setScanResponseTimeout(0);
 
     /** Set scan interval (how often) and window (how long) in milliseconds */
     pScan->setInterval(100);
