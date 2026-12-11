@@ -86,6 +86,12 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - Holding the RAD BLE control lease never lets an app act on its own. Every operation that is not read-only goes through `checkBleControlConsent` (`src/services/bleControl.cpp`): rad-ble's `authorizeHandler` (`authorizeBleAccess` in `src/services/rad_ble.cpp`) calls it before every operation that needs the lease, the library's own `wifi.*`, `device.name`, `system.restart` and `ota.*` included, and `handleCommand` checks again. `prepareOta` (direct OTA and `system.restart`) requires `bleControlApproved()`. A person approves the lease on the RADR's "Allow Bluetooth control?" prompt (`ble_consent` state), which opens only from the main menu, settings or device list with the screen awake. Do not add a control path, state target or library hook that skips it, and keep `lib/BleControlGuard` covered by `test_ble_control_guard`.
 - Approved apps raise speed, stroke, depth and the dials through `limitBleRaise` only; lowering is never limited.
 
+## OSSM Pairing and Wi-Fi Sharing
+
+- The RADR sends its Wi-Fi name and password to an OSSM only from Share Wi-Fi pressed on the remote's own Right button (`pressedByHand`), and only to an OSSM that reports `"security":"paired"` over a link encrypted with a key from code pairing (`Device::canShareWiFi`, `ossm_link::maySendWifiPassword`). An OSSM on older, open firmware never gets it; it sets up Wi-Fi itself. Never share on connect or on joining a network, and never log the value.
+- An OSSM in Paired mode is paired in `OSSM::secureLink` before anything is subscribed: the stored bond, or passkey entry inside `radble::CentralPairingScope` with the code the person types (`services/linkPairing.h`). The client callbacks never answer for the person: no fixed passkey, numeric comparison refused. Pair and every code digit take only a press of the remote's own button.
+- Keep `test_ossm_link_security`, `test_passkey_entry` and `test_ossm_wifi_share` covering these rules.
+
 ## Development Safety
 
 - Keep stable eFuse identity, update protocol, filesystem/application ordering, and rollback behavior covered by native tests.
