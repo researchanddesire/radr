@@ -14,6 +14,7 @@
 #include <esp_log.h>
 
 #include "rad_ble.h"
+#include "utils/psramTask.h"
 
 static const char *TAG_COMS = "COMS";
 
@@ -66,15 +67,11 @@ class ScanCallbacks : public NimBLEScanCallbacks {
         auto countOfServiceUUIDs = advertisedDevice->getServiceUUIDCount();
         // No yield in here: this runs on the BLE host task with a pointer
         // into NimBLE's scan results, and the less time it holds it the
-        // better.
+        // better. Other people's devices are not logged: only a supported
+        // one is, by its service and without its name.
+        const std::string name = advertisedDevice->getName();
         for (int i = 0; i < countOfServiceUUIDs; i++) {
-            auto serviceUUID = advertisedDevice->getServiceUUID(i);
-
-            auto name = advertisedDevice->getName();
-
-            // print the service UUID and name
-            ESP_LOGI("DEBUG_FOLLOWER", "Service UUID: %s, Name: %s",
-                     serviceUUID.toString().c_str(), name.c_str());
+            const NimBLEUUID serviceUUID = advertisedDevice->getServiceUUID(i);
 
             // check if the service UUID is in the registry; a Buttplug
             // service also needs a name its protocol knows
@@ -82,8 +79,6 @@ class ScanCallbacks : public NimBLEScanCallbacks {
 
             if (factory != nullptr) {
                 matchedService = serviceUUID;
-                ESP_LOGI("DEBUG_FOLLOWER", "Found factory for service UUID: %s",
-                         serviceUUID.toString().c_str());
                 break;
             }
         }
@@ -111,10 +106,9 @@ class ScanCallbacks : public NimBLEScanCallbacks {
         newDevice.service = matchedService;
         newDevice.name = advertisedDevice->getName().c_str();
         newDevice.rssi = advertisedDevice->getRSSI();
+        ESP_LOGI(TAG_COMS, "Found a supported device: service %s (RSSI: %d)",
+                 matchedService.toString().c_str(), newDevice.rssi);
         discoveredDevices.push_back(std::move(newDevice));
-
-        ESP_LOGI(TAG_COMS, "Found device: %s (RSSI: %d)",
-                 newDevice.name.c_str(), newDevice.rssi);
 
         return;
     }
@@ -263,7 +257,7 @@ bool startScanWithTimeout(int timeoutMs, void (*onComplete)()) {
     // NOTE: Stack size must be large enough to handle the callback chain,
     // which includes state machine processing and UI operations
     auto *request = new ScanMonitorRequest{timeoutMs, onComplete, generation};
-    if (xTaskCreate(
+    if (createInternalTask(
         [](void *param) {
             auto *request = static_cast<ScanMonitorRequest *>(param);
 
@@ -291,7 +285,7 @@ bool startScanWithTimeout(int timeoutMs, void (*onComplete)()) {
             delete request;
             vTaskDelete(NULL);
         },
-        "scanMonitor", 8192, request, 1, NULL) != pdPASS) {
+        "scanMonitor", 8192, request, 1, nullptr, tskNO_AFFINITY) != pdPASS) {
         delete request;
         ++scanGeneration;
         pScan->stop();
