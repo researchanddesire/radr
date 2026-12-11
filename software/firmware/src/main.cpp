@@ -26,6 +26,7 @@
 #include "services/wm.h"
 #include "state/remote.h"
 #include "tasks/update.h"
+#include "utils/psramTask.h"
 
 #if !defined(CONFIG_ESP_IPC_TASK_STACK_SIZE) || \
     CONFIG_ESP_IPC_TASK_STACK_SIZE < 2048
@@ -141,7 +142,7 @@ void setup() {
     setupAnimatedIcons();
     setupIdleMonitor();
 
-    const BaseType_t buttonTaskCreated = xTaskCreatePinnedToCore(
+    const BaseType_t buttonTaskCreated = createInternalTask(
         [](void *pvParameters) {
             while (true) {
                 vTaskDelay(10);
@@ -157,6 +158,7 @@ void setup() {
         configMAX_PRIORITIES - 1, NULL, 0);
     if (buttonTaskCreated != pdPASS) {
         ESP_LOGE(TAG, "Could not create button task; buttons will not respond");
+        updateStatusText("Out of memory: buttonTask");
     }
 }
 

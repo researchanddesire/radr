@@ -5,6 +5,7 @@
 #include "constants/Version.h"
 #include "factoryId.h"
 #include "serialIdentityProtocol.h"
+#include "utils/psramTask.h"
 #include <serialIdentityBuild.h>
 #if ARDUINO_USB_CDC_ON_BOOT && !ARDUINO_USB_MODE
 #include <USB.h>
@@ -88,7 +89,8 @@ void startSerialIdentity() {
 #else
     constexpr uint32_t stackBytes = 3072;
 #endif
-    if (xTaskCreate(console, "serialIdentity", stackBytes, nullptr, 1, &identityTask) != pdPASS)
+    if (createInternalTask(console, "serialIdentity", stackBytes, nullptr, 1,
+                           &identityTask, tskNO_AFFINITY) != pdPASS)
         Serial.println("RAD_ID_ERROR console_task");
 }
 

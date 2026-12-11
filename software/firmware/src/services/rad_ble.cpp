@@ -22,6 +22,7 @@
 #include "pages/menus.h"
 #include "state/events.hpp"
 #include "state/remote.h"
+#include "utils/psramTask.h"
 
 #ifndef FIRMWARE_BUILD_SHA
 #define FIRMWARE_BUILD_SHA "unknown"
@@ -548,8 +549,8 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
             return radble::Result::failure(
                 "invalid_state", "Open the RADR main or settings menu first");
         NimBLEDevice::getScan()->stop();
-        if (xTaskCreate(requestNetworkOtaTask, "rad-net-ota", 2048, nullptr, 1,
-                        nullptr) != pdPASS)
+        if (createInternalTask(requestNetworkOtaTask, "rad-net-ota", 2048,
+                               nullptr, 1, nullptr, tskNO_AFFINITY) != pdPASS)
             return radble::Result::failure("busy", "Could not schedule network OTA");
         // The RADR shuts BLE down for the network OTA and restarts afterwards.
         return radble::Result::success(
@@ -600,13 +601,16 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
         else if (path == "setting.sleepTimeoutMs")
             document["value"] = SLEEP_TIMEOUT;
         else if (path == "device.firmwareProvenance") {
+            // A summary: the dashboard finds the signed record by its key
+            // and provenance id. The token itself is sent only to the
+            // dashboard, with the update check, never over Bluetooth.
             const auto snapshot = firmware::provenance::runningSnapshot(
                 FIRMWARE_TRACK, "radr", VERSION, FIRMWARE_BUILD_SHA);
             document["origin"] = snapshot.origin;
             document["keyId"] = snapshot.keyId;
             document["provenanceId"] = snapshot.provenanceId;
             document["imageSha256"] = snapshot.imageSha256;
-            document["compactJws"] = snapshot.token;
+            document["compactJws"] = "";
         }
         else if (path == "connectivity.bleScan") {
             document["scanning"] = NimBLEDevice::getScan()->isScanning();
@@ -826,10 +830,10 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
         const auto target = path == "state.restart"
                                 ? DeferredLocalTarget::Restart
                                 : DeferredLocalTarget::Sleep;
-        if (xTaskCreate(requestLocalPowerTargetTask, "rad-power", 2048,
-                        reinterpret_cast<void*>(
-                            static_cast<uintptr_t>(target)),
-                        1, nullptr) != pdPASS)
+        if (createInternalTask(requestLocalPowerTargetTask, "rad-power", 2048,
+                               reinterpret_cast<void*>(
+                                   static_cast<uintptr_t>(target)),
+                               1, nullptr, tskNO_AFFINITY) != pdPASS)
             return radble::Result::failure("busy",
                                            "Could not schedule power control");
         return radble::Result::success(R"({"requested":true})");

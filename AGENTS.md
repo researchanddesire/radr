@@ -92,6 +92,13 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - An OSSM in Paired mode is paired in `OSSM::secureLink` before anything is subscribed: the stored bond, or passkey entry inside `radble::CentralPairingScope` with the code the person types (`services/linkPairing.h`). The client callbacks never answer for the person: no fixed passkey, numeric comparison refused. Pair and every code digit take only a press of the remote's own button.
 - Keep `test_ossm_link_security`, `test_passkey_entry` and `test_ossm_wifi_share` covering these rules.
 
+## Logs, Diagnostics and the State Machine Lock
+
+- The BLE scan logs only supported devices, by service and RSSI, never an advertised name; other people's devices are not logged at all.
+- `device.firmwareProvenance` over Bluetooth is a summary (origin, key id, provenance id, image hash, empty `compactJws`). The signed token goes to the dashboard with the update check only.
+- The staging observer (`services/radHil.cpp`) recognises the bench network by the SHA-256 of its name (`services/radHilReport.h`, `test_rad_hil_report`) and reports `192.0.2.1` for any usable station address. Keep the bench network's name and the unit's address out of source and logs.
+- The state machine lock (`utils/RecusiveMutex.h`, `utils/waitingLock.h`, `test_state_machine_lock`) never lets an event through without it: it waits for as long as another task holds it and logs the holder every five seconds. So the NimBLE host task never calls `process_event` (hand the event to the timer task with `xTimerPendFunctionCall`), and no action waits without a limit for a task that processes events.
+
 ## Development Safety
 
 - Keep stable eFuse identity, update protocol, filesystem/application ordering, and rollback behavior covered by native tests.
