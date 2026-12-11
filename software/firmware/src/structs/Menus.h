@@ -10,6 +10,7 @@
 #include "components/Icons.h"
 #include "constants/Colors.h"
 #include "constants/Strings.h"
+#include "services/blePairing.h"
 // numeric enum for every menu item ever.
 enum MenuItemE {
     DEVICE_SEARCH,
@@ -66,8 +67,10 @@ inline const int numMainMenu = mainMenu.size();
 inline std::vector<MenuItem> settingsMenu = {
     {MenuItemE::BACK, GO_BACK_NAME, bitmap_back},
     {MenuItemE::WIFI_SETTINGS, WIFI_SETTINGS_NAME, bitmap_wifi},
+#if RADR_BLE_PAIRING
     {MenuItemE::BLE_PAIRING, BLE_PAIRING_NAME, bitmap_ble_connect},
     {MenuItemE::BLE_FORGET, BLE_FORGET_NAME, bitmap_ble_off},
+#endif
     // {MenuItemE::PAIRING, PAIRING_NAME, bitmap_link},
     {MenuItemE::UPDATE, UPDATE_NAME, bitmap_update},
     {MenuItemE::RESTART, RESTART_NAME, bitmap_restart},

@@ -62,10 +62,10 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
 | Main menu (`main_menu`) | Two tabs. **OSSM**: Stroke Engine, Warm Up Mode (OSSM HAT only), Simple Penetration, Streaming, Pairing, Update OSSM, Help, Restart OSSM; "No OSSM connected" when none is. **RADR**: Device Search, Settings, Sleep. Opens on the OSSM tab when an OSSM is connected, otherwise on the RADR tab. | Right knob: choose. Right (no label): select. Bumpers: switch tab. Left (no label): back to the control screen of the connected device. | The chosen item. |
-| Settings (`settings_menu`) | Go Back, WiFi Settings, Bluetooth Pairing, Forget Bluetooth, Update Device, Restart Device. | Right: select. Left: main menu. | The chosen item. |
+| Settings (`settings_menu`) | Go Back, WiFi Settings, Update Device, Restart Device. Builds with `-D RADR_BLE_PAIRING=1` add Bluetooth Pairing and Forget Bluetooth after WiFi Settings. | Right: select. Left: main menu. | The chosen item. |
 | WiFi Settings (`wmConfig`) | The setup network "RADR Setup" with its password, new each time the page opens, and a QR code that joins it; "Wi-Fi Connected" once the RADR has joined a network. Opens only from the RADR's own Right button, never over Bluetooth. | Left (Back): settings. | Stays until Back, or returns to Settings when the setup page in the browser has not been used for five minutes or Exit was chosen there. |
-| Bluetooth Pairing (`ble_pairing`) | Opens pairing for two minutes: "choose this RADR in the app", then the six-digit code to type, then Paired or "did not finish". Opens only from the RADR's own Right button, never over Bluetooth. | Left (Back, Done): settings, closing pairing. Right (Pair), once pairing has closed: open it again. | Settings. |
-| Forget Bluetooth (`ble_forget`, `ble_forget_done`) | Asks before removing every pairing (phones, computers and the OSSM), then the result. | Right (Forget): remove them. Left (Cancel, Done): settings. | Settings. |
+| Bluetooth Pairing (`ble_pairing`), pairing builds only | Opens pairing for two minutes: "choose this RADR in the app", then the six-digit code to type, then Paired or "did not finish". Opens only from the RADR's own Right button, never over Bluetooth. | Left (Back, Done): settings, closing pairing. Right (Pair), once pairing has closed: open it again. | Settings. |
+| Forget Bluetooth (`ble_forget`, `ble_forget_done`), pairing builds only | Asks before removing every pairing (phones, computers and the OSSM), then the result. | Right (Forget): remove them. Left (Cancel, Done): settings. | Settings. |
 | Update Device (`update`, `update.filesystem`, `update.software`) | "Checking for updates...", then the file system and the firmware download. Without Wi-Fi the WiFi Settings page comes first (`update.wifi`) and the check starts once connected. | None (the pages show a Cancel label, see below). | Up to Date or Update Failed, or a restart into the new firmware. |
 | Up to Date, Update Failed (`update.uptodate`, `update.failed`) | Result, with the reason on failure. | Left or Right (Restart): restart now. | Restarts after 10 seconds on its own. Bluetooth is off by then, so every update ends in a restart. |
 | Restart Device (`restart`) | Shutdown sound. | None. | Device Search after the restart. |
@@ -145,9 +145,10 @@ network opens first. Every outcome ends in a restart.
 "RADR Setup" with the password on the screen, and choose the home network in the
 page that opens. The page offers only the network form and Exit.
 
-**Pairing an app.** RADR tab, Settings, Bluetooth Pairing; choose RADR in the app
-and type the code the RADR shows. Only paired phones and computers can use the RADR
-over Bluetooth.
+**Pairing an app.** Released firmware needs no pairing. In a build with
+`-D RADR_BLE_PAIRING=1`: RADR tab, Settings, Bluetooth Pairing; choose RADR in the
+app and type the code the RADR shows. Only paired phones and computers can then use
+the RADR over Bluetooth.
 
 **Playing with a toy.** Device Search, choose the toy, turn the left knob. Hold the
 middle button and choose Home to leave.
