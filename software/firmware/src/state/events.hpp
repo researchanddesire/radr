@@ -49,6 +49,18 @@ struct connected_event : public base_event {
 
 struct connected_error_event : public base_event {};
 
+// A device's connection stopped because the peripheral answers only a remote
+// paired with it by code (Device::secureLink). `afterFailure` is set when a
+// pairing attempt was made and did not finish.
+struct link_pairing_needed_event : public base_event {
+    Device *source = nullptr;
+    bool afterFailure = false;
+};
+
+// The peripheral being paired shows a code; the remote asks the person to
+// type it (services/linkPairing.h).
+struct passkey_requested_event : public base_event {};
+
 struct disconnected_event : public base_event {};
 
 struct left_encoder_changed : public base_event {

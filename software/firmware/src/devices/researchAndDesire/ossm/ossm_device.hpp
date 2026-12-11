@@ -11,6 +11,7 @@
 #include <components/TextButton.h>
 #include <esp_wifi.h>
 #include <memory>
+#include <pages/genericPages.h>
 #include <pages/menus.h>
 #include <services/leds.h>
 #include <structs/SettingPercents.h>
@@ -18,6 +19,7 @@
 #include "../../device.h"
 #include "force_gauge_logic.h"
 #include "ossm_command_logic.h"
+#include "ossm_link_pairing.h"
 #include "ossm_mode_follow_logic.h"
 #include "ossm_rad_ble.h"
 #include "ossm_state.h"
@@ -111,6 +113,10 @@ class OSSM : public Device {
     // RAD BLE client for the machine settings pages
     std::shared_ptr<OssmRadBle> radBle = std::make_shared<OssmRadBle>();
 
+    // What the OSSM reported about its link security on this connection
+    // (secureLink). Only a Paired OSSM, on a code-paired link, gets Wi-Fi.
+    ossm_link::Security linkSecurity = ossm_link::Security::Unknown;
+
     explicit OSSM(const NimBLEAdvertisedDevice *advertisedDevice)
         : Device(advertisedDevice) {
         std::weak_ptr<OssmRadBle> weakRadBle = radBle;
@@ -148,6 +154,48 @@ class OSSM : public Device {
     // from RAM), so the connection task can use a PSRAM stack.
     bool connectsWithoutFlash() const override { return true; }
     NimBLEUUID getServiceUUID() override { return NimBLEUUID(OSSM_SERVICE_ID); }
+
+    // An OSSM in RAD BLE Paired mode answers only a remote paired with it by
+    // code: the link is encrypted with the stored bond, or the person pairs
+    // (the OSSM shows a code, they type it here). The first pairing is asked
+    // for before it starts, because the OSSM shows a code only while its
+    // Bluetooth pairing is open and drops a link that has not paired within a
+    // minute. An open OSSM (older firmware) connects as before.
+    LinkCheck secureLink(NimBLEClient *client) override {
+        linkSecurity = ossm_link::readSecurity(pService);
+        if (linkSecurity != ossm_link::Security::Paired) {
+            ESP_LOGI(TAG, "OSSM link security: %s",
+                     linkSecurity == ossm_link::Security::Open ? "open"
+                                                               : "unknown");
+            return LinkCheck::Ready;
+        }
+
+        const bool pairNow = pairingRequested();
+        const bool bonded = NimBLEDevice::isBonded(client->getPeerAddress());
+        if (ossm_link::nextStep(linkSecurity, pairNow, bonded) ==
+            ossm_link::Step::AskToPair) {
+            ESP_LOGI(TAG, "OSSM needs pairing with this remote");
+            return LinkCheck::NeedsPairing;
+        }
+
+        updateStatusText(pairNow ? "Pairing with the OSSM..."
+                                 : "Securing the connection...");
+        bool codeAsked = false;
+        if (ossm_link::encryptOrPair(client, codeAsked)) return LinkCheck::Ready;
+        if (connectionAborted()) return LinkCheck::Failed;
+        // A bond the OSSM no longer has is deleted by NimBLE ("PIN or key
+        // missing"), so the next attempt pairs afresh.
+        ESP_LOGW(TAG, "OSSM pairing did not finish");
+        return LinkCheck::PairingFailed;
+    }
+
+    bool canShareWiFi() const override {
+        if (pClient == nullptr || !pClient->isConnected()) return false;
+        const NimBLEConnInfo info = pClient->getConnInfo();
+        return ossm_link::maySendWifiPassword(
+            linkSecurity, info.isEncrypted(), info.isAuthenticated(),
+            info.getSecKeySize());
+    }
 
     void drawControls() override {
         if (streaming) {
@@ -941,10 +989,18 @@ class OSSM : public Device {
     }
 
     // Writes this remote's Wi-Fi name and password to the OSSM's pairing
-    // characteristic. Runs only from the Share Wi-Fi button (shareWiFi);
+    // characteristic. Runs only from the Share Wi-Fi button (shareWiFi), and
+    // only for a Paired OSSM on a code-paired link (canShareWiFi);
     // the OSSM then joins the network and the user starts Pairing or
     // Update again.
     void shareWiFiCredentials() {
+        // The password goes only over a link encrypted with a key from code
+        // pairing; an open OSSM sets up its Wi-Fi itself.
+        if (!canShareWiFi()) {
+            ESP_LOGW(TAG, "Not sharing Wi-Fi: this OSSM is not paired with "
+                          "the remote");
+            return;
+        }
         if (WiFi.status() != WL_CONNECTED) {
             ESP_LOGW(TAG, "Not sharing Wi-Fi: this remote is not connected");
             return;

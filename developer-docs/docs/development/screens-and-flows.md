@@ -43,6 +43,20 @@ item puts the RADR to sleep.
 Connecting to an OSSM asks it for Stroke Engine and opens the Stroke Engine control
 screen. An OSSM showing an error page is not asked, so a press cannot restart it.
 
+An OSSM in RAD BLE Paired mode answers only a remote paired with it by code. A remote
+that has paired before encrypts the link with its stored bond and connects as usual.
+Otherwise these pages come first:
+
+| Screen | Shows | Controls | Leads to |
+| --- | --- | --- | --- |
+| Pair with OSSM (`ossm_link_pair`) | "This OSSM works only with a remote paired with it. On the OSSM, choose Bluetooth pairing. Then press Pair and type the code the OSSM shows." After an attempt that did not finish (wrong code, the OSSM's pairing was not open, the link dropped) the page reads "Not Paired". The link is dropped while this page shows, because the OSSM drops a link that has not paired within a minute. | Right (Pair): connect again and pair; only the RADR's own Right button. Left (Cancel): device list. | Connecting for pairing. |
+| Connecting for pairing (`ossm_link_connecting`) | "Connecting to the OSSM..." with the connection progress. | Left (Cancel): device list. | Enter Code when the OSSM shows its code. |
+| Enter Code (`ossm_link_code`) | Six digit boxes; the current one is lit. | Right knob: the digit. Right (Next, Pair on the last digit): next digit, then send the code; only the RADR's own Right button. Left (Back, Cancel on the first digit): previous digit, or the device list. | Checking the code. |
+| Checking the code (`ossm_link_checking`) | "Checking the code..." | Left (Cancel): device list. | The control screen once paired; Not Paired otherwise. |
+
+The RADR keeps the bond, so the next connection needs no code. When the OSSM has
+forgotten it, the RADR's bond is deleted and the pages above come back.
+
 ### Main menu and RADR settings
 
 | Screen | Shows | Controls | Leads to |
@@ -74,7 +88,8 @@ screen. An OSSM showing an error page is not asked, so a press cannot restart it
 | --- | --- | --- | --- |
 | Pairing (`ossm_pairing`, `ossm_pairing_code`) | "Connecting to the RAD Dashboard...", then a pairing code and a QR code for the dashboard. The OSSM does the network work; the RADR follows its state over Bluetooth. | Left (Back): main menu. | Paired, Pairing Failed, WiFi Required, or Update Your OSSM. |
 | Paired (`ossm_pairing_success`) | "Already Paired: This OSSM is already linked to your RAD Dashboard account." | Left or Right: main menu. | Main menu. |
-| WiFi Required (`ossm_pairing_wifi`, `ossm_update_wifi`) | The OSSM has no Wi-Fi; Share Wi-Fi sends the RADR's Wi-Fi name and password to it. | Right (Share Wi-Fi): sends the RADR's own Wi-Fi to the OSSM when the RADR has Wi-Fi, then main menu. Only the RADR's own Right button shares; a Bluetooth client's press is refused. Left: main menu. | Main menu; choose the item again. |
+| WiFi Required (`ossm_pairing_wifi`, `ossm_update_wifi`) | The OSSM has no Wi-Fi; Share Wi-Fi sends the RADR's Wi-Fi name and password to it. Shown only for an OSSM paired with the RADR by code. | Right (Share Wi-Fi): sends the RADR's own Wi-Fi to the OSSM when the RADR has Wi-Fi, then main menu. Only the RADR's own Right button shares; a Bluetooth client's press is refused. Left: main menu. | Main menu; choose the item again. |
+| WiFi Required, on the OSSM (`ossm_wifi_on_ossm`) | The OSSM has no Wi-Fi and is not paired with the RADR by code (older OSSM firmware): "On the OSSM, choose Wi-Fi Setup and connect it to your network, then try again." No Share Wi-Fi button. | Left (Back): main menu. | Main menu. |
 | Update Your OSSM (`ossm_unsupported`) | The OSSM firmware is too old for pairing or updates from the remote. | Left or Right: main menu. | Main menu. |
 | Update OSSM (`ossm_update_check`) | "Checking for updates..." on the OSSM. | Left (Back): main menu. | Up to Date, Update Available, Updating OSSM, Update Failed, WiFi Required. |
 | Update Available (`ossm_update_available`) | The new version; installing restarts the OSSM. | Right (Update), Left (Cancel). | Updating OSSM or main menu. |
@@ -113,7 +128,9 @@ settings. From Device Stopped, Back returns to play and Home disconnects.
 **Pairing an OSSM with the dashboard.** Main menu, OSSM tab, Pairing. If the OSSM has
 no Wi-Fi, Share Wi-Fi sends the RADR's network to it and the user starts Pairing
 again. This button is the only way the RADR gives its Wi-Fi to an OSSM: it does not
-share on connecting or on joining a network itself. The code and QR code go on the dashboard; the RADR shows Paired when the
+share on connecting or on joining a network itself, and it shares only with an OSSM
+paired with the RADR by code (see Pair with OSSM above). An OSSM on older firmware
+sets up its Wi-Fi itself, from its own Wi-Fi Setup menu item. The code and QR code go on the dashboard; the RADR shows Paired when the
 dashboard has the OSSM.
 
 **Updating the OSSM.** Main menu, OSSM tab, Update OSSM; the same Wi-Fi step as

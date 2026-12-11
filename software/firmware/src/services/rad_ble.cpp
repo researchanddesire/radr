@@ -220,7 +220,9 @@ bool returnToMainMenu() {
             state == "ossm_update_available" ||
             state == "ossm_update_updating" ||
             state == "ossm_update_none" || state == "ossm_update_failed" ||
-            state == "ossm_update_wifi" || state == "update.uptodate" ||
+            state == "ossm_update_wifi" || state == "ossm_wifi_on_ossm" ||
+            state == "ossm_link_pair" || state == "ossm_link_connecting" ||
+            state == "ossm_link_checking" || state == "update.uptodate" ||
             state == "update.failed" ||
             state == "wmConfig" || state == "update.wifi") {
             accepted = stateMachine->process_event(left_button_pressed{});
