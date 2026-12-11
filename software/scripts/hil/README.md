@@ -89,10 +89,11 @@ protocols are unchanged. Boot evidence binds the runtime image digest and build
 SHA to product/variant, factory MAC, physical flash and staging track. The normal
 menu/state task supplies progress, independently of the heartbeat task. Lockbox
 readiness also retains the existing requirement for a live staging MQTT connection. Health
-requires an idle application, a usable IPv4 address on `IoT_PHB`, and a successful
-certificate-verified HTTPS request to staging. Readiness must arrive within 180
-seconds, followed by 180 continuous seconds measured by both host time and device
-uptime. A heartbeat gap over 20 seconds, stalled progress, network loss, reset,
+requires an idle application, a usable IPv4 address on the bench Wi-Fi network
+(`bench-network`), and a successful certificate-verified HTTPS request to
+staging. Readiness must arrive within 180 seconds, followed by 180 continuous
+seconds measured by both host time and device uptime. A heartbeat gap over 20
+seconds, stalled progress, network loss, reset,
 panic, watchdog, brownout or serial error fails permanently. There is no crash
 retry or restarted observation window. Keep Lockboxes unlocked and all devices
 idle before starting. No test issues lock commands, and only the OSSM play
@@ -122,7 +123,7 @@ that stream into `results/video/<variant>.mp4` with an elapsed-time clock, next 
 `manifest.json` (camera, views and a timeline of harness events). The PR job
 `Hardware evidence` turns every recording into an inline GIF and a web MP4,
 stores them in the private `hil-evidence` bucket of Supabase project
-`acjajruwevyyatztbkdf`, and comments on the PR with 1-year signed links, on pass
+`acjajruwevyyatztbkdf`, and comments on the PR with 30-day signed links, on pass
 and fail. The job holds no Supabase credential: the dashboard
 (`/api/internal/firmware/v1/pr-evidence`) signs each upload and link for the
 workflow attempt's GitHub OIDC identity, inside that attempt's own folder. It
@@ -139,10 +140,10 @@ rotation:
 
 | Camera | Serial | Views |
 | --- | --- | --- |
-| 1 | 2548APP4WY98 | DTT V1 (right, 180°) and V2 (left, 180°) |
-| 2 | 2606APJMNM48 | OSSM motor and rail, before/after stills |
-| 3 | 2613APHG9948 | Lockbox R2 (left, 180°) and R8 (right, 180°) |
-| 4 | 2613APNG9C58 | RADR (left, 90°) and OSSM screen (right, 270°) |
+| 1 | CAM-SERIAL-1 | DTT V1 (right, 180°) and V2 (left, 180°) |
+| 2 | CAM-SERIAL-2 | OSSM motor and rail, before/after stills |
+| 3 | CAM-SERIAL-3 | Lockbox R2 (left, 180°) and R8 (right, 180°) |
+| 4 | CAM-SERIAL-4 | RADR (left, 90°) and OSSM screen (right, 270°) |
 
 The USB topology supports one streaming camera at a time, so a product's
 devices share one camera. The recorder uses the bench camera service on
@@ -256,9 +257,12 @@ repository, file and commit first. Runner registration cannot fix a workflow tha
 GitHub cannot load.
 
 Keep the reviewed wrapper commit reachable through a durable remote reference.
-RADR retains its reviewed commit `ec0a99d` on `AJ/reviewed-hardware-runner-rename`
-(and the pre-rename `a5fd9f3` on `codex/reviewed-hardware-runner`); preserve
-those references when cleaning up merged implementation branches. The caller and
+`pr-firmware.yml` pins the reviewed commit `d7541b2`, kept on
+`AJ/reviewed-hardware-runner`. The earlier reviewed commits `ec0a99d`
+(`AJ/reviewed-hardware-runner-rename`) and `a5fd9f3`
+(`codex/reviewed-hardware-runner`) are no longer pinned, but old runs still
+name them. Preserve all three references when cleaning up merged
+implementation branches. The caller and
 runner group's selected-workflow entry must continue to use the reviewed full
 SHA, not the name of this branch or the current main commit. Restoring reachability
 does not authorize editing the wrapper or broadening the runner group.
