@@ -28,5 +28,7 @@ void stopMenuTask();
 void drawMenuWithTabs();
 void drawTabBar();
 void drawDeviceListMenu();
+// Rows on the device list now on screen (0: "No Devices Found").
+int deviceListShownCount();
 
 #endif

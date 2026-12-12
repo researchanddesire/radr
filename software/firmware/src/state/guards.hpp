@@ -1,6 +1,8 @@
 #include "devices/researchAndDesire/ossm/ossm_state.h"
 #include "events.hpp"
+#include "pages/deviceListView.h"
 #include "pages/linkPairing.h"
+#include "pages/menus.h"
 #include "pages/ossmSettings.h"
 #include "services/bleControl.h"
 #include "services/blePairing.h"
@@ -58,6 +60,12 @@ auto isOption = [](MenuItemE value) {
         bool result = currentOption == indexOfValue;
         return result;
     };
+};
+
+// Select on the device list connects only to a device on the list; an empty
+// list offers no Select (rad-app#3383).
+const auto hasDeviceToSelect = []() -> bool {
+    return device_list::canSelect(deviceListShownCount(), currentOption);
 };
 
 template <typename Event = right_button_pressed>

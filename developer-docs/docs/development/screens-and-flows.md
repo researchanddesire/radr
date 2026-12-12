@@ -37,7 +37,7 @@ item puts the RADR to sleep.
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
 | Device Search (`device_search`) | "Searching for nearby devices..." for 5 seconds. The RADR starts here after power on, a restart or waking from sleep. | Left (Cancel): main menu. | Device list when the 5-second scan ends. |
-| Device list (`device_list`) | Every supported device found, by its Bluetooth name, or "No devices found". | Right knob: choose. Right (Select): connect. Middle (Retry): search again. Left (no label): main menu. | Connecting. |
+| Device list (`device_list`) | Every supported device found, by its Bluetooth name. When the search found nothing, a "No Devices Found" message asks to turn the OSSM or toy on, keep it close and press Retry; there is no Select then. | Right knob: choose. Right (Select): connect, only when a device is listed. Middle (Retry): search again. Left (Menu): main menu. | Connecting. |
 | Connecting (`device_connecting`) | Connection progress lines ("Initializing connection...", "Connected! Setting up device...", ...). | Left (Cancel): device list. | The control screen for that device; the device list if it fails or the device goes away. |
 
 Connecting to an OSSM asks it for Stroke Engine and opens the Stroke Engine control
@@ -172,8 +172,7 @@ of support requests about the remote.
    screens, Menu leads to the geometry settings; changing mode takes Menu, then Main
    Menu. While the OSSM moves, Menu only flashes "Pause First".
 3. **The main menu and Settings have no button labels.** Left on the main menu
-   returns to play, which nothing on screen says. The device list labels Select and
-   Retry but not Left, which goes to the main menu.
+   returns to play, which nothing on screen says.
 4. **The RADR tab is hidden while an OSSM is connected.** The main menu opens on the
    OSSM tab, and Device Search, Settings and Sleep are reachable only with a bumper.
    The bumpers switch tabs here but switch settings on the control screens.
