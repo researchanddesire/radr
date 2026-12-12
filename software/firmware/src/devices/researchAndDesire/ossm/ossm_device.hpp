@@ -429,9 +429,10 @@ class OSSM : public Device {
         }
         vTaskDelay(pdMS_TO_TICKS(250));
 
-        // Ask once whether the OSSM serves its machine settings, so Menu goes
-        // straight to the main menu on one that has none. Before the mode
-        // follower starts, so the two do not wait on each other.
+        // Ask whether the OSSM serves its machine settings (once per
+        // connection; also on a return to play while still unknown), so Menu
+        // goes straight to the main menu on one that has none. Before the
+        // mode follower starts, so the two do not wait on each other.
         radBle->probeMachineSettings(ossm_rad_ble::kMachineSettingsProbeMs);
 
         // The request above is lost if the OSSM is homing, and starts a home

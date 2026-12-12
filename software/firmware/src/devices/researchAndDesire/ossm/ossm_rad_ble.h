@@ -59,10 +59,10 @@ class OssmRadBle {
                      ossm_rad_ble::Reply &failure);
 
     // Whether the OSSM serves its machine settings (`setting.machine.*`).
-    // probeMachineSettings() forgets what an earlier connection showed and
-    // asks once, waiting at most `timeoutMs`; the settings list's own reads
-    // report what they find through noteMachineSettings(). An answer that
-    // says nothing (a timeout) keeps what is known.
+    // probeMachineSettings() asks while nothing is known yet, waiting at most
+    // `timeoutMs`; the settings list's own reads report what they find
+    // through noteMachineSettings(). An answer that says nothing (a timeout)
+    // keeps what is known. Each connection has its own client.
     void probeMachineSettings(uint32_t timeoutMs);
     void noteMachineSettings(ossm_rad_ble::MachineSettings latest);
     ossm_rad_ble::MachineSettings machineSettings() const;

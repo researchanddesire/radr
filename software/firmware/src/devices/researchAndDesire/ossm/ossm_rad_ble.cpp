@@ -176,8 +176,10 @@ bool OssmRadBle::readSetting(const char *path, ossm_rad_ble::SettingRead &out,
 
 void OssmRadBle::probeMachineSettings(uint32_t timeoutMs) {
     using ossm_rad_ble::MachineSettings;
-    machineSettingsKnown = MachineSettings::Unknown;
-    if (!isAvailable()) return;
+    // A known answer holds for the whole connection (a new connection gets a
+    // new client); onConnect() also runs on every return to play.
+    if (machineSettingsKnown != MachineSettings::Unknown || !isAvailable())
+        return;
     const Reply reply = request("setting.read", ossm_rad_ble::kFields[0].path,
                                 "", 0, timeoutMs);
     noteMachineSettings(ossm_rad_ble::machineSettingsFrom(reply));
