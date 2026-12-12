@@ -92,4 +92,29 @@ inline bool wifiQrValue(char *out, std::size_t capacity,
     return true;
 }
 
+// Puts the remote back on its saved network once a setup portal has closed
+// (Back, Exit in the browser, the idle close, or a start that failed).
+// Opening the portal can make the station leave its network with reason 8
+// (ASSOC_LEAVE), which the Arduino core takes for the remote's own wish and
+// never reconnects, and WiFiManager's close reconnects only a station that is
+// still associated. Without this the remote stayed off Wi-Fi until it
+// restarted (rad-app#3379). A portal that joined a new network leaves the
+// station associated, so nothing is done then.
+class StationRejoin {
+public:
+    // A portal is being opened.
+    void portalOpened() { pending_ = true; }
+
+    // Asked on every pass of the button task. True once per closed portal
+    // when the station should be begun again with the saved network.
+    bool due(bool portalOpen, bool stationAssociated, bool networkSaved) {
+        if (!pending_ || portalOpen) return false;
+        pending_ = false;
+        return !stationAssociated && networkSaved;
+    }
+
+private:
+    bool pending_ = false;
+};
+
 }  // namespace setupPortal

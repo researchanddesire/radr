@@ -12,6 +12,7 @@ using setupPortal::PASSWORD_ALPHABET;
 using setupPortal::PASSWORD_ALPHABET_SIZE;
 using setupPortal::PASSWORD_LENGTH;
 using setupPortal::routeRefused;
+using setupPortal::StationRejoin;
 using setupPortal::validPassword;
 using setupPortal::wifiQrValue;
 
@@ -134,6 +135,45 @@ void a_short_buffer_gives_no_qr_code() {
     TEST_ASSERT_FALSE(wifiQrValue(nullptr, sizeof(value), "k7m3x9pq2r"));
 }
 
+// rad-app#3379: Back on WiFi Settings left the remote off its network until
+// it restarted.
+void the_station_rejoins_once_after_a_portal_closes() {
+    StationRejoin rejoin;
+    rejoin.portalOpened();
+    TEST_ASSERT_FALSE(rejoin.due(true, false, true));   // still open
+    TEST_ASSERT_TRUE(rejoin.due(false, false, true));   // closed, off Wi-Fi
+    TEST_ASSERT_FALSE(rejoin.due(false, false, true));  // only once
+}
+
+void nothing_is_rejoined_without_a_portal() {
+    StationRejoin rejoin;
+    TEST_ASSERT_FALSE(rejoin.due(false, false, true));
+}
+
+void a_station_still_on_its_network_is_left_alone() {
+    StationRejoin rejoin;
+    rejoin.portalOpened();
+    TEST_ASSERT_FALSE(rejoin.due(false, true, true));
+    // The portal is settled: a later drop is not this portal's doing.
+    TEST_ASSERT_FALSE(rejoin.due(false, false, true));
+}
+
+void a_remote_with_no_saved_network_is_not_begun() {
+    StationRejoin rejoin;
+    rejoin.portalOpened();
+    TEST_ASSERT_FALSE(rejoin.due(false, false, false));
+    TEST_ASSERT_FALSE(rejoin.due(false, false, true));
+}
+
+void every_portal_gets_its_own_rejoin() {
+    StationRejoin rejoin;
+    rejoin.portalOpened();
+    TEST_ASSERT_TRUE(rejoin.due(false, false, true));
+    rejoin.portalOpened();
+    TEST_ASSERT_FALSE(rejoin.due(true, false, true));
+    TEST_ASSERT_TRUE(rejoin.due(false, false, true));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(setup_pages_stay_and_upload_erase_restart_and_info_are_refused);
@@ -147,5 +187,10 @@ int main() {
     RUN_TEST(the_qr_code_joins_the_setup_network_with_wpa);
     RUN_TEST(no_qr_code_without_a_password);
     RUN_TEST(a_short_buffer_gives_no_qr_code);
+    RUN_TEST(the_station_rejoins_once_after_a_portal_closes);
+    RUN_TEST(nothing_is_rejoined_without_a_portal);
+    RUN_TEST(a_station_still_on_its_network_is_left_alone);
+    RUN_TEST(a_remote_with_no_saved_network_is_not_begun);
+    RUN_TEST(every_portal_gets_its_own_rejoin);
     return UNITY_END();
 }

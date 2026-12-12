@@ -27,6 +27,18 @@ std::atomic<bool> portalClosedPending{false};
 // A page that was left while the button task held the mutex: the button task
 // closes the portal after its pass.
 std::atomic<bool> portalCloseRequested{false};
+// With wmMutex held.
+setupPortal::StationRejoin stationRejoin;
+
+// With wmMutex held. Once a portal has closed, a station that is off its
+// network is begun again with the saved one (setupPortal::StationRejoin).
+void rejoinSavedNetworkLocked() {
+    if (!stationRejoin.due(wm.getConfigPortalActive(), WiFi.STA.connected(),
+                           wm.getWiFiIsSaved()))
+        return;
+    ESP_LOGI(WM_TAG, "Setup portal closed; rejoining the saved network");
+    WiFi.begin();
+}
 
 // With wmMutex held. Non-blocking mode, so stopConfigPortal shuts the access
 // point and the web and DNS servers down at once. WiFiManager dereferences
@@ -96,6 +108,7 @@ void startSetupPortal() {
                xSemaphoreTake(wmMutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
         closePortalLocked();
         portalClosedPending = false;
+        stationRejoin.portalOpened();
         wm.startConfigPortal(setupPortal::SSID, portalPassword);
         // In non-blocking mode startConfigPortal returns false either way.
         started = wm.getConfigPortalActive();
@@ -120,6 +133,7 @@ void serviceSetupPortal() {
         xSemaphoreTake(wmMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
         wm.process();
         if (portalCloseRequested) closePortalLocked();
+        rejoinSavedNetworkLocked();
         xSemaphoreGive(wmMutex);
     }
     if (stateMachine == nullptr) return;
