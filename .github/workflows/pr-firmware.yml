@@ -140,7 +140,7 @@ jobs:
           python ../scripts/hil/bundle.py --repository "$GITHUB_REPOSITORY"
           --build-sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
           --variant "$VARIANT" --build-dir ".pio/build/$PIO_ENV" --output hardware-parts
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.track == 'staging'
         with:
           name: hardware-parts-${{ github.sha }}-${{ github.run_attempt }}-${{ matrix.variant }}
@@ -167,7 +167,7 @@ jobs:
           python software/scripts/hil/bundle.py --merge --repository "$GITHUB_REPOSITORY"
           --build-sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
           --output hardware-bundle
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hardware-firmware-${{ github.sha }}-${{ github.run_attempt }}
           path: hardware-bundle/
