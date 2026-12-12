@@ -470,20 +470,31 @@ namespace actions {
 
     inline auto espSilentRestart = []() { esp_restart(); };
 
-    // The Wi-Fi setup page: a new password for each portal, shown in the text
-    // and in the QR code that joins the setup network.
+    // The Wi-Fi setup pages: a new password for each portal, shown in the
+    // text and in the QR code that joins the setup network. WiFi Settings
+    // (`wmConfig`) and Update Device on a remote without Wi-Fi
+    // (`update.wifi`), which keeps the item's title and says that the update
+    // starts once the remote is on Wi-Fi.
     inline TextPage wifiSetupPage = {.title = WIFI_SETTINGS_TITLE,
                                      .leftButtonText = GO_BACK};
+    inline TextPage updateWifiPage = {.title = UPDATE_NAME,
+                                      .leftButtonText = GO_BACK};
 
-    inline auto drawWifiSetupPage = []() {
+    inline void drawSetupPortalPage(TextPage &page, const char *lead) {
         prepareSetupPortal();
-        wifiSetupPage.description =
-            String(WIFI_SETTINGS_DESCRIPTION) + setupPortalPassword();
-        wifiSetupPage.qrValue = setupPortalQrValue();
+        page.description = String(lead) + setupPortalPassword();
+        page.qrValue = setupPortalQrValue();
         clearPage();
         createPsramTask(drawPageTask, "drawPageTask",
-                        5 * configMINIMAL_STACK_SIZE, &wifiSetupPage, 5, NULL,
-                        1);
+                        5 * configMINIMAL_STACK_SIZE, &page, 5, NULL, 1);
+    }
+
+    inline auto drawWifiSetupPage = []() {
+        drawSetupPortalPage(wifiSetupPage, WIFI_SETTINGS_DESCRIPTION);
+    };
+
+    inline auto drawUpdateWifiPage = []() {
+        drawSetupPortalPage(updateWifiPage, UPDATE_WIFI_DESCRIPTION);
     };
 
     inline auto startWiFiPortal = []() {

@@ -159,7 +159,7 @@ struct ossm_remote_state {
             "update.failed"_s + boost::sml::on_exit<_> / cancelAutoRestart,
 
             
-            "update.wifi"_s + on_entry<_> / (drawWifiSetupPage, startWiFiPortal),
+            "update.wifi"_s + on_entry<_> / (drawUpdateWifiPage, startWiFiPortal),
             "update.wifi"_s + event<left_button_pressed> = "settings_menu"_s,
             "update.wifi"_s + event<wifi_connected>  = "update"_s,
             "update.wifi"_s + event<wifi_portal_closed> = "settings_menu"_s,

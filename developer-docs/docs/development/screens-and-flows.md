@@ -66,7 +66,7 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 | WiFi Settings (`wmConfig`) | The setup network "RADR Setup" with its password, new each time the page opens, and a QR code that joins it; "Wi-Fi Connected" once the RADR has joined a network. Opens only from the RADR's own Right button, never over Bluetooth. | Left (Back): settings. | Stays until Back, or returns to Settings when the setup page in the browser has not been used for five minutes or Exit was chosen there. When the setup network closes without a new network, the RADR rejoins its saved one. |
 | Bluetooth Pairing (`ble_pairing`), pairing builds only | Opens pairing for two minutes: "choose this RADR in the app", then the six-digit code to type, then Paired or "did not finish". Opens only from the RADR's own Right button, never over Bluetooth. | Left (Back, Done): settings, closing pairing. Right (Pair), once pairing has closed: open it again. | Settings. |
 | Forget Bluetooth (`ble_forget`, `ble_forget_done`), pairing builds only | Asks before removing every pairing (phones, computers and the OSSM), then the result. | Right (Forget): remove them. Left (Cancel, Done): settings. | Settings. |
-| Update Device (`update`, `update.filesystem`, `update.software`) | "Checking for updates...", then the file system and the firmware download. Without Wi-Fi the WiFi Settings page comes first (`update.wifi`) and the check starts once connected. | None (the pages show a Cancel label, see below). | Up to Date or Update Failed, or a restart into the new firmware. |
+| Update Device (`update`, `update.filesystem`, `update.software`) | "Checking for updates...", then the file system and the firmware download. Without Wi-Fi an Update Device page comes first (`update.wifi`): "Starts once on Wi-Fi", then the setup network, its password and QR code as on WiFi Settings; the check starts once connected. | None (the pages show a Cancel label, see below). | Up to Date or Update Failed, or a restart into the new firmware. |
 | Up to Date, Update Failed (`update.uptodate`, `update.failed`) | Result, with the reason on failure. | Left or Right (Restart): restart now. | Restarts after 10 seconds on its own. Bluetooth is off by then, so every update ends in a restart. |
 | Restart Device (`restart`) | Shutdown sound. | None. | Device Search after the restart. |
 | Sleep (`deep_sleep`) | Screen, LEDs and Bluetooth off. Any of the three buttons under the screen wakes it. | None. | Restarts on waking, then Device Search. |
@@ -138,8 +138,9 @@ dashboard has the OSSM.
 **Updating the OSSM.** Main menu, OSSM tab, Update OSSM; the same Wi-Fi step as
 pairing. Update confirms the install, the OSSM restarts and the RADR searches again.
 
-**Updating the RADR.** RADR tab, Settings, Update Device. Without Wi-Fi the setup
-network opens first. Every outcome ends in a restart.
+**Updating the RADR.** RADR tab, Settings, Update Device. Without Wi-Fi the page
+keeps the title Update Device, says the update starts once the remote is on Wi-Fi,
+and opens the setup network first. Every outcome ends in a restart.
 
 **Setting up Wi-Fi.** RADR tab, Settings, WiFi Settings: scan the QR code, or join
 "RADR Setup" with the password on the screen, and choose the home network in the

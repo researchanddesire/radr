@@ -42,6 +42,15 @@ static const char WIFI_SETTINGS_TITLE[] PROGMEM = "WiFi Settings";
 static const char WIFI_SETTINGS_DESCRIPTION[] PROGMEM =
     "Scan the code, or join 'RADR Setup' with this password:\n";
 
+// Update Device on a remote without Wi-Fi (`update.wifi`): the same setup
+// network under the item's own title, saying that the update waits for Wi-Fi
+// and then starts by itself. Followed by the password, like
+// WIFI_SETTINGS_DESCRIPTION; with it the text fills the five lines beside the
+// QR code.
+static const char UPDATE_WIFI_DESCRIPTION[] PROGMEM =
+    "Starts once on Wi-Fi. Scan the code, or join 'RADR Setup' with this "
+    "password:\n";
+
 static const char WIFI_CONNECTED_TITLE[] PROGMEM = "Wi-Fi Connected";
 static const char WIFI_CONNECTED_DESCRIPTION[] PROGMEM =
     "Your OSSM Remote is now connected to WiFi.";
