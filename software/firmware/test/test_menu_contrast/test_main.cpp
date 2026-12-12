@@ -1,0 +1,108 @@
+#include <unity.h>
+
+#include <cmath>
+#include <cstdint>
+
+#include "constants/menuPalette.h"
+
+// rad-app#3382: the inactive tab name was drawn at 1.1:1 on black and
+// unselected items at 2.8:1. These checks hold the menu palette to the WCAG
+// 2.x contrast ratios for text of this size.
+
+void setUp() {}
+void tearDown() {}
+
+namespace {
+
+// RGB565 -> 8-bit channels by bit replication, as the framebuffer capture
+// (`screen`) expands them.
+struct Rgb {
+    int r;
+    int g;
+    int b;
+};
+
+Rgb expand(uint16_t c) {
+    const int r = (c >> 11) & 0x1f;
+    const int g = (c >> 5) & 0x3f;
+    const int b = c & 0x1f;
+    return {(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)};
+}
+
+double linear(int channel) {
+    const double v = channel / 255.0;
+    return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+}
+
+double luminance(uint16_t c) {
+    const Rgb rgb = expand(c);
+    return 0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) +
+           0.0722 * linear(rgb.b);
+}
+
+double contrast(uint16_t a, uint16_t b) {
+    const double la = luminance(a);
+    const double lb = luminance(b);
+    const double hi = la > lb ? la : lb;
+    const double lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+// The colours the menus drew with before rad-app#3382.
+constexpr uint16_t OLD_INACTIVE_TAB = 0x1082;  // Colors::disabled
+constexpr uint16_t OLD_UNFOCUSED = 0x4aac;     // Colors::textBackground
+
+}  // namespace
+
+// Unity is built without double support here.
+bool near(double actual, double expected, double tolerance) {
+    return std::fabs(actual - expected) <= tolerance;
+}
+
+void test_contrast_matches_known_values() {
+    TEST_ASSERT_TRUE(near(contrast(0xffff, 0x0000), 21.0, 0.01));
+    TEST_ASSERT_TRUE(near(contrast(0x8452, 0x8452), 1.0, 0.01));
+    // The values measured on the review captures.
+    TEST_ASSERT_TRUE(near(contrast(OLD_INACTIVE_TAB, 0x0000), 1.1, 0.05));
+    TEST_ASSERT_TRUE(near(contrast(OLD_UNFOCUSED, 0x0000), 2.77, 0.05));
+}
+
+void test_old_colours_fail_the_thresholds() {
+    TEST_ASSERT_TRUE(contrast(OLD_INACTIVE_TAB, MenuPalette::page) < 3.0);
+    TEST_ASSERT_TRUE(contrast(OLD_UNFOCUSED, MenuPalette::page) < 4.5);
+}
+
+void test_unselected_items_are_readable_on_the_page() {
+    TEST_ASSERT_TRUE(contrast(MenuPalette::unfocusedText, MenuPalette::page) >=
+                     4.5);
+}
+
+void test_inactive_tab_name_is_readable() {
+    // The inactive tab is drawn on the page in the unselected colour.
+    TEST_ASSERT_TRUE(contrast(MenuPalette::unfocusedText, MenuPalette::page) >=
+                     3.0);
+}
+
+void test_selected_item_stands_out() {
+    // The selected item's text on its bar stays readable...
+    TEST_ASSERT_TRUE(
+        contrast(MenuPalette::focusedText, MenuPalette::highlight) >= 4.5);
+    // ...and brighter than every unselected item by a clear step, so the
+    // selection does not rest on the dark bar alone.
+    TEST_ASSERT_TRUE(luminance(MenuPalette::focusedText) >
+                     luminance(MenuPalette::unfocusedText));
+    TEST_ASSERT_TRUE(
+        contrast(MenuPalette::focusedText, MenuPalette::unfocusedText) >= 3.0);
+    // The bar is not the page colour.
+    TEST_ASSERT_TRUE(MenuPalette::highlight != MenuPalette::page);
+}
+
+int main(int, char **) {
+    UNITY_BEGIN();
+    RUN_TEST(test_contrast_matches_known_values);
+    RUN_TEST(test_old_colours_fail_the_thresholds);
+    RUN_TEST(test_unselected_items_are_readable_on_the_page);
+    RUN_TEST(test_inactive_tab_name_is_readable);
+    RUN_TEST(test_selected_item_stands_out);
+    return UNITY_END();
+}

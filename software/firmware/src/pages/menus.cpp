@@ -59,7 +59,7 @@ void drawTabBar() {
                      ossmActive ? Colors::bgGray900 : Colors::black);
         tft.setFont(&FreeSans9pt7b);
         tft.setTextColor(ossmActive ? Colors::textForeground
-                                    : Colors::disabled);
+                                    : Colors::textUnfocused);
         // Center "OSSM" text in left half
         int16_t x1, y1;
         uint16_t tw, th;
@@ -72,7 +72,7 @@ void drawTabBar() {
         tft.fillRect(tabWidth, tabY, tabWidth, tabHeight,
                      radrActive ? Colors::bgGray900 : Colors::black);
         tft.setTextColor(radrActive ? Colors::textForeground
-                                    : Colors::disabled);
+                                    : Colors::textUnfocused);
         tft.getTextBounds("RADR", 0, 0, &x1, &y1, &tw, &th);
         tft.setCursor(tabWidth + (tabWidth - tw) / 2,
                       tabY + tabHeight / 2 + th / 2);
@@ -95,7 +95,7 @@ void drawMenuWithTabs() {
             int placeholderY =
                 Display::StatusbarHeight + tabBarHeight + Display::PageHeight / 3;
             tft.setFont(&FreeSans9pt7b);
-            tft.setTextColor(Colors::disabled);
+            tft.setTextColor(Colors::textUnfocused);
             int16_t x1, y1;
             uint16_t tw, th;
             tft.getTextBounds("No OSSM connected", 0, 0, &x1, &y1, &tw, &th);
@@ -115,7 +115,7 @@ static void drawMenuItem(int index, const MenuItem &option,
     auto bitmap = option.bitmap;
     auto color = option.color > 0 ? option.color : Colors::textForeground;
     auto unfocusedColor = option.unfocusedColor > 0 ? option.unfocusedColor
-                                                    : Colors::textBackground;
+                                                    : Colors::textUnfocused;
 
     int y = Display::StatusbarHeight + Display::Padding::P1 + menuYOffset + tabBarHeight;
     int x = Display::Padding::P1;
@@ -334,7 +334,7 @@ void drawMenuTask(void *pvParameters) {
                             Display::StatusbarHeight + tabBarHeight +
                             Display::PageHeight / 3;
                         tft.setFont(&FreeSans9pt7b);
-                        tft.setTextColor(Colors::disabled);
+                        tft.setTextColor(Colors::textUnfocused);
                         int16_t x1, y1;
                         uint16_t tw, th;
                         tft.getTextBounds("No OSSM connected", 0, 0, &x1, &y1,
@@ -486,7 +486,7 @@ void buildDeviceListMenu() {
                 bitmap_ble_connect,
                 std::nullopt,
                 Colors::textForeground,
-                Colors::textBackground,
+                Colors::textUnfocused,
                 static_cast<int>(i)
             });
         }

@@ -3,6 +3,8 @@
 
 #include <Adafruit_ST77xx.h>
 
+#include "menuPalette.h"
+
 namespace Colors {
     // black
     constexpr int black = 0x0000;
@@ -28,7 +30,7 @@ namespace Colors {
     constexpr int disabled = 0x1082;
 
     // bg-gray-900 rgb(17 24 39);
-    constexpr int bgGray900 = 0x10c5;
+    constexpr int bgGray900 = MenuPalette::highlight;
 
     // bg-gray-600 rgb(75 85 99);
     constexpr int bgGray600 = 0x4aac;
@@ -43,6 +45,11 @@ namespace Colors {
     constexpr int textForegroundSecondary = 0xDEFB;
 
     constexpr int textBackground = 0x4aac;
+
+    // Unselected menu items, the inactive tab's name and menu placeholders.
+    // textBackground (2.8:1 on black) and disabled (1.1:1) are too dark for
+    // text there (rad-app#3382).
+    constexpr int textUnfocused = MenuPalette::unfocusedText;
 
 }
 
