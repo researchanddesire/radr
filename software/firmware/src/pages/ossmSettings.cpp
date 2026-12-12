@@ -330,7 +330,12 @@ namespace ossmSettings {
                     Reply failure;
                     if (!client->readSetting(kFields[index].path, read,
                                              failure)) {
-                        result = meansFirmwareTooOld(failure)
+                        // An OSSM without them leaves the list for the main
+                        // menu (the `done` transitions in state/machine.h).
+                        const MachineSettings known =
+                            machineSettingsFrom(failure);
+                        client->noteMachineSettings(known);
+                        result = known == MachineSettings::Missing
                                      ? LoadStatus::Unsupported
                                      : LoadStatus::Failed;
                         error = failure.message.empty() ? failure.code
@@ -340,6 +345,8 @@ namespace ossmSettings {
                     *field(newStored, index) = read.value;
                     *field(newActive, index) = read.active;
                 }
+                if (result == LoadStatus::Loaded)
+                    client->noteMachineSettings(MachineSettings::Served);
             }
 
             if (result == LoadStatus::Loaded) {
@@ -442,7 +449,6 @@ namespace ossmSettings {
             MenuItem item{MenuItemE::OSSM_SETTINGS_INFO, name, bitmap,
                           std::move(description)};
             item.color = Colors::textForegroundSecondary;
-            item.unfocusedColor = Colors::disabled;
             listMenu.push_back(item);
         }
 
@@ -462,9 +468,11 @@ namespace ossmSettings {
                     }
                     break;
                 case LoadStatus::Unsupported:
-                    addInfoItem("Update OSSM to change settings", bitmap_update,
-                                "This OSSM firmware cannot change machine "
-                                "settings from the remote.");
+                    // Shown only until the `done` transition leaves for the
+                    // main menu.
+                    addInfoItem("Settings not available", bitmap_settings,
+                                "This OSSM's machine settings cannot be "
+                                "changed from the remote.");
                     break;
                 case LoadStatus::Failed:
                     addInfoItem("Could not read settings", bitmap_restart,

@@ -58,6 +58,15 @@ class OssmRadBle {
     bool readSetting(const char *path, ossm_rad_ble::SettingRead &out,
                      ossm_rad_ble::Reply &failure);
 
+    // Whether the OSSM serves its machine settings (`setting.machine.*`).
+    // probeMachineSettings() forgets what an earlier connection showed and
+    // asks once, waiting at most `timeoutMs`; the settings list's own reads
+    // report what they find through noteMachineSettings(). An answer that
+    // says nothing (a timeout) keeps what is known.
+    void probeMachineSettings(uint32_t timeoutMs);
+    void noteMachineSettings(ossm_rad_ble::MachineSettings latest);
+    ossm_rad_ble::MachineSettings machineSettings() const;
+
     // Acquires a control lease, writes each (path, value) in order, then
     // releases the lease straight away so the RAD App is not locked out.
     // Stops at the first failure and returns it in `failure`. Returns how
@@ -98,4 +107,6 @@ class OssmRadBle {
     std::string lastState;            // guarded by stateMutex
     uint32_t lastStateAtMs = 0;       // millis() of the read; with lastState
     std::atomic<bool> following{false};
+    std::atomic<ossm_rad_ble::MachineSettings> machineSettingsKnown{
+        ossm_rad_ble::MachineSettings::Unknown};
 };

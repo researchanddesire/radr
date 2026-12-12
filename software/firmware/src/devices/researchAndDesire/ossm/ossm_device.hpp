@@ -429,6 +429,11 @@ class OSSM : public Device {
         }
         vTaskDelay(pdMS_TO_TICKS(250));
 
+        // Ask once whether the OSSM serves its machine settings, so Menu goes
+        // straight to the main menu on one that has none. Before the mode
+        // follower starts, so the two do not wait on each other.
+        radBle->probeMachineSettings(ossm_rad_ble::kMachineSettingsProbeMs);
+
         // The request above is lost if the OSSM is homing, and starts a home
         // that ends in the OSSM menu if it is not homed yet; the follower asks
         // again once the OSSM is back in its menu.
@@ -588,7 +593,13 @@ class OSSM : public Device {
         return isPaused || settings.speed <= 0;
     }
 
-    bool hasMachineSettings() const override { return true; }
+    // No OSSM release serves `setting.machine.*` yet, so Menu opens the
+    // machine settings only on an OSSM that may serve them; on one known to
+    // have none it goes to the main menu (rad-app#3386).
+    bool hasMachineSettings() const override {
+        return ossm_rad_ble::menuOpensMachineSettings(
+            radBle->isAvailable(), radBle->machineSettings());
+    }
 
     void onMenuBlocked() override {
         TextButton *button = menuButton;
