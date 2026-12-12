@@ -440,6 +440,12 @@ void drawMenu() {
     // The controller task and the menu task both tick device->displayObjects;
     // make sure only one of them is alive.
     stopControllerTask();
+    // A requested stop leaves the control screen's objects to the next owner.
+    // A menu must not keep them: its task would tick them, and a dial ticked
+    // here reads the knob the menu has taken over (the list position) into
+    // the setting it shows and draws over the list (rad-app#3384). The menu
+    // task adds its own speed readout when it starts.
+    if (device != nullptr) device->clearDisplayObjects();
 
     ESP_LOGD("MENU", "Drawing menu");
 
