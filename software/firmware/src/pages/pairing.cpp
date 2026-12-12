@@ -101,12 +101,15 @@ static void drawPairingCodeScreen(const String &pairingCode) {
     const int16_t textMargin = Display::Padding::P2;
     int16_t descY = titleY + th + Display::Padding::P3;
 
-    // QR code (right-aligned, next to text)
+    // QR code (right-aligned, next to text): its light square starts level
+    // with the top of the first line of text and ends above the Back button.
+    const int16_t buttonY = Display::HEIGHT - 30;
     String qrUrl = String(RAD_SERVER) + "?ossm=" + pairingCode;
+    const int16_t qrTop = descY - Display::Padding::P2;
     int qrCodeWidth = drawQRCode(
         tft, qrUrl,
-        {.y = descY,
-         .maxHeight = Display::PageHeight - descY - textMargin});
+        {.y = qrTop,
+         .maxHeight = buttonY - Display::Padding::P1 - qrTop});
 
     wrapText(tft, "Enter on your\nRAD Dashboard:",
              {.x = textMargin,
@@ -126,7 +129,6 @@ static void drawPairingCodeScreen(const String &pairingCode) {
     xSemaphoreGive(displayMutex);
 
     // Back button (outside mutex — TextButton manages its own drawing)
-    const int16_t buttonY = Display::HEIGHT - 30;
     TextButton backButton("Back", pins::BTN_UNDER_L, 20, buttonY);
     backButton.tick();
 }

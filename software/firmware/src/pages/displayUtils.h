@@ -14,9 +14,12 @@
 void drawScrollBar(int currentOption, int numOptions);
 void clearPage(bool clearStatusbar = false);
 
+// Where drawQRCode puts the code: a light square (the symbol and its quiet
+// zone) whose right edge is at x and top row at y, as large as fits maxWidth
+// by maxHeight.
 struct DrawQRCodeProps {
-    // right aligned.
-    int x = Display::WIDTH;
+    // right edge, one past the square's last column.
+    int x = Display::WIDTH - Display::Padding::P2;
     // top aligned.
     int y = Display::PageY;
 
@@ -24,6 +27,8 @@ struct DrawQRCodeProps {
     int maxHeight = Display::HEIGHT;
 };
 
+// Returns the room the text beside the code has to leave free on the right
+// of the screen (from the square's left edge), or 0 when it draws nothing.
 int drawQRCode(Adafruit_GFX &gfx, const String &qrValue,
                const DrawQRCodeProps &props);
 
