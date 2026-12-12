@@ -11,6 +11,7 @@
 #include <pages/genericPages.h>
 #include <pins.h>
 #include <services/display.h>
+#include <services/radPerf.h>
 
 #include "devices/researchAndDesire/ossm/ossm_state.h"
 // Defined in remote.cpp; keeps the state-machine headers (and their
@@ -70,6 +71,8 @@ static void drawPairingCodeScreen(const String &pairingCode) {
     if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(200)) != pdTRUE) {
         return;
     }
+    // Test Rig builds count and time the page as one frame.
+    RadPerfDraw frame;
 
     // Clear page area inline (clearPage() can't be used here because it
     // tries to re-acquire displayMutex which we already hold, and it's
