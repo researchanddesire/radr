@@ -4,6 +4,7 @@
 #include "utils/psramTask.h"
 
 #include <Fonts/FreeSans9pt7b.h>
+#include <Fonts/FreeSansBold12pt7b.h>
 #include <components/DynamicText.h>
 #include <components/TextButton.h>
 #include <devices/device.h>
@@ -14,6 +15,7 @@
 
 #include "displayUtils.h"
 #include "controller.h"
+#include "deviceListView.h"
 #include "services/display.h"
 
 TaskHandle_t menuTaskHandle = NULL;
@@ -458,41 +460,55 @@ void buildDeviceListMenu() {
     deviceListMenu.clear();
     
     const auto devices = getDiscoveredDevices();
-    
-    if (devices.empty()) {
-        // Add a "No devices found" placeholder
+
+    // An empty scan has no rows: drawDeviceListMenu shows a message instead.
+    for (size_t i = 0; i < devices.size(); i++) {
+        std::string displayName = devices[i].name;
+        if (displayName.empty()) {
+            displayName = "Unknown Device";
+        }
+        
+        // Add RSSI indicator
+        // displayName += " (" + std::to_string(devices[i].rssi) + " dBm)";
+        
         deviceListMenu.push_back({
             MenuItemE::DEVICE_MENU_ITEM,
-            "No devices found",
+            displayName,
             bitmap_ble_connect,
             std::nullopt,
-            Colors::textForegroundSecondary,
-            Colors::textForegroundSecondary,
-            -1
+            Colors::textForeground,
+            Colors::textUnfocused,
+            static_cast<int>(i)
         });
-    } else {
-        for (size_t i = 0; i < devices.size(); i++) {
-            std::string displayName = devices[i].name;
-            if (displayName.empty()) {
-                displayName = "Unknown Device";
-            }
-            
-            // Add RSSI indicator
-            // displayName += " (" + std::to_string(devices[i].rssi) + " dBm)";
-            
-            deviceListMenu.push_back({
-                MenuItemE::DEVICE_MENU_ITEM,
-                displayName,
-                bitmap_ble_connect,
-                std::nullopt,
-                Colors::textForeground,
-                Colors::textUnfocused,
-                static_cast<int>(i)
-            });
-        }
     }
-    
+
     deviceListCount = deviceListMenu.size();
+}
+
+int deviceListShownCount() { return deviceListCount; }
+
+// The empty scan result, drawn like the other message pages (title and
+// wrapped text) rather than as a list row that looks selectable.
+static void drawNoDevicesFound() {
+    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(100)) != pdTRUE) return;
+
+    tft.setFont(&FreeSansBold12pt7b);
+    tft.setTextColor(Colors::white);
+    int16_t x1, y1;
+    uint16_t width, height;
+    tft.getTextBounds(NO_DEVICES_FOUND_TITLE, 0, 0, &x1, &y1, &width, &height);
+    const int16_t titleY = Display::PageY + Display::Padding::P3 - y1;
+    tft.setCursor((Display::WIDTH - width) / 2, titleY);
+    tft.print(NO_DEVICES_FOUND_TITLE);
+
+    tft.setFont(&FreeSans9pt7b);
+    tft.setTextColor(Colors::lightGray);
+    wrapText(tft, NO_DEVICES_FOUND_DESCRIPTION,
+             {.x = Display::Padding::P2,
+              .y = titleY + height + Display::Padding::P3,
+              .rightPadding = Display::Padding::P2});
+
+    xSemaphoreGive(displayMutex);
 }
 
 void drawDeviceListTask(void *pvParameters) {
@@ -507,7 +523,8 @@ void drawDeviceListTask(void *pvParameters) {
     bool initialized = false;
     while (!initialized) {
         if (isInCorrectState()) {
-            rightEncoder.setBoundaries(0, deviceListCount - 1, false);
+            rightEncoder.setBoundaries(0, device_list::lastOption(deviceListCount),
+                                       false);
             rightEncoder.setAcceleration(0);
             rightEncoder.setEncoderValue(0);
             currentOption = 0;
@@ -523,7 +540,8 @@ void drawDeviceListTask(void *pvParameters) {
         int rawEncoderValue = rightEncoder.readEncoder();
         currentOption = rawEncoderValue;
         
-        if (lastEncoderValue != currentOption) {
+        // An empty list keeps the message drawDeviceListMenu drew.
+        if (deviceListCount > 0 && lastEncoderValue != currentOption) {
             lastEncoderValue = currentOption;
             
             // Redraw menu with updated selection
@@ -571,12 +589,20 @@ void drawDeviceListMenu() {
     clearPage();
     vTaskDelay(10 / portTICK_PERIOD_MS);
 
-    // Draw button labels
+    if (deviceListCount == 0) drawNoDevicesFound();
+
+    // Draw button labels. Left (Menu) opens the main menu, Middle (Retry)
+    // searches again, Right (Select) connects to the chosen device and is
+    // only there when the list has one (rad-app#3383).
     const int16_t buttonY = Display::HEIGHT - 30;
-    TextButton selectButton(SELECT_STRING, pins::BTN_UNDER_R, Display::WIDTH - 90, buttonY);
-    selectButton.tick();
+    TextButton menuButton(MENU_STRING, pins::BTN_UNDER_L, 20, buttonY);
+    menuButton.tick();
     TextButton retryButton(RETRY_STRING, pins::BTN_UNDER_C, (Display::WIDTH - 70) / 2, buttonY);
     retryButton.tick();
+    if (device_list::offersSelect(deviceListCount)) {
+        TextButton selectButton(SELECT_STRING, pins::BTN_UNDER_R, Display::WIDTH - 90, buttonY);
+        selectButton.tick();
+    }
 
     createPsramTask(drawDeviceListTask, "drawDeviceListTask",
                     5 * configMINIMAL_STACK_SIZE, NULL, 5, &deviceListTaskHandle,

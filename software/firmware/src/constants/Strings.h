@@ -7,6 +7,12 @@ static const char DEVICE_SEARCH_TITLE[] PROGMEM = "Device Search";
 static const char DEVICE_SEARCH_DESCRIPTION[] PROGMEM =
     "Searching for nearby devices...";
 
+// The device list when the search found nothing (rad-app#3383).
+static const char NO_DEVICES_FOUND_TITLE[] PROGMEM = "No Devices Found";
+static const char NO_DEVICES_FOUND_DESCRIPTION[] PROGMEM =
+    "Turn on your OSSM or toy and keep it close to the remote, then press "
+    "Retry.";
+
 static const char DEVICE_STOP_TITLE[] PROGMEM = "Device Stopped";
 static const char DEVICE_STOP_DESCRIPTION[] PROGMEM =
     "Your device has been stopped and reset to default play settings; but it's "
@@ -17,6 +23,7 @@ static const char GO_HOME[] PROGMEM = "Home";
 static const char CANCEL_STRING[] PROGMEM = "Cancel";
 static const char RETRY_STRING[] PROGMEM = "Retry";
 static const char SELECT_STRING[] PROGMEM = "Select";
+static const char MENU_STRING[] PROGMEM = "Menu";
 
 // MENUS
 
