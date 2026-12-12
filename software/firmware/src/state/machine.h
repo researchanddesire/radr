@@ -210,6 +210,8 @@ struct ossm_remote_state {
 
             // OSSM machine settings (from the control screen's Menu button)
             "ossm_settings"_s + on_entry<_> / enterOssmSettings,
+            // An OSSM that turns out to have no machine settings: on to the main menu.
+            "ossm_settings"_s + event<done>[!hasMachineSettings] = "main_menu"_s,
             "ossm_settings"_s + event<done> / drawOssmSettings,
             "ossm_settings"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_SETTINGS_MAIN_MENU) && hasPendingOssmSettings] = "ossm_settings_confirm"_s,
             "ossm_settings"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_SETTINGS_MAIN_MENU)] = "main_menu"_s,

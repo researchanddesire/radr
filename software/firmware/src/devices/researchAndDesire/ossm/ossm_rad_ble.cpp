@@ -174,6 +174,31 @@ bool OssmRadBle::readSetting(const char *path, ossm_rad_ble::SettingRead &out,
     return true;
 }
 
+void OssmRadBle::probeMachineSettings(uint32_t timeoutMs) {
+    using ossm_rad_ble::MachineSettings;
+    // A known answer holds for the whole connection (a new connection gets a
+    // new client); onConnect() also runs on every return to play.
+    if (machineSettingsKnown != MachineSettings::Unknown || !isAvailable())
+        return;
+    const Reply reply = request("setting.read", ossm_rad_ble::kFields[0].path,
+                                "", 0, timeoutMs);
+    noteMachineSettings(ossm_rad_ble::machineSettingsFrom(reply));
+    const MachineSettings known = machineSettingsKnown;
+    ESP_LOGI(RAD_TAG, "Machine settings: %s",
+             known == MachineSettings::Served    ? "served"
+             : known == MachineSettings::Missing ? "not served"
+                                                 : "unknown");
+}
+
+void OssmRadBle::noteMachineSettings(ossm_rad_ble::MachineSettings latest) {
+    machineSettingsKnown = ossm_rad_ble::mergeMachineSettings(
+        machineSettingsKnown.load(), latest);
+}
+
+ossm_rad_ble::MachineSettings OssmRadBle::machineSettings() const {
+    return machineSettingsKnown.load();
+}
+
 size_t OssmRadBle::writeSettings(
     const std::vector<std::pair<const char *, float>> &writes,
     Reply &failure) {

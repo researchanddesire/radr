@@ -75,12 +75,12 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Stroke Engine and Warm Up Mode (`device_draw_control`) | Speed dial (left), a dial for the lit setting (right), tabs Depth, Force (OSSM HAT only), Sensation and Stroke, the stroke bar, the pattern name. With an OSSM HAT, a force gauge between the dials: a bar that fills with the OSSM's live force, with a tick at the force limit. Warm Up Mode is Stroke Engine with the force limit starting low. | Left knob: speed. Right knob: the lit setting. Bumpers: next or previous setting. Middle (Pause/Resume): pause or resume. Hold middle: stop. Right (Patterns): pattern list. Left (Menu): machine settings, only while paused or at speed 0; otherwise the button flashes "Pause First". | Patterns, Device Stopped, OSSM machine settings. |
+| Stroke Engine and Warm Up Mode (`device_draw_control`) | Speed dial (left), a dial for the lit setting (right), tabs Depth, Force (OSSM HAT only), Sensation and Stroke, the stroke bar, the pattern name. With an OSSM HAT, a force gauge between the dials: a bar that fills with the OSSM's live force, with a tick at the force limit. Warm Up Mode is Stroke Engine with the force limit starting low. | Left knob: speed. Right knob: the lit setting. Bumpers: next or previous setting. Middle (Pause/Resume): pause or resume. Hold middle: stop. Right (Patterns): pattern list. Left (Menu): machine settings, only while paused or at speed 0; otherwise the button flashes "Pause First". On an OSSM that does not serve the machine settings (no OSSM release does yet), Menu opens the main menu instead. | Patterns, Device Stopped, OSSM machine settings or the main menu. |
 | Patterns (`device_menu`) | The OSSM's patterns with their descriptions, read from the OSSM on connect. | Right: choose the pattern. Left: back. Left knob keeps controlling speed. | Stroke Engine. |
 | Device Stopped (`device_stop`) | "Your device has been stopped and reset to default play settings; but it's still connected." | Left (Back) or Middle: back to the control screen. Right (Home): disconnects and opens the main menu. | Control screen or main menu. |
-| Simple Penetration (`simple_penetration_control`) | Speed dial, Stroke dial (plus Force and the force gauge with an OSSM HAT), the stroke bar. | Left knob: speed. Right knob: stroke. Middle (Pause/Resume). Left (Menu): machine settings while paused or at speed 0. No pattern list and no hold-to-stop. | OSSM machine settings. |
+| Simple Penetration (`simple_penetration_control`) | Speed dial, Stroke dial (plus Force and the force gauge with an OSSM HAT), the stroke bar. | Left knob: speed. Right knob: stroke. Middle (Pause/Resume). Left (Menu): machine settings while paused or at speed 0 (the main menu on an OSSM without them). No pattern list and no hold-to-stop. | OSSM machine settings or the main menu. |
 | Streaming (`streaming_screen`) | With an OSSM HAT: a Force Limit dial and the force gauge under it. Without: "Streaming Active", the OSSM takes positions from another app. | Right knob: force limit (OSSM HAT). Left (Menu): main menu at any time. | Main menu. |
-| OSSM machine settings (`ossm_settings`) | Main Menu, then Steps/rev, Pulley teeth, Belt pitch, Max RPM and Max stroke read from the OSSM ("Loading...", "Could not read settings" or "Update OSSM to change settings" while they cannot be shown). Left knob keeps controlling speed. | Right on Main Menu: main menu. Right on a value: edit it. Left: back to the control screen. | Main menu, edit, confirmation. |
+| OSSM machine settings (`ossm_settings`) | Main Menu, then Steps/rev, Pulley teeth, Belt pitch, Max RPM and Max stroke read from the OSSM ("Loading..." or "Could not read settings" while they cannot be shown). Opens only on an OSSM that may serve `setting.machine.*`: the remote asks when it connects (again on a return to play while the answer is unknown), and one that answers `unknown_path` (or has no RAD BLE replies) gets the main menu instead, also if that answer comes while "Loading..." is shown. Left knob keeps controlling speed. | Right on Main Menu: main menu. Right on a value: edit it. Left: back to the control screen. | Main menu, edit, confirmation. |
 | Edit a value (`ossm_setting_edit`) | One value on the right knob, with what it was. | Right (Keep), Left (Cancel). | Machine settings, or the confirmation when changes are waiting. |
 | Restart OSSM? (`ossm_settings_confirm`) | The changes waiting to be saved; they apply only after the OSSM restarts. | Right (Restart): save and restart the OSSM, at speed 0. Middle (Edit): back to the list. Left (Cancel): drop the changes. | Saving, then Restarting OSSM. |
 
@@ -117,8 +117,9 @@ Lovense, Domi and the other toys in the device registry share one screen.
 list shows the OSSM, Select connects, and the Stroke Engine screen opens. Turning the
 left knob starts the OSSM moving.
 
-**Changing mode during play.** Pause (or turn speed to 0), press Menu, which opens the
-OSSM machine settings, choose Main Menu, and pick the mode on the OSSM tab. Simple
+**Changing mode during play.** Pause (or turn speed to 0), press Menu, and pick the
+mode on the OSSM tab. On an OSSM that serves its machine settings, Menu opens them
+first: choose Main Menu there. Simple
 Penetration and Streaming open their own screens.
 
 **Choosing a pattern.** Press Patterns on the Stroke Engine screen, turn the right
@@ -168,9 +169,10 @@ of support requests about the remote.
    toy screens never set the paused flag that the main menu check needs
    (`canOpenSettings()` in `devices/device.h`), and no Menu button is drawn. The only
    exit is holding the middle button and choosing Home on Device Stopped.
-2. **Menu opens the machine settings, not the main menu.** On the OSSM control
-   screens, Menu leads to the geometry settings; changing mode takes Menu, then Main
-   Menu. While the OSSM moves, Menu only flashes "Pause First".
+2. **Menu opens the machine settings, not the main menu.** On an OSSM that serves
+   the geometry settings, Menu leads to them; changing mode takes Menu, then Main
+   Menu. No OSSM release serves them yet, so today Menu opens the main menu
+   (rad-app#3386). While the OSSM moves, Menu only flashes "Pause First".
 3. **The main menu and Settings have no button labels.** Left on the main menu
    returns to play, which nothing on screen says.
 4. **The RADR tab is hidden while an OSSM is connected.** The main menu opens on the

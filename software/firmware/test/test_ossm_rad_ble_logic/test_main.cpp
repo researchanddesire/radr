@@ -94,15 +94,62 @@ void test_parses_failure_code_and_message() {
     TEST_ASSERT_EQUAL_STRING("invalid_value", reply.code.c_str());
     TEST_ASSERT_EQUAL_STRING("Max stroke must be longer than 50 mm",
                              reply.message.c_str());
-    TEST_ASSERT_FALSE(meansFirmwareTooOld(reply));
+    TEST_ASSERT_FALSE(lacksMachineSettings(reply));
+    // A refused value is no answer about which paths the OSSM serves.
+    TEST_ASSERT_TRUE(MachineSettings::Unknown == machineSettingsFrom(reply));
 }
 
-void test_unknown_path_and_timeout_mean_old_firmware() {
+// rad-app#3386: no OSSM release serves setting.machine.*; such an OSSM
+// answers unknown_path, and the client answers "unavailable" for one
+// without RAD BLE replies.
+void test_unknown_path_means_no_machine_settings() {
     Reply reply;
     parse(R"({"v":1,"id":8,"stage":"failed","ok":false,"code":"unknown_path"})",
           8, reply);
-    TEST_ASSERT_TRUE(meansFirmwareTooOld(reply));
-    TEST_ASSERT_TRUE(meansFirmwareTooOld(failedReply("timeout", "")));
+    TEST_ASSERT_TRUE(lacksMachineSettings(reply));
+    TEST_ASSERT_TRUE(MachineSettings::Missing == machineSettingsFrom(reply));
+    TEST_ASSERT_TRUE(MachineSettings::Missing ==
+                     machineSettingsFrom(failedReply("unsupported", "")));
+    TEST_ASSERT_TRUE(
+        MachineSettings::Missing ==
+        machineSettingsFrom(failedReply("unavailable",
+                                        "OSSM has no RAD BLE responses")));
+}
+
+// A timeout, a busy client or a bad reply is no answer: the list still opens
+// and offers to try again instead of telling people to update.
+void test_no_answer_says_nothing_about_machine_settings() {
+    for (const char *code : {"timeout", "busy", "write_failed", "invalid_reply"}) {
+        const Reply reply = failedReply(code, "");
+        TEST_ASSERT_FALSE_MESSAGE(lacksMachineSettings(reply), code);
+        TEST_ASSERT_TRUE_MESSAGE(
+            MachineSettings::Unknown == machineSettingsFrom(reply), code);
+    }
+    Reply served;
+    parse(R"({"v":1,"id":9,"stage":"completed","ok":true,"result":{"value":200}})",
+          9, served);
+    TEST_ASSERT_TRUE(served.ok);
+    TEST_ASSERT_TRUE(MachineSettings::Served == machineSettingsFrom(served));
+}
+
+void test_no_answer_keeps_what_is_known() {
+    using M = MachineSettings;
+    TEST_ASSERT_TRUE(M::Missing == mergeMachineSettings(M::Missing, M::Unknown));
+    TEST_ASSERT_TRUE(M::Served == mergeMachineSettings(M::Served, M::Unknown));
+    TEST_ASSERT_TRUE(M::Missing == mergeMachineSettings(M::Served, M::Missing));
+    TEST_ASSERT_TRUE(M::Served == mergeMachineSettings(M::Missing, M::Served));
+    TEST_ASSERT_TRUE(M::Unknown == mergeMachineSettings(M::Unknown, M::Unknown));
+}
+
+// Menu opens the list unless the OSSM is known to have no machine settings
+// or has no RAD BLE replies; then it goes to the main menu.
+void test_menu_opens_machine_settings_only_when_they_may_exist() {
+    using M = MachineSettings;
+    TEST_ASSERT_TRUE(menuOpensMachineSettings(true, M::Served));
+    TEST_ASSERT_TRUE(menuOpensMachineSettings(true, M::Unknown));
+    TEST_ASSERT_FALSE(menuOpensMachineSettings(true, M::Missing));
+    TEST_ASSERT_FALSE(menuOpensMachineSettings(false, M::Served));
+    TEST_ASSERT_FALSE(menuOpensMachineSettings(false, M::Unknown));
 }
 
 void test_parses_lease_token() {
@@ -337,7 +384,10 @@ int main(int, char **) {
     RUN_TEST(test_parses_completed_setting_read);
     RUN_TEST(test_setting_read_without_active_uses_value);
     RUN_TEST(test_parses_failure_code_and_message);
-    RUN_TEST(test_unknown_path_and_timeout_mean_old_firmware);
+    RUN_TEST(test_unknown_path_means_no_machine_settings);
+    RUN_TEST(test_no_answer_says_nothing_about_machine_settings);
+    RUN_TEST(test_no_answer_keeps_what_is_known);
+    RUN_TEST(test_menu_opens_machine_settings_only_when_they_may_exist);
     RUN_TEST(test_parses_lease_token);
     RUN_TEST(test_default_geometry_is_valid);
     RUN_TEST(test_geometry_errors_match_ossm_messages);
