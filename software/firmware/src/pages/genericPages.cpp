@@ -74,6 +74,12 @@ void drawPageTask(void *pvParameters) {
         exitPsramTask();
     }
 
+    // Position buttons at the very bottom of the screen with no bottom
+    // padding
+    const int16_t buttonY =
+        Display::HEIGHT -
+        30;  // 30px from bottom (exactly button height, no padding)
+
     if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
         // Clear the page area first
         clearPage();
@@ -108,12 +114,15 @@ void drawPageTask(void *pvParameters) {
         bool shouldDrawQRCode =
             params->qrValue.length() > 0 && params->qrValue != EMPTY_STRING;
 
+        // The code's light square starts level with the top of the first
+        // line of text (descY is its baseline) and ends above the buttons.
         int qrCodeWidth = 0;
         if (shouldDrawQRCode) {
+            const int16_t qrTop = descY - Display::Padding::P2;
             qrCodeWidth = drawQRCode(
                 tft, params->qrValue,
-                {.y = descY,
-                 .maxHeight = Display::PageHeight - descY - textMargin});
+                {.y = qrTop,
+                 .maxHeight = buttonY - Display::Padding::P1 - qrTop});
         }
 
         wrapText(tft, params->description,
@@ -123,12 +132,6 @@ void drawPageTask(void *pvParameters) {
 
         xSemaphoreGive(displayMutex);
     }
-
-    // Position buttons at the very bottom of the screen with no bottom
-    // padding
-    const int16_t buttonY =
-        Display::HEIGHT -
-        30;  // 30px from bottom (exactly button height, no padding)
 
     // Left button
     if (params->leftButtonText.length() > 0 &&

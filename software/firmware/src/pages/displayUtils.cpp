@@ -3,6 +3,7 @@
 #include <esp_log.h>
 
 #include "qrCapacity.h"
+#include "qrLayout.h"
 #include "services/display.h"
 
 static const int scrollWidth = 6;
@@ -201,39 +202,24 @@ int drawQRCode(Adafruit_GFX &gfx, const String &qrValue,
         return 0;
     }
 
-    // Determine scale to fit within the drawable area, treating props.x as the
-    // RIGHT edge and props.y as the TOP edge. Respect maxWidth/maxHeight.
+    // Dark modules on a light square with a quiet zone on every side, the
+    // square right-aligned at props.x with its top at props.y and as large as
+    // fits props.maxWidth by props.maxHeight (qrLayout.h).
     const int16_t widthLimit = std::min<int16_t>(props.x, props.maxWidth);
     const int16_t heightLimit =
         std::min<int16_t>(gfx.height() - props.y, props.maxHeight);
-    const int16_t availableWidth = std::max<int16_t>(0, widthLimit);
-    const int16_t availableHeight = std::max<int16_t>(0, heightLimit);
-    const int16_t maxModuleScaleW =
-        availableWidth > 0 ? (availableWidth / qrcode.size) : 0;
-    const int16_t maxModuleScaleH =
-        availableHeight > 0 ? (availableHeight / qrcode.size) : 0;
-    int16_t scale = std::max<int16_t>(
-        1, std::min<int16_t>(maxModuleScaleW, maxModuleScaleH));
+    const qr_layout::Placement placement = qr_layout::place(
+        qrcode.size, props.x, props.y, widthLimit, heightLimit);
+    qr_layout::draw(
+        placement, qrcode.size,
+        [&qrcode](int16_t x, int16_t y) {
+            return qrcode_getModule(&qrcode, x, y);
+        },
+        [&gfx](int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) {
+            gfx.fillRect(x, y, w, h, color);
+        },
+        Colors::white, Colors::black);
 
-    // If there is absolutely no space, fallback to scale 1 drawing at props
-    if (scale <= 0) {
-        scale = 1;
-    }
-
-    // Right-align: position so the QR's right edge sits at props.x
-    const int16_t totalSizePx = qrcode.size * scale;
-    const int16_t xOffset = props.x - totalSizePx;
-    const int16_t yOffset = props.y;
-
-    // Draw modules
-    for (uint8_t y = 0; y < qrcode.size; y++) {
-        for (uint8_t x = 0; x < qrcode.size; x++) {
-            if (qrcode_getModule(&qrcode, x, y)) {
-                gfx.fillRect(xOffset + x * scale, yOffset + y * scale, scale,
-                             scale, Colors::white);
-            }
-        }
-    }
-
-    return totalSizePx;
+    // The room the text beside the code has to leave free on the right.
+    return gfx.width() - placement.fieldX;
 }
