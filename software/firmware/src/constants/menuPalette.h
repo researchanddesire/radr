@@ -18,8 +18,17 @@ namespace MenuPalette {
 
     // Unselected items, the inactive tab's name and "No OSSM connected":
     // rgb(132 138 148), 6.0:1 on the page, so it stays readable once the
-    // screen dims, and 3.5:1 below the selected item's white.
+    // screen dims, and 3.5:1 below the selected item's white. The control
+    // screen's inactive setting tabs, its pattern name and the Speed header
+    // above the pattern list and the machine settings use it too
+    // (rad-app#3385).
     constexpr uint16_t unfocusedText = 0x8452;
+
+    // Fill of the control screen's inactive setting tabs (Colors::disabled),
+    // rgb(16 16 16): it keeps the tab's shape on the black page, and
+    // unfocusedText on it is 5.4:1. The lit tab is filled with its setting's
+    // colour and labelled in white.
+    constexpr uint16_t inactiveTab = 0x1082;
 }
 
 #endif  // MENU_PALETTE_H

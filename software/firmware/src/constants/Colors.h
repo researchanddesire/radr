@@ -27,7 +27,7 @@ namespace Colors {
     constexpr int force = 0xF504;  // Amber: RGB(240,160,32) - force limit
 
     // very dark grey for passive/disabled coloring
-    constexpr int disabled = 0x1082;
+    constexpr int disabled = MenuPalette::inactiveTab;
 
     // bg-gray-900 rgb(17 24 39);
     constexpr int bgGray900 = MenuPalette::highlight;
@@ -48,7 +48,9 @@ namespace Colors {
 
     // Unselected menu items, the inactive tab's name and menu placeholders.
     // textBackground (2.8:1 on black) and disabled (1.1:1) are too dark for
-    // text there (rad-app#3382).
+    // text there (rad-app#3382), and so is black on a disabled fill: the
+    // control screen's inactive setting tabs, its pattern name and the Speed
+    // header over the pattern list use it as well (rad-app#3385).
     constexpr int textUnfocused = MenuPalette::unfocusedText;
 
 }

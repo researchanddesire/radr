@@ -6,8 +6,10 @@
 #include "constants/menuPalette.h"
 
 // rad-app#3382: the inactive tab name was drawn at 1.1:1 on black and
-// unselected items at 2.8:1. These checks hold the menu palette to the WCAG
-// 2.x contrast ratios for text of this size.
+// unselected items at 2.8:1. rad-app#3385: the control screen's inactive
+// setting tabs were labelled black on rgb(16 16 16), 1.1:1, and its pattern
+// name and the Speed header over the pattern list at 2.8:1. These checks hold
+// the menu palette to the WCAG 2.x contrast ratios for text of this size.
 
 void setUp() {}
 void tearDown() {}
@@ -51,6 +53,8 @@ double contrast(uint16_t a, uint16_t b) {
 // The colours the menus drew with before rad-app#3382.
 constexpr uint16_t OLD_INACTIVE_TAB = 0x1082;  // Colors::disabled
 constexpr uint16_t OLD_UNFOCUSED = 0x4aac;     // Colors::textBackground
+// The control screen's inactive tab label before rad-app#3385.
+constexpr uint16_t OLD_CONTROL_TAB_LABEL = 0x0000;  // Colors::black
 
 }  // namespace
 
@@ -83,6 +87,29 @@ void test_inactive_tab_name_is_readable() {
                      3.0);
 }
 
+void test_control_screen_inactive_tabs_are_readable() {
+    // The old label could not be read on the tab.
+    TEST_ASSERT_TRUE(
+        contrast(OLD_CONTROL_TAB_LABEL, MenuPalette::inactiveTab) < 3.0);
+    // The label now reaches the ratio body text needs on its tab...
+    TEST_ASSERT_TRUE(
+        contrast(MenuPalette::unfocusedText, MenuPalette::inactiveTab) >= 4.5);
+    TEST_ASSERT_TRUE(near(
+        contrast(MenuPalette::unfocusedText, MenuPalette::inactiveTab), 5.48,
+        0.05));
+    // ...and stays dimmer than the lit tab's white label by a clear step.
+    TEST_ASSERT_TRUE(
+        contrast(MenuPalette::focusedText, MenuPalette::unfocusedText) >= 3.0);
+}
+
+void test_control_screen_text_is_readable_on_the_page() {
+    // The pattern name and the Speed header are drawn on the black page in
+    // the unselected colour (they were Colors::textBackground, 2.8:1).
+    TEST_ASSERT_TRUE(contrast(OLD_UNFOCUSED, MenuPalette::page) < 4.5);
+    TEST_ASSERT_TRUE(contrast(MenuPalette::unfocusedText, MenuPalette::page) >=
+                     4.5);
+}
+
 void test_selected_item_stands_out() {
     // The selected item's text on its bar stays readable...
     TEST_ASSERT_TRUE(
@@ -104,5 +131,7 @@ int main(int, char **) {
     RUN_TEST(test_unselected_items_are_readable_on_the_page);
     RUN_TEST(test_inactive_tab_name_is_readable);
     RUN_TEST(test_selected_item_stands_out);
+    RUN_TEST(test_control_screen_inactive_tabs_are_readable);
+    RUN_TEST(test_control_screen_text_is_readable_on_the_page);
     return UNITY_END();
 }
