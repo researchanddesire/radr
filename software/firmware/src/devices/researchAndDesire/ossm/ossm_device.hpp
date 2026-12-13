@@ -1336,9 +1336,10 @@ class OSSM : public Device {
         for (int i = 0; i < count; i++) {
             if (!rightTabs[i]) continue;
             if (i == rightFocusedIndex) {
-                // Active: the setting's color, white text
+                // Active: the setting's color with a black label (white
+                // on it was 2.0:1 to 4.3:1, rad-app#3395)
                 rightTabs[i]->setColors(rightInfo(shown[i]).color,
-                                        Colors::white);
+                                        Colors::litTabLabel);
             } else {
                 // Inactive: a dark tab with a readable label (black on it
                 // was 1.1:1, rad-app#3385)

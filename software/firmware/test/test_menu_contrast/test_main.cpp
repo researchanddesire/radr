@@ -8,8 +8,10 @@
 // rad-app#3382: the inactive tab name was drawn at 1.1:1 on black and
 // unselected items at 2.8:1. rad-app#3385: the control screen's inactive
 // setting tabs were labelled black on rgb(16 16 16), 1.1:1, and its pattern
-// name and the Speed header over the pattern list at 2.8:1. These checks hold
-// the menu palette to the WCAG 2.x contrast ratios for text of this size.
+// name and the Speed header over the pattern list at 2.8:1. rad-app#3395: the
+// lit setting tab was labelled white on its setting's colour, 2.0:1 to 4.3:1.
+// These checks hold the menu palette to the WCAG 2.x contrast ratios for text
+// of this size.
 
 void setUp() {}
 void tearDown() {}
@@ -55,6 +57,13 @@ constexpr uint16_t OLD_INACTIVE_TAB = 0x1082;  // Colors::disabled
 constexpr uint16_t OLD_UNFOCUSED = 0x4aac;     // Colors::textBackground
 // The control screen's inactive tab label before rad-app#3385.
 constexpr uint16_t OLD_CONTROL_TAB_LABEL = 0x0000;  // Colors::black
+// The lit tab's label before rad-app#3395.
+constexpr uint16_t OLD_LIT_TAB_LABEL = 0xffff;  // Colors::white
+
+// The fills of the lit setting tabs, in tab order.
+constexpr uint16_t SETTING_COLOURS[] = {
+    MenuPalette::depth, MenuPalette::force, MenuPalette::sensation,
+    MenuPalette::stroke};
 
 }  // namespace
 
@@ -110,6 +119,41 @@ void test_control_screen_text_is_readable_on_the_page() {
                      4.5);
 }
 
+void test_lit_tab_colours_match_the_captures() {
+    // The fills measured on the review captures (B05 Depth, C31 Force).
+    const Rgb depth = expand(MenuPalette::depth);
+    TEST_ASSERT_EQUAL(231, depth.r);
+    TEST_ASSERT_EQUAL(48, depth.g);
+    TEST_ASSERT_EQUAL(49, depth.b);
+    const Rgb force = expand(MenuPalette::force);
+    TEST_ASSERT_EQUAL(247, force.r);
+    TEST_ASSERT_EQUAL(162, force.g);
+    TEST_ASSERT_EQUAL(33, force.b);
+    // White on them, as the review measured it.
+    TEST_ASSERT_TRUE(near(contrast(OLD_LIT_TAB_LABEL, MenuPalette::stroke),
+                          1.96, 0.05));
+    TEST_ASSERT_TRUE(near(contrast(OLD_LIT_TAB_LABEL, MenuPalette::force),
+                          2.07, 0.05));
+    TEST_ASSERT_TRUE(near(contrast(OLD_LIT_TAB_LABEL, MenuPalette::sensation),
+                          3.12, 0.05));
+    TEST_ASSERT_TRUE(near(contrast(OLD_LIT_TAB_LABEL, MenuPalette::depth),
+                          4.32, 0.05));
+}
+
+void test_lit_tab_labels_are_readable() {
+    for (const uint16_t fill : SETTING_COLOURS) {
+        // The white label failed on every setting colour...
+        TEST_ASSERT_TRUE(contrast(OLD_LIT_TAB_LABEL, fill) < 4.5);
+        // ...the label now reaches the ratio body text needs on each...
+        TEST_ASSERT_TRUE(contrast(MenuPalette::litTabLabel, fill) >= 4.5);
+        // ...and the lit tab stays distinct from the dark inactive tabs.
+        TEST_ASSERT_TRUE(contrast(fill, MenuPalette::inactiveTab) >= 3.0);
+    }
+    // The closest pair is Depth.
+    TEST_ASSERT_TRUE(near(
+        contrast(MenuPalette::litTabLabel, MenuPalette::depth), 4.86, 0.05));
+}
+
 void test_selected_item_stands_out() {
     // The selected item's text on its bar stays readable...
     TEST_ASSERT_TRUE(
@@ -133,5 +177,7 @@ int main(int, char **) {
     RUN_TEST(test_selected_item_stands_out);
     RUN_TEST(test_control_screen_inactive_tabs_are_readable);
     RUN_TEST(test_control_screen_text_is_readable_on_the_page);
+    RUN_TEST(test_lit_tab_colours_match_the_captures);
+    RUN_TEST(test_lit_tab_labels_are_readable);
     return UNITY_END();
 }
