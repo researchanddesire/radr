@@ -547,6 +547,18 @@ class OSSM : public Device {
         send("command", "go:menu");
     }
 
+    // Stop on the Streaming screen (rad-app#3392). The OSSM follows no
+    // speed of the remote's while it streams, so a pause would not hold it:
+    // its menu is the stop it honours there. Leaving streaming for the menu
+    // switches its motor off and ends the stream (ReturnToMenu in its
+    // streaming.idle runs emergencyStop). onMenuOpen also clears the wanted
+    // mode, so the mode follower does not ask for streaming again, and leaves
+    // an OSSM that is homing to end in its menu by itself.
+    void onStreamingStop() override {
+        playBuzzerPattern(BuzzerPattern::PAUSED);
+        onMenuOpen();
+    }
+
     void onRestart() override {
         radBle->setWantedMode(nullptr);
         send("command", "go:restart");
@@ -1140,9 +1152,15 @@ class OSSM : public Device {
         draw<TextButton>("Menu", pins::BTN_UNDER_L, -5, Display::HEIGHT - 30,
                          90);
 
+        // Stop: the middle button, pressed or held, stops the OSSM
+        // (streaming_stop, rad-app#3392).
+        draw<TextButton>(STREAMING_STOP_BUTTON, pins::BTN_UNDER_C,
+                         DISPLAY_WIDTH / 2 - 60, Display::HEIGHT - 30, 120);
+
         // Mode label (must use member variable — DynamicText stores a
-        // reference)
-        patternName = "Streaming Active";
+        // reference). The remote cannot see whether positions arrive, so it
+        // names the mode only.
+        patternName = "Streaming";
         patternNameDisplay =
             draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
 

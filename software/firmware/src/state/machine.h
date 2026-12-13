@@ -239,10 +239,21 @@ struct ossm_remote_state {
             "ossm_settings_saving"_s + event<done> / resumeLeftEncoderMonitoring = "ossm_settings_confirm"_s,
             "ossm_settings_saving"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
-            // Streaming Screen
+            // Streaming Screen. Stop (the middle button, pressed or held)
+            // sends the OSSM back to its menu, which ends the stream and
+            // switches its motor off (rad-app#3392).
             "streaming_screen"_s + on_entry<_> / drawStreaming,
             "streaming_screen"_s + event<left_button_pressed> = "main_menu"_s,
+            "streaming_screen"_s + event<middle_button_pressed> = "streaming_stop"_s,
+            "streaming_screen"_s + event<middle_button_long_pressed> = "streaming_stop"_s,
             "streaming_screen"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+
+            // Streaming Stopped: the OSSM is stopped before the page is drawn.
+            // Resume asks for streaming again (the OSSM starts it at speed 0).
+            "streaming_stop"_s + on_entry<_> / (stopStreaming, drawPage(streamingStopPage)),
+            "streaming_stop"_s + event<left_button_pressed> = "main_menu"_s,
+            "streaming_stop"_s + event<right_button_pressed> / sendStreaming = "streaming_screen"_s,
+            "streaming_stop"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             // OSSM Help
             "ossm_help"_s + on_entry<_> / drawPage(ossmHelpPage),

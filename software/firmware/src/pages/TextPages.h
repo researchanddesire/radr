@@ -11,6 +11,10 @@ struct TextPage {
 
     String leftButtonText = EMPTY_STRING;
     String rightButtonText = EMPTY_STRING;
+    String middleButtonText = EMPTY_STRING;
+    // Wider for a right label that does not fit the usual 70 px in the
+    // button font; the button keeps its right edge.
+    int16_t rightButtonWidth = 70;
 };
 
 static const TextPage updatePage = {
@@ -63,6 +67,7 @@ extern const TextPage ossmHelpPage;
 extern const TextPage ossmRestartConfirmPage;
 extern const TextPage ossmRestartingPage;
 extern const TextPage streamingPage;
+extern const TextPage streamingStopPage;
 
 // Bluetooth control prompt (defined in genericPages.cpp)
 extern const TextPage bleConsentPage;
