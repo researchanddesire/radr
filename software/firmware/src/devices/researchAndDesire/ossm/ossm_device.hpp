@@ -22,6 +22,7 @@
 #include "ossm_link_pairing.h"
 #include "ossm_mode_follow_logic.h"
 #include "ossm_rad_ble.h"
+#include "ossm_screen_label_logic.h"
 #include "ossm_state.h"
 #include "ossm_wifi_share.h"
 #include "state/remote.h"
@@ -1103,8 +1104,8 @@ class OSSM : public Device {
                               20);
 
         // Mode label (must use member variable — DynamicText stores a
-        // reference)
-        patternName = "Simple Penetration";
+        // reference). onResume below keeps it (updatePatternNameFromState).
+        patternName = ossm_screen_label::kSimplePenetration;
         patternNameDisplay =
             draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
 
@@ -1160,7 +1161,7 @@ class OSSM : public Device {
         // Mode label (must use member variable — DynamicText stores a
         // reference). The remote cannot see whether positions arrive, so it
         // names the mode only.
-        patternName = "Streaming";
+        patternName = ossm_screen_label::kStreaming;
         patternNameDisplay =
             draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
 
@@ -1293,6 +1294,14 @@ class OSSM : public Device {
     }
 
     void updatePatternNameFromState() {
+        // Simple Penetration and Streaming name their mode: the pattern the
+        // OSSM keeps for Stroke Engine is not what they play (rad-app#3391).
+        if (const char *mode = ossm_screen_label::modeName(
+                streaming, operationMode == OssmMode::SimplePenetration)) {
+            patternName = mode;
+            return;
+        }
+
         // Find the pattern name that corresponds to the current pattern from
         // BLE state
         for (const auto &menuItem : menu) {
