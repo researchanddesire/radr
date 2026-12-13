@@ -65,6 +65,7 @@ const TextPage streamingStopPage = {
     .description = STREAMING_STOP_DESCRIPTION,
     .leftButtonText = "Menu",
     .rightButtonText = RESUME_STRING,
+    .rightButtonWidth = 90,  // "Resume" needs more than 70 px
 };
 
 const TextPage bleConsentPage = {
@@ -162,7 +163,8 @@ void drawPageTask(void *pvParameters) {
     if (params->rightButtonText.length() > 0 &&
         params->rightButtonText != EMPTY_STRING) {
         TextButton rightButton(params->rightButtonText, pins::BTN_UNDER_R,
-                               Display::WIDTH - 90, buttonY);
+                               Display::WIDTH - 20 - params->rightButtonWidth,
+                               buttonY, params->rightButtonWidth);
         rightButton.tick();
     }
 
