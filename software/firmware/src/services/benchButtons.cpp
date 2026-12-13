@@ -50,6 +50,11 @@ void press(const char* which) {
     } else if (strcmp(which, "middle") == 0) {
         setNotIdle("bench_middle");
         handled = stateMachine->process_event(middle_button_pressed());
+    } else if (strcmp(which, "hold") == 0) {
+        // Holding the middle button: what its long-press start sends
+        // (main.cpp), so the release that follows a real hold is not a click.
+        setNotIdle("bench_hold");
+        handled = stateMachine->process_event(middle_button_long_pressed());
     } else if (strcmp(which, "right") == 0) {
         setNotIdle("bench_right");
         right_button_pressed event;
