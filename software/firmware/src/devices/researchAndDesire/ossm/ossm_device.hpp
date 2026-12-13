@@ -49,7 +49,12 @@ class OSSM : public Device {
     SettingPercents settings;
     int rightFocusedIndex = 0;
     int leftFocusedIndex = 0;
+    // What the control screen shows over its stroke bar (DynamicText keeps
+    // a reference): the pattern, a mode name or "Paused".
     std::string patternName = DEFAULT_OSSM_PATTERN_NAME;
+    // The pattern the OSSM plays, as its pattern list names it. Stroke
+    // Engine and Warm Up Mode show it through playLabel().
+    std::string playingPattern = DEFAULT_OSSM_PATTERN_NAME;
     bool isFirstConnect = true;
 
     // WarmUp is Stroke Engine entered with go:warmUp: same controls and OSSM
@@ -77,7 +82,7 @@ class OSSM : public Device {
     // parameters by name, so this is also the order of the tabs and of
     // rightFocusedIndex: Depth, Force Limit, Sens., Stroke. rightSettings()
     // gives the ones on the current control screen.
-    enum class RightSetting : uint8_t { Depth, Force, Sensation, Stroke };
+    using RightSetting = ossm_screen_label::RightSetting;
     struct RightSettingInfo {
         const char *dialLabel;
         const char *tabLabel;
@@ -578,15 +583,20 @@ class OSSM : public Device {
     // Full state JSON via a long read (notifications are MTU-truncated).
     std::string readRawState() override { return readString("state"); }
 
+    // The right knob starts on Depth, as on the OSSM's own screen.
     void enterStrokeEngineMode() override {
         operationMode = OssmMode::StrokeEngine;
+        rightFocusedIndex = ossm_screen_label::entryFocus(false, hasHat);
         requestMode("strokeEngine");
     }
 
     // Stroke Engine with the force limit starting low. The OSSM runs it in
-    // its Stroke Engine states; only an OSSM with an OSSM HAT knows it.
+    // its Stroke Engine states; only an OSSM with an OSSM HAT knows it. The
+    // right knob starts on the force limit and the screen names the mode,
+    // as on the OSSM's own screen (rad-app#3393).
     void enterWarmUpMode() override {
         operationMode = OssmMode::WarmUp;
+        rightFocusedIndex = ossm_screen_label::entryFocus(true, hasHat);
         requestMode("warmUp");
     }
 
@@ -747,7 +757,8 @@ class OSSM : public Device {
     bool setPattern(int pattern) {
         if (menu.empty()) {
             ESP_LOGW(TAG, "setPattern called but menu is empty");
-            patternName = EMPTY_STRING;
+            playingPattern = EMPTY_STRING;
+            patternName = playLabel();
             return false;
         }
         if (pattern < 0) return false;  // a negative index would read before menu[0]
@@ -757,7 +768,8 @@ class OSSM : public Device {
         settings.pattern = static_cast<StrokePatterns>(pattern);
         pattern = pattern % menu.size();
         int patternIdx = menu[pattern].metaIndex;
-        patternName = menu[pattern].name;
+        playingPattern = menu[pattern].name;
+        patternName = playLabel();
 
         // Reset color to default when selecting a new pattern
         if (patternNameDisplay) {
@@ -769,19 +781,12 @@ class OSSM : public Device {
     }
 
     // The settings on the right dial of the current control screen, in
-    // RightSetting order; returns how many (at least one). Stroke Engine and
-    // Warm Up Mode have Depth, Sens. and Stroke; Simple Penetration has
-    // Stroke. An OSSM with an OSSM HAT adds Force Limit, the only setting of
-    // its streaming screen.
+    // RightSetting order; returns how many (at least one). See
+    // ossm_screen_label::rightSettings.
     int rightSettings(RightSetting shown[4]) const {
-        const bool strokeEngine =
-            !streaming && operationMode != OssmMode::SimplePenetration;
-        int count = 0;
-        if (strokeEngine) shown[count++] = RightSetting::Depth;
-        if (hasHat || streaming) shown[count++] = RightSetting::Force;
-        if (strokeEngine) shown[count++] = RightSetting::Sensation;
-        if (!streaming) shown[count++] = RightSetting::Stroke;
-        return count;
+        return ossm_screen_label::rightSettings(
+            streaming, operationMode == OssmMode::SimplePenetration, hasHat,
+            shown);
     }
 
     // The setting the right dial is on.
@@ -1306,14 +1311,23 @@ class OSSM : public Device {
         // BLE state
         for (const auto &menuItem : menu) {
             if (menuItem.metaIndex == static_cast<int>(settings.pattern)) {
-                patternName = menuItem.name;
+                playingPattern = menuItem.name;
+                patternName = playLabel();
                 return;
             }
         }
 
-        // If no match found, keep default or set to empty
+        // If no match found, keep the last pattern known (Warm Up Mode still
+        // names itself)
         ESP_LOGW(TAG, "Could not find pattern name for pattern index: %d",
                  static_cast<int>(settings.pattern));
+        patternName = playLabel();
+    }
+
+    // The name Stroke Engine and Warm Up Mode show for playingPattern.
+    std::string playLabel() const {
+        return ossm_screen_label::playLabel(operationMode == OssmMode::WarmUp,
+                                            playingPattern);
     }
 
     void updateTabAppearance() {
