@@ -21,7 +21,10 @@ class DynamicText : public DisplayObject {
     uint16_t textWidth, textHeight;
 
   public:
-    DynamicText(const std::string &text, int16_t x, int16_t y, uint16_t color = Colors::textBackground)
+    // Drawn on the black page: the OSSM pattern name and the Speed header
+    // over the pattern list and machine settings. textBackground was 2.8:1
+    // there (rad-app#3385).
+    DynamicText(const std::string &text, int16_t x, int16_t y, uint16_t color = Colors::textUnfocused)
         : DisplayObject(x, y, text.length() * 8, 16), text(text), currentTextColor(color), lastTextColor(color) {
         lastValue = text;
     }

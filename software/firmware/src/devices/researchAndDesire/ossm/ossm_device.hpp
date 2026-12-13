@@ -487,7 +487,7 @@ class OSSM : public Device {
 
         // Reset the pattern name color to default when resuming
         if (patternNameDisplay) {
-            patternNameDisplay->setColor(Colors::textBackground);
+            patternNameDisplay->setColor(Colors::textUnfocused);
         }
 
         // Change button back to default Pause button styling
@@ -1299,7 +1299,10 @@ class OSSM : public Device {
                 rightTabs[i]->setColors(rightInfo(shown[i]).color,
                                         Colors::white);
             } else {
-                rightTabs[i]->setColors(Colors::disabled, Colors::black);
+                // Inactive: a dark tab with a readable label (black on it
+                // was 1.1:1, rad-app#3385)
+                rightTabs[i]->setColors(Colors::disabled,
+                                        Colors::textUnfocused);
             }
         }
     }
