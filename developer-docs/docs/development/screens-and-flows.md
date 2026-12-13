@@ -79,7 +79,8 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 | Patterns (`device_menu`) | The OSSM's patterns with their descriptions, read from the OSSM on connect. | Right: choose the pattern. Left: back. Left knob keeps controlling speed. | Stroke Engine. |
 | Device Stopped (`device_stop`) | "Your device has been stopped and reset to default play settings; but it's still connected." | Left (Back) or Middle: back to the control screen. Right (Home): disconnects and opens the main menu. | Control screen or main menu. |
 | Simple Penetration (`simple_penetration_control`) | Speed dial, Stroke dial (plus Force and the force gauge with an OSSM HAT), the stroke bar. | Left knob: speed. Right knob: stroke. Middle (Pause/Resume). Left (Menu): machine settings while paused or at speed 0 (the main menu on an OSSM without them). No pattern list and no hold-to-stop. | OSSM machine settings or the main menu. |
-| Streaming (`streaming_screen`) | With an OSSM HAT: a Force Limit dial and the force gauge under it. Without: "Streaming Active", the OSSM takes positions from another app. | Right knob: force limit (OSSM HAT). Left (Menu): main menu at any time. | Main menu. |
+| Streaming (`streaming_screen`) | With an OSSM HAT: "Streaming", a Force Limit dial and the force gauge under it. Without: "Streaming", the OSSM follows positions sent by another app. The remote cannot see whether positions arrive. | Right knob: force limit (OSSM HAT). Middle (Stop), pressed or held: stops the OSSM. Left (Menu): main menu at any time. | Streaming Stopped or the main menu. |
+| Streaming Stopped (`streaming_stop`) | "Your OSSM stopped and went back to its menu. It is still connected." The OSSM is sent to its menu (`go:menu`), which ends the stream and switches its motor off; an OSSM that is homing ends in its menu by itself. | Right (Resume): streaming again, from speed 0. Left (Menu): main menu. | Streaming or the main menu. |
 | OSSM machine settings (`ossm_settings`) | Main Menu, then Steps/rev, Pulley teeth, Belt pitch, Max RPM and Max stroke read from the OSSM ("Loading..." or "Could not read settings" while they cannot be shown). Opens only on an OSSM that may serve `setting.machine.*`: the remote asks when it connects (again on a return to play while the answer is unknown), and one that answers `unknown_path` (or has no RAD BLE replies) gets the main menu instead, also if that answer comes while "Loading..." is shown. Left knob keeps controlling speed. | Right on Main Menu: main menu. Right on a value: edit it. Left: back to the control screen. | Main menu, edit, confirmation. |
 | Edit a value (`ossm_setting_edit`) | One value on the right knob, with what it was. | Right (Keep), Left (Cancel). | Machine settings, or the confirmation when changes are waiting. |
 | Restart OSSM? (`ossm_settings_confirm`) | The changes waiting to be saved; they apply only after the OSSM restarts. | Right (Restart): save and restart the OSSM, at speed 0. Middle (Edit): back to the list. Left (Cancel): drop the changes. | Saving, then Restarting OSSM. |
@@ -126,7 +127,9 @@ Penetration and Streaming open their own screens.
 knob, and press Right.
 
 **Stopping.** Press the middle button to pause, or hold it to stop and reset the
-settings. From Device Stopped, Back returns to play and Home disconnects.
+settings. From Device Stopped, Back returns to play and Home disconnects. On the
+Streaming screen the middle button is Stop: the OSSM goes back to its menu, and
+Resume on Streaming Stopped starts streaming again.
 
 **Pairing an OSSM with the dashboard.** Main menu, OSSM tab, Pairing. If the OSSM has
 no Wi-Fi, Share Wi-Fi sends the RADR's network to it and the user starts Pairing

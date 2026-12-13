@@ -18,6 +18,13 @@ static const char DEVICE_STOP_DESCRIPTION[] PROGMEM =
     "Your device has been stopped and reset to default play settings; but it's "
     "still connected.";
 
+// The Streaming screen's Stop and the page it opens (rad-app#3392).
+static const char STREAMING_STOP_BUTTON[] PROGMEM = "Stop";
+static const char STREAMING_STOP_TITLE[] PROGMEM = "Streaming Stopped";
+static const char STREAMING_STOP_DESCRIPTION[] PROGMEM =
+    "Your OSSM stopped and went back to its menu. It is still connected.";
+static const char RESUME_STRING[] PROGMEM = "Resume";
+
 static const char GO_BACK[] PROGMEM = "Back";
 static const char GO_HOME[] PROGMEM = "Home";
 static const char CANCEL_STRING[] PROGMEM = "Cancel";

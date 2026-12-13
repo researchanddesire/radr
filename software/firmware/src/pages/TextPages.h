@@ -11,6 +11,7 @@ struct TextPage {
 
     String leftButtonText = EMPTY_STRING;
     String rightButtonText = EMPTY_STRING;
+    String middleButtonText = EMPTY_STRING;
 };
 
 static const TextPage updatePage = {
@@ -63,6 +64,7 @@ extern const TextPage ossmHelpPage;
 extern const TextPage ossmRestartConfirmPage;
 extern const TextPage ossmRestartingPage;
 extern const TextPage streamingPage;
+extern const TextPage streamingStopPage;
 
 // Bluetooth control prompt (defined in genericPages.cpp)
 extern const TextPage bleConsentPage;

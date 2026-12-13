@@ -50,12 +50,21 @@ const TextPage ossmRestartingPage = {
     .description = "Your OSSM is restarting. Please wait...",
 };
 
+// The Streaming screen of an OSSM without an OSSM HAT. The remote cannot see
+// whether positions arrive, so it does not say they do (rad-app#3392).
 const TextPage streamingPage = {
-    .title = "Streaming Active",
+    .title = "Streaming",
     .description =
-        "Your OSSM is in streaming mode. Position commands are being received "
-        "from an external source.",
+        "Your OSSM follows positions sent by another app. Press Stop to stop it.",
     .leftButtonText = "Menu",
+    .middleButtonText = STREAMING_STOP_BUTTON,
+};
+
+const TextPage streamingStopPage = {
+    .title = STREAMING_STOP_TITLE,
+    .description = STREAMING_STOP_DESCRIPTION,
+    .leftButtonText = "Menu",
+    .rightButtonText = RESUME_STRING,
 };
 
 const TextPage bleConsentPage = {
@@ -141,7 +150,14 @@ void drawPageTask(void *pvParameters) {
         leftButton.tick();
     }
 
-    
+    // Middle button, centred like the control screens' Pause
+    if (params->middleButtonText.length() > 0 &&
+        params->middleButtonText != EMPTY_STRING) {
+        TextButton middleButton(params->middleButtonText, pins::BTN_UNDER_C,
+                                Display::WIDTH / 2 - 60, buttonY, 120);
+        middleButton.tick();
+    }
+
     // Right button
     if (params->rightButtonText.length() > 0 &&
         params->rightButtonText != EMPTY_STRING) {

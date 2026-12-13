@@ -181,6 +181,9 @@ class Device : public NimBLEClientCallbacks {
     virtual void onPairing() {}
     virtual std::string readRawState() { return ""; }
     virtual void onMenuOpen() {}
+    // Stop on the Streaming screen. A device that streams stops the stream
+    // and its motor; any other stops the way a held middle button does.
+    virtual void onStreamingStop() { onPause(); }
     virtual void enterStrokeEngineMode() {}
     virtual void enterSimplePenetrationMode() {}
     virtual void enterStreamingMode() {}

@@ -215,6 +215,14 @@ namespace actions {
         device->onPause();
     };
 
+    // Stop on the Streaming screen (rad-app#3392).
+    inline auto stopStreaming = []() {
+        if (device == nullptr) {
+            return;
+        }
+        device->onStreamingStop();
+    };
+
     inline auto softPause = []() {
         if (device == nullptr) {
             return;

@@ -212,7 +212,8 @@ bool returnToMainMenu() {
         bool accepted = false;
         if (state == "settings_menu" || state == "device_search" ||
             state == "device_list" || state == "device_connecting" ||
-            state == "streaming_screen" || state == "ossm_help" ||
+            state == "streaming_screen" || state == "streaming_stop" ||
+            state == "ossm_help" ||
             state == "ossm_restart_confirm" ||
             state == "ossm_restarting" || state == "ossm_pairing" ||
             state == "ossm_pairing_success" ||
