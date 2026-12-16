@@ -37,6 +37,7 @@
 #include "pages/blePairingPage.h"
 #include "services/bleControl.h"
 #include "services/blePairing.h"
+#include "services/lastInteraction.h"
 
 // Forward declarations to avoid circular dependencies
 struct DiscoveredDevice;
@@ -122,13 +123,22 @@ namespace actions {
 
     // Settings > Bluetooth Pairing and Forget Bluetooth
     // (services/blePairing.h). The page opens the pairing window; leaving it
-    // closes the window.
+    // closes the window. A code or a result wakes the screen, and the screen
+    // stays bright while a code is shown (ble_pairing::wakesScreen).
     inline auto openBlePairing = []() {
         openBlePairingWindow();
         drawBlePairingPage();
     };
-    inline auto closeBlePairing = []() { closeBlePairingWindow(); };
-    inline auto drawBlePairing = []() { drawBlePairingPage(); };
+    inline auto closeBlePairing = []() {
+        keepScreenAwake(false);
+        closeBlePairingWindow();
+    };
+    inline auto drawBlePairing = []() {
+        const ble_pairing::Status status = blePairingView().status;
+        keepScreenAwake(ble_pairing::keepsScreenAwake(status));
+        if (ble_pairing::wakesScreen(status)) setNotIdle("ble_pairing");
+        drawBlePairingPage();
+    };
     inline auto forgetBlePairings = []() { drawBleForgetResult(forgetBleDevices()); };
 
     inline auto drawPage = [](const TextPage &page) {

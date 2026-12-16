@@ -306,6 +306,68 @@ void test_reopening_after_paired_waits_again() {
     assertStatus(Status::Waiting, tracker);
 }
 
+bool wakes(const Tracker &tracker) {
+    return ble_pairing::wakesScreen(tracker.view().status);
+}
+
+bool keepsAwake(const Tracker &tracker) {
+    return ble_pairing::keepsScreenAwake(tracker.view().status);
+}
+
+void test_opening_the_page_leaves_the_screen_to_the_press() {
+    Tracker tracker;
+    TEST_ASSERT_FALSE(wakes(tracker));
+    TEST_ASSERT_FALSE(keepsAwake(tracker));
+    tracker.windowOpened();
+    TEST_ASSERT_FALSE(wakes(tracker));
+    TEST_ASSERT_FALSE(keepsAwake(tracker));
+}
+
+void test_a_code_wakes_the_screen_and_keeps_it_bright() {
+    Tracker tracker;
+    tracker.windowOpened();
+    tracker.passkeyShown(123456);
+    TEST_ASSERT_TRUE(wakes(tracker));
+    TEST_ASSERT_TRUE(keepsAwake(tracker));
+}
+
+void test_the_result_wakes_the_screen_and_lets_it_dim() {
+    Tracker paired;
+    paired.windowOpened();
+    paired.passkeyShown(1);
+    paired.finished(true);
+    TEST_ASSERT_TRUE(wakes(paired));
+    TEST_ASSERT_FALSE(keepsAwake(paired));
+    paired.windowClosed();  // the window closes after a success
+    TEST_ASSERT_TRUE(wakes(paired));
+    TEST_ASSERT_FALSE(keepsAwake(paired));
+
+    Tracker failed;
+    failed.windowOpened();
+    failed.passkeyShown(2);
+    failed.finished(false);
+    TEST_ASSERT_TRUE(wakes(failed));
+    TEST_ASSERT_FALSE(keepsAwake(failed));
+    failed.passkeyShown(3);  // the app tries again: a new code
+    TEST_ASSERT_TRUE(wakes(failed));
+    TEST_ASSERT_TRUE(keepsAwake(failed));
+}
+
+void test_the_window_timing_out_neither_wakes_nor_holds() {
+    Tracker tracker;
+    tracker.windowOpened();
+    tracker.windowClosed();
+    TEST_ASSERT_FALSE(wakes(tracker));
+    TEST_ASSERT_FALSE(keepsAwake(tracker));
+
+    Tracker midCode;
+    midCode.windowOpened();
+    midCode.passkeyShown(654321);
+    midCode.windowClosed();  // timed out while the code was shown
+    TEST_ASSERT_FALSE(wakes(midCode));
+    TEST_ASSERT_FALSE(keepsAwake(midCode));
+}
+
 void test_passkey_is_six_digits_with_a_space() {
     char text[8];
     ble_pairing::formatPasskey(123456, text);
@@ -351,6 +413,10 @@ int main(int, char **) {
     RUN_TEST(test_window_timing_out_closes_the_page);
     RUN_TEST(test_window_closing_mid_pairing_hides_the_code);
     RUN_TEST(test_reopening_after_paired_waits_again);
+    RUN_TEST(test_opening_the_page_leaves_the_screen_to_the_press);
+    RUN_TEST(test_a_code_wakes_the_screen_and_keeps_it_bright);
+    RUN_TEST(test_the_result_wakes_the_screen_and_lets_it_dim);
+    RUN_TEST(test_the_window_timing_out_neither_wakes_nor_holds);
     RUN_TEST(test_passkey_is_six_digits_with_a_space);
     return UNITY_END();
 }

@@ -57,6 +57,22 @@ private:
     View view_;
 };
 
+// The page wakes the screen, as a press does, when it shows a code or the
+// result of a pairing: the person has been in their app finding the RADR and
+// the screen may have dimmed meanwhile. Waiting comes from a press on the page
+// and Closed from a press or the window timing out: they leave the screen as
+// it is. Only the Bluetooth Pairing page asks this; no other Bluetooth event
+// wakes the screen.
+inline bool wakesScreen(Status status) {
+    return status == Status::ShowingCode || status == Status::Paired ||
+           status == Status::Failed;
+}
+
+// While a code is on screen the screen does not dim: the person is typing it.
+inline bool keepsScreenAwake(Status status) {
+    return status == Status::ShowingCode;
+}
+
 // The six digits as shown on screen: "123 456" (always six, zero-padded).
 // `out` must hold at least 8 bytes.
 inline void formatPasskey(uint32_t passkey, char *out) {
