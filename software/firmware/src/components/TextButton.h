@@ -6,6 +6,7 @@
 #include <Adafruit_ST7789.h>
 #include <Fonts/FreeSans9pt7b.h>  // Match genericPages button font
 #include "constants/Colors.h"
+#include "constants/Sizes.h"
 #include "DisplayObject.h"
 #include "../services/display.h"
 #include "text_fit_logic.h"
@@ -129,8 +130,11 @@ public:
                 // Horizontal centering
                 int16_t textX = x + (width - textWidth) / 2;
 
-                // Vertical centering - using same formula as Device Stopped screen buttons
-                int16_t textY = y + (height + textHeight) / 2;
+                // Vertical: centred on the part of the button that is on
+                // screen, descenders left out, so "Retry" and "Select" share
+                // a baseline and the tail of the y stays on screen.
+                int16_t textY = text_fit::buttonBaseline(
+                    y, height, Display::HEIGHT, y1, textHeight);
 
                 tft.setCursor(textX, textY);
                 tft.print(buttonText);
@@ -140,7 +144,10 @@ public:
                 tft.setFont();
                 tft.setTextSize(1);
                 int16_t textX = x + (width - text_fit::builtinTextWidth(buttonText.length())) / 2;
-                tft.setCursor(textX, text_fit::builtinTextTop(y, height));
+                const text_fit::Span visible =
+                    text_fit::visibleSpan(y, height, Display::HEIGHT);
+                tft.setCursor(textX,
+                              text_fit::builtinTextTop(visible.top, visible.height));
                 tft.print(buttonText);
                 tft.setFont(&FreeSans9pt7b);
             }
