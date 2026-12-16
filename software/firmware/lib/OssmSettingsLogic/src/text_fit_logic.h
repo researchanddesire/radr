@@ -27,4 +27,36 @@ inline int builtinTextTop(int y, int height) {
     return y + (height - kBuiltinCharHeight) / 2;
 }
 
+/// The rows of a button that are on the screen. Buttons may hang off an edge
+/// on purpose: the footer buttons lose their lower 5 rows, the shoulder
+/// buttons their upper 5.
+struct Span {
+    int top;
+    int height;
+};
+
+inline Span visibleSpan(int y, int height, int screenHeight) {
+    const int top = y < 0 ? 0 : y;
+    const int end = y + height > screenHeight ? screenHeight : y + height;
+    return {top, end > top ? end - top : 0};
+}
+
+/// Height of a label's ink down to and including its baseline row, from
+/// getTextBounds' y1 and h with the cursor on baseline 0. Descenders (g, p, y)
+/// are left out, so a label that has them shares the baseline of one that
+/// does not.
+inline int heightToBaseline(int textTop, int textHeight) {
+    const int end = textTop + textHeight;  // one past the lowest ink row
+    return (end < 1 ? end : 1) - textTop;
+}
+
+/// Baseline (cursor y) for a label in the button font, centred on the visible
+/// part of the button. For a label without descenders on a button that is
+/// fully on screen it is the same as y + (height + textHeight) / 2.
+inline int buttonBaseline(int y, int height, int screenHeight, int textTop,
+                          int textHeight) {
+    const Span span = visibleSpan(y, height, screenHeight);
+    return span.top + (span.height + heightToBaseline(textTop, textHeight)) / 2;
+}
+
 }  // namespace text_fit
