@@ -140,8 +140,23 @@ the repository variable `FIRMWARE_EVIDENCE_ENV` (`production` or `staging`) pins
 one. It uploads only media files that sit directly in the run's `results/video`
 folder (plain names, `.mp4` recordings and `.jpg` stills, size-limited, never a
 symbolic link) and names each device by its variant, such as "R8 bench unit",
-never by its device ID. Video never changes a result; a missing camera or an
-unreachable dashboard is reported in the comment.
+never by its device ID. A missing camera or an unreachable dashboard never
+changes a result and is reported in the comment. A picture decides one thing
+only: whether an OSSM's controller screen showed anything.
+
+Every stage of a run is a named step with its own result, kept in
+`results/<variant>-result.json` (`steps`): the identity check and flash, the
+boot, the idle soak and, on the OSSM, each part of its play phase. A step is
+`passed`, `failed`, `warning` (reported, and does not fail the run) or `skipped`
+(never started, because an earlier step failed). The step that was running when
+a run failed carries the failure. The comment lists them under "What the
+<variant> bench unit did" with what was checked, so a failed run says which
+part failed. Text from the rig is escaped before it goes into the comment.
+
+An OSSM run records the rail camera with the run's test data written beside the
+picture (`overlay.py`) and photographs of its controller in a corner; the OSSM
+repository's copy of this README describes that video, its camera settings
+(`main` and `controller` in `cameras.json`) and the play sequence.
 
 The camera map is host-only, like the fixture: `C:\rad-hil\cameras.json` names
 the ffmpeg binary (`C:\rad-hil\tools\ffmpeg-7.1`), each Brio 100 by serial and
@@ -288,6 +303,31 @@ runs, use **Re-run all jobs** so bundle names and manifests match the new attemp
 Confirm that the new run reaches the reviewed workflow, consumes its own staging
 artifacts and records every enrolled device's full observation. An online worker,
 a resolved workflow or a successful build alone does not clear Hardware validation.
+
+### Updating the installed harness
+
+The rig runs the harness installed under `C:\rad-hil\harness`, never a pull
+request's copy, so a harness change takes effect only once it is installed again:
+
+1. Merge the change first. Its own Hardware validation still runs the previous
+   harness, and its comment is written by the pull request's `hil_evidence.py`,
+   which therefore has to keep reading the previous result format.
+2. Wait until no run holds the rig: no `*.holder` in `C:\rad-hil\locks` and no
+   `Runner.Worker` process. Copy `C:\rad-hil\harness` and `C:\rad-hil\cameras.json`
+   aside so the previous harness can be put back.
+3. The release queue worker runs from the same folder and imports `run.py`,
+   `monitor.py` and `ossm_guard.py`. Before installing, run its installed tests
+   (`test_release_queue.py`, `test_release_health.py`) against the new shared files.
+4. Run `install.ps1` from a checkout of the merged commit. It copies this folder's
+   `*.py` and `requirements.txt` and leaves every other installed file in place,
+   the worker's `release_*.py` from LKBX included. A worker that is already running
+   keeps the modules it loaded until its task is restarted.
+5. Add any view the change needs to `C:\rad-hil\cameras.json`, for example `main`
+   and `controller` for the OSSM.
+6. The first run on the new harness has to come from a new pull request or a new
+   push: the queue does not admit a rerun of a merged pull request's workflow.
+   Read that run's comment and watch its video before relying on the harness, and
+   mirror the shared files to the other firmware repositories.
 
 ## Verification
 
