@@ -1,0 +1,333 @@
+# RADR emulator runs
+
+Boots an unchanged RADR firmware build in Espressif's QEMU (`-M esp32s3`), puts stand-ins around it
+for the hardware QEMU does not emulate (buttons, dials, battery gauge, screen, Bluetooth controller)
+and records what the firmware does. Nothing is added to the firmware: the stand-ins are GDB
+breakpoints, so the image that runs is the image `pio run -e staging` built.
+
+This is not `software/dev/lovense-emulator`. That one is a Bluetooth toy for a real RADR to connect
+to; this one is the RADR itself, running without hardware.
+
+What it is for:
+
+- **Recorded runs.** A scenario file (power on, wait for the device search, press a button, turn a
+  dial, ...) is played against any commit and leaves a run file (`*.radrun.json`): screen frames,
+  inputs, log lines, free internal RAM and PSRAM, largest free block, every task with its stack use
+  and CPU share, failed allocations, and a summary with a verdict. `compare` puts two runs side by
+  side.
+- **Every pull request.** The `Emulator runs` workflow builds the pull request's commit, plays the
+  scenarios and uploads `emulator-runs-<sha>` (run files and `index.json`) with a summary table.
+
+Emulator figures compare builds and show who holds what. They are not what a real RADR reports: with
+no radio traffic, no TLS and no OSSM on the other end, free RAM runs above hardware (see "Known
+limits"). Confirm a number on hardware before quoting it.
+
+## Install
+
+Linux x86_64, Python 3.9 or newer, Git, and PlatformIO 6.2.0 to build (`pip install platformio==6.2.0`).
+
+```bash
+bash software/scripts/emulator/setup.sh        # QEMU esp_develop_9.2.2_20260417 and xtensa-esp-elf-gdb 17.1
+python3 software/scripts/emulator/radr_emu.py doctor
+```
+
+`setup.sh` downloads Espressif's two release archives (GitHub, or Espressif's mirror of the same
+files), refuses one whose sha256 differs, and unpacks them under `~/.cache/radr-emulator/tools` (or
+the prefix you pass). With apt it also installs the libraries the two need when they are missing
+(`libslirp0`, `libsdl2-2.0-0`, `libatomic1`). The tooling itself uses the Python standard library only.
+
+Everything the tooling writes lives outside the repository, under `~/.cache/radr-emulator`
+(`RADR_EMU_HOME` moves it): `tools/`, `src/<sha>/` (a Git worktree per built commit),
+`builds/<sha>-<env>/` (ELF, flash image, `build.json`) and `runs/` (raw records and logs).
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `RADR_EMU_HOME` | `~/.cache/radr-emulator` | builds, worktrees, raw runs, tools |
+| `RADR_EMU_TOOLS` | `$RADR_EMU_HOME/tools` | where `setup.sh` installed QEMU and GDB |
+| `QEMU_BIN`, `XTENSA_GDB`, `PIO` | found on `PATH` or under the tools folder | the three programs |
+| `RADR_EMU_STALL_S` | 240 | end a run when no stand-in was reached for this many wall seconds |
+
+### In a container
+
+The `Dockerfile` in this folder holds PlatformIO, QEMU, the Xtensa GDB and nothing of the firmware:
+the checkout is mounted at `/repo`, and builds, worktrees and raw runs go to a volume.
+
+```bash
+docker build -t radr-emulator -f software/scripts/emulator/Dockerfile software/scripts/emulator
+emu() { docker run --rm -v "$PWD:/repo" -v radr-emu-home:/home/emu/.cache/radr-emulator "$@"; }
+emu radr-emulator doctor
+emu radr-emulator run --ref staging --scenario menu-walk --out /repo/emulator-runs
+```
+
+The container writes into the mounted checkout: a Git worktree entry for every commit it builds, and
+the run files when `--out` points there. It runs as uid 1000. On Linux, when the checkout belongs to
+another user, add `--user "$(id -u):$(id -g)"` after `docker run`. The first build in a new volume
+also downloads PlatformIO's packages. No workflow builds this image; CI installs the tools with
+`setup.sh`.
+
+## Build a commit
+
+```bash
+python3 software/scripts/emulator/radr_emu.py build --ref staging          # or a tag, a branch, a sha
+```
+
+This adds a detached worktree of the commit, runs `pio run -e staging -j 2` and
+`pio run -e staging -t buildfs` in its firmware folder, and puts the platform's merged image
+(bootloader at 0, partition table, OTA data, firmware) and the LittleFS image (at the offset
+`config/partition.csv` gives the `spiffs` partition) into a 16 MB flash image.
+
+A run boots that image as it is: the first start of a new unit, with empty NVS, no Wi-Fi network and
+no paired OSSM. `build --prime` also boots it once and keeps the flash; `run --primed` (or
+`"boot": {"primed": true}` in a scenario) then starts from that. A run file says which start it
+recorded (`emulator.start`: `"first"` or `"normal"`): compare runs of the same kind.
+
+`--source <checkout>` builds a checkout in place (CI does this). `--elf`, `--flash` and `--sha`
+register an image built elsewhere. A build is found again by its commit, so `run --ref` builds only
+what is not there.
+
+The ELF and the flash image hold the build's settings. They stay in the build folder: never commit
+or upload them.
+
+## Run a scenario
+
+```bash
+python3 software/scripts/emulator/radr_emu.py run --ref staging --scenario menu-walk --out emulator-runs
+python3 software/scripts/emulator/radr_emu.py check emulator-runs
+```
+
+`run` writes `emulator-runs/menu-walk.radrun.json` (`--gzip` for `.json.gz`) and
+`emulator-runs/index.json`, prints the summary, and exits 0 for a pass, 1 for a fail, 2 for an
+incomplete run. Raw records and logs (`world.jsonl`, `tasks.jsonl`, `serial.log`, `gdb.log`,
+`result.json`) go to `--raw` or under the emulator home; `serial.log` is the firmware's own log, so
+treat it like any device log.
+
+| Option | Records | Cost |
+| --- | --- | --- |
+| (default) | world + `stacks`: screen, inputs, free internal RAM and PSRAM at 4 Hz with the heaps' low-water marks, every task's life, state, stack depth and high water, CPU share, failed allocations, a heap walk at 1 Hz (largest block) | see "Speed" |
+| `--tasks` | adds `heap`: every allocation, reallocation and free with its owning task and call site (RAM by task) | more time; not measured on the RADR yet |
+| `--no-stacks` | world only | a little faster |
+
+Built-in scenarios (`scenarios/*.scenario.json`):
+
+| Id | What happens | Firmware time |
+| --- | --- | --- |
+| `boot-menu` | power on, Bluetooth start, device search with nothing in range, the empty device list, main menu, one row down and up | about 14 s |
+| `menu-walk` | to the main menu, into Settings, down and up its rows, back, battery at 12 % | about 32 s |
+| `device-scan` | three device searches: at power on, Retry on the empty list, and from the main menu's OSSM row | about 30 s |
+
+`scenarios/findings/` holds scenarios that today's firmware does not survive. They are not played by
+the workflow; run one by its path. See "Findings kept as scenarios".
+
+### The summary
+
+| Key | Meaning |
+| --- | --- |
+| `ram_free_min` | lowest free internal RAM of the run: the heaps' own low-water mark |
+| `ram_largest_min` | smallest "largest free block" of the 1 Hz heap walks (a short dip between two walks is not in it) |
+| `ram_min_since_boot` | the internal heaps' low-water mark at the end of the run (the RADR's heartbeat has no `ram_min` of its own) |
+| `psram_free_min` | lowest free PSRAM |
+| `screen_last_change_ms` | when the last screen frame was recorded |
+| `boot_free`, `boot_largest_block` | the firmware's own `[MEM] boot after BLE init` line |
+| `failed_allocs` | failed allocations and task creations the recorder saw, plus `Could not create task` and out-of-memory lines in the log |
+| `restarts`, `panics` | counted from the records and the log |
+| `milestones` | the milestones reached, in order |
+| `stack_peaks` | per task: deepest stack use and stack size, in bytes |
+| `verdict`, `notes` | below |
+
+### Verdict
+
+- `pass`: the scenario reached its end and nothing below was seen.
+- `fail`: a finding. A firmware panic, abort or assert; a restart; a watchdog or brownout reset; a
+  stack overflow; a failed allocation or task creation; a largest free block after BLE init below
+  the firmware's own budget (`RADR_MIN_LARGEST_BLOCK`, 24,576 bytes); a milestone the scenario
+  expects that was not reached; or another `expect` of the scenario that was not met.
+- `incomplete`: the scenario did not reach its end (a press the firmware never took, a limit, no
+  progress, the emulator stopped) and there is no finding. Run it again before reading anything
+  into it. The workflow treats it as a failure.
+
+`check` also verifies the schema and size of each run file and counts occurrences of credential
+build flags from `platformio.ini` (any `-D` flag named like a password, secret, token, user name or
+key; the values are compared, never shown), private keys, URLs with credentials and embedded ELF
+data. Today's `platformio.ini` has no such flag; the scan is there for the day it has. `run` removes
+credential values from log lines before it writes. `check --strict` also fails on a verdict other
+than pass.
+
+### Compare two runs
+
+```bash
+python3 software/scripts/emulator/radr_emu.py compare base/menu-walk.radrun.json mine/menu-walk.radrun.json \
+    --name-a staging --name-b mine
+python3 software/scripts/emulator/radr_emu.py summary mine --base base
+```
+
+`fetch-base --branch staging --out base` downloads the newest `emulator-runs-*` artifact of a branch
+(needs `GITHUB_TOKEN`).
+
+## Write a scenario
+
+A scenario (`rad-scenario/1`) is a list of steps. Each step waits for a milestone, then runs its
+timed actions; `at` is milliseconds after the step began.
+
+```json
+{
+  "schema": "rad-scenario/1",
+  "id": "my-scenario",
+  "name": "My scenario",
+  "limits": {"firmware_ms": 60000, "wall_s": 1500},
+  "expect": {"milestones": ["device list", "main menu"], "ram_free_min_at_least": 60000},
+  "steps": [
+    {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
+      {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Main menu", "do": [
+      {"at": 1500, "turn": "right", "by": 1, "label": "right dial: one row down"},
+      {"at": 4000, "end": true}
+    ]}
+  ]
+}
+```
+
+Milestones (a firmware function being entered):
+
+| Label | Function |
+| --- | --- |
+| `bluetooth start` | `initBLE` |
+| `state machine start` | `initStateMachine` |
+| `device search` | `startScanWithTimeout` |
+| `scan complete` | `onScanComplete` |
+| `device list` | `drawDeviceListMenu` |
+| `main menu`, `settings menu`, `device menu` | `drawMenu`, named after the list `activeMenu` points to |
+| `page` | `drawPageTask` |
+
+A scenario can add its own: `"milestones": [{"symbol": "drawControllerTask", "label": "controller"}]`.
+
+Step keys: `after` (required), `nth` (the nth time the milestone comes up after the step before),
+`label`, `chapter`, `timeout_ms` (give up when the next step's milestone has not come), `do`.
+
+Actions:
+
+| Action | Meaning |
+| --- | --- |
+| `"press": "<button>"` | a click; `ms` held (120), `times` 1 to 3, `gap_ms`; `retry_until: "<milestone>"` presses again (`retry_ms` 2500, `retries` 4) until that milestone comes, then gives up |
+| `"button": "<button>", "level": "down"` or `"up"` | hold and release |
+| `"turn": "left"` or `"right"`, `"by": n` | a dial, n detents (negative: the other way), one every `every_ms` (120) |
+| `"battery": pct` | the fuel gauge's state of charge |
+| `"end": true` | the scenario is finished |
+| `label`, `chapter` | on any action: an event line, a chapter mark |
+
+Buttons: `left`, `middle`, `right` (under the screen), `left_shoulder`, `right_shoulder`.
+
+`expect` holds `milestones` (each must be reached) and `<summary key>_at_least` / `_at_most`
+(`ram_free_min_at_least`, `ram_largest_min_at_least`, `boot_largest_block_at_least`,
+`stack_peak_pct_at_most`, ...). Set a floor only from measured emulator runs, with margin; never
+loosen one to let a failure pass.
+
+`python -m unittest discover -s software/scripts/emulator -p 'test_*.py'` validates every scenario
+file. To play a new one on every pull request, add its id to the default `scenarios` in
+`.github/workflows/emulator-runs.yml` (two places).
+
+## The run file
+
+`schema: "rad-run/1"`, `product: "radr"`, `variant: "r8"`. Times are firmware milliseconds (the
+FreeRTOS tick).
+
+| Key | Content |
+| --- | --- |
+| `source` | `repo`, `ref`, `sha`, `env`, `dirty`, `elf_sha256`, `build`; in CI also `pr`, `run_url` |
+| `scenario` | `id`, `name`, `sha256`, `file` (the scenario as played) |
+| `emulator` | tool versions, `icount`, `seed`, `recorder`, `start`, `wall_s`, `speed` (firmware ms per wall second) |
+| `mode`, `created`, `summary` | `"recorded"`, UTC time, the summary above |
+| `screen` | `{"w": 320, "h": 240, "format": "png", "uniq": [base64 PNG], "frames": [[t, index into uniq]]}`; at most 10 frames a second, each taken once drawing has paused; thinned to stay under 600 KB |
+| `inputs` | `[t, what, name, value]`: `button` (1 down, 0 up), `encoder` (detents since the start), `battery` (percent), `backlight` (duty) |
+| `events`, `chapters` | milestones and scenario labels; `[name, t]` |
+| `log` | `[t, level, source, message]`: the firmware's E, W and I lines |
+| `health` | `[t, ram_free, ram_largest, null]` from the `RADR_HEALTH` heartbeats |
+| `ram`, `psram` | `[t, free bytes]` at 4 Hz |
+| `heap`, `heap_total` | `[t, free, largest, free blocks]` of the internal heaps at 1 Hz; their size |
+| `tasks`, `grid` | every task: name, core, priority, stack, life, stack high water, states, CPU share, memory held; the sample times |
+| `failures` | failed allocations and task creations with task and call site |
+| `settings` | empty (kept for the shared format) |
+| `start`, `end`, `meta` | 0, the last record, labels for a viewer |
+
+`index.json` (`rad-run-index/1`) lists a folder's runs with their summaries.
+
+## What stands in for what
+
+QEMU's `esp32s3` machine models the two cores, flash, PSRAM, UART, timers, GPIO (inputs always read
+0), eFuse, the SHA, AES and RSA accelerators and the USB serial/JTAG port. Everything else the RADR
+uses is replaced from the debugger:
+
+| Hardware | Stand-in |
+| --- | --- |
+| Octal PSRAM (N16R8) | QEMU's own PSRAM model in octal mode: `-m 8M -global driver=ssi_psram,property=is_octal,value=true`. The firmware's PSRAM start-up then runs unchanged and finds 8 MB. No stub |
+| Console | UART0 (the build has `ARDUINO_USB_CDC_ON_BOOT=0`), written to `serial.log` |
+| System PLL | `rtc_clk_bbpll_configure` returns at once: QEMU never reports the calibration as done |
+| Flash reads | QEMU answers the firmware's quad-I/O reads two bytes late. `esp_flash_read` of a data partition (NVS, OTA data, LittleFS, core dump) is answered from the flash image QEMU works on. Reads of the application partitions are left as they are: see "Known limits" |
+| Buttons under the screen | each `OneButton`'s pressed level is set, so its own debounce and click logic run |
+| Shoulder buttons | `digitalRead()` calls in `drawMenuTask` and `drawControllerTask` are answered: high, low while pressed |
+| Dials | detents are added to each encoder's count (4 counts a detent) |
+| Battery gauge (MAX17048, I2C) | a register model behind `i2cWrite`, `i2cRead` and `i2cWriteReadNonStop`: voltage, state of charge, version. Other addresses do not answer |
+| Screen (ST7789 on SPI) | the driver's `setAddrWindow`, `writePixels`, `writeColor`, `writePixel` and `drawPixel` fill a 320x240 picture instead of the bus |
+| Backlight, buzzer (LEDC) | the Arduino `ledc*` calls return success; the backlight duty is recorded |
+| Status LEDs | `CFastLED::show` returns at once |
+| Bluetooth controller | `esp_bt_controller_init/enable` succeed and a stand-in answers the host's HCI commands (`gdbside/fake_hci.py`): NimBLE starts, advertises and scans, and no advertisement ever arrives |
+| Wi-Fi | `esp_wifi_start` returns success; nothing connects |
+| Watchdog timers | off (`wdt_disable`): the emulated clock stands still while the debugger works |
+| MAC address | an eFuse image with a fixed test address (`7C:DF:A1:E0:00:01`) |
+| Network | QEMU's user network with `restrict=on`: nothing leaves the machine |
+
+`stubs-radr.json` lists the plain early returns; `gdbside/world.py` holds the models.
+
+## Speed
+
+The clock is QEMU's instruction counter (`-icount shift=3`): firmware time only advances when the
+firmware executes, so a debugger stop costs wall time but no firmware time, and a run repeats with
+the same seed. Each stop costs about 5 ms. Idle, a run makes 500 to 700 firmware ms per wall second;
+while the screen is drawn a pixel at a time (text) it falls to about 100, and to under 10 for a full
+page of text. On a shared 4-core machine `boot-menu` took about 90 s, `menu-walk` about 4 minutes.
+
+## Findings kept as scenarios
+
+Both were seen in the emulator on staging `d26711f` and not yet tried on a unit.
+
+- `scenarios/findings/shoulder-tab-dial.scenario.json`: on the main menu with no OSSM connected, a
+  shoulder button switches to the OSSM tab ("No OSSM connected"), and one detent of the right dial
+  then ends in a panic: `drawMenuFrame` reads `activeMenu`, which that tab switch set to null
+  (`src/pages/menus.cpp`).
+- `scenarios/findings/back-during-redraw.scenario.json`: in Settings the dial is turned quickly and
+  Back is pressed while the list is still being redrawn. `stopMenuTask` waits 100 ms for the menu
+  task and then deletes it; the main menu is never drawn after that and the screen keeps half a
+  Settings list, while the heartbeat reports `main_menu: true`. A deleted task that still holds the
+  display mutex would explain it; that was not confirmed. In the emulator one redraw of a list takes
+  about a second of firmware time, which makes this easy to hit; how long it takes on a unit decides
+  whether a user can.
+
+## Known limits
+
+- **No OSSM.** Nothing answers the device search. Connecting, pairing, the controller pages and the
+  OSSM menu are not reached. A stand-in peripheral behind the HCI stand-in is the next step.
+- **The running image's digest.** With the application partitions' flash reads corrected as well, the
+  firmware goes on to hash its image through a flash mapping and QEMU ends in a nested exception.
+  They are left uncorrected, so `esp_partition_get_sha256` fails cleanly: `image_sha256` in the
+  `RADR_HEALTH` boot line is empty, the staging-only rig observer prints `RAD_HEALTH invalid running
+  image` and does not start its task, and an update could not be verified.
+- **Memory figures run high.** No radio, no connection, no TLS: the Bluetooth controller's and
+  Wi-Fi's own allocations are missing. Use the figures to compare builds.
+- **No Wi-Fi, no update, no deep sleep.** Scenarios that enter the Wi-Fi portal, an update or sleep
+  are not supported.
+- **Timing.** Drawing is instant for the firmware (no SPI transfer time); interrupt timing is that of
+  the instruction counter, not of the chip.
+- **Live mode.** The OSSM tooling's `serve` and `client` are not ported.
+
+## Layout
+
+| File | Role |
+| --- | --- |
+| `radr_emu.py` | the command line |
+| `build.py`, `emulator.py` | builds and flash images; one QEMU + GDB session |
+| `pack.py`, `runfile.py` | raw records to run file; summary, verdict, check, compare |
+| `gdbside/driver.py` | runs inside GDB: installs the stand-ins, runs the firmware, writes `result.json` |
+| `gdbside/world.py`, `stubs.py`, `fake_hci.py` | the stand-ins |
+| `gdbside/scenario.py`, `taskrec.py` | the scenario engine; the task, stack and heap recorder |
+| `scenarios/`, `stubs-radr.json` | scenario files; the list of early returns |
+| `test_*.py` | unit tests of the scenario engine, packing and run files (no QEMU needed) |

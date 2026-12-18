@@ -1,0 +1,72 @@
+[
+  {
+    "function": "rtc_clk_bbpll_configure",
+    "returns": null,
+    "stands_in_for": "PLL calibration (QEMU never reports it done; the USB serial/JTAG monitor, Wi-Fi and Bluetooth ask for it)"
+  },
+  {
+    "function": "CFastLED::show",
+    "returns": null,
+    "stands_in_for": "RMT (the three RGB LEDs)"
+  },
+  {
+    "function": "esp_bt_controller_init",
+    "returns": 0,
+    "stands_in_for": "Bluetooth controller"
+  },
+  {
+    "function": "esp_bt_controller_enable",
+    "returns": 0,
+    "stands_in_for": "Bluetooth controller"
+  },
+  {
+    "function": "esp_vhci_host_register_callback",
+    "returns": 0,
+    "stands_in_for": "Bluetooth controller (answered by gdbside/fake_hci.py)"
+  },
+  {
+    "function": "esp_vhci_host_check_send_available",
+    "returns": 1,
+    "stands_in_for": "Bluetooth controller (answered by gdbside/fake_hci.py)"
+  },
+  {
+    "function": "esp_wifi_start",
+    "returns": 0,
+    "stands_in_for": "Wi-Fi radio"
+  },
+  {
+    "function": "ledcAttachChannel",
+    "returns": 1,
+    "stands_in_for": "LEDC PWM (buzzer, vibration motor; the backlight level is recorded in gdbside/world.py)"
+  },
+  {
+    "function": "ledcAttach",
+    "returns": 1,
+    "stands_in_for": "LEDC PWM (buzzer, vibration motor; the backlight level is recorded in gdbside/world.py)"
+  },
+  {
+    "function": "ledcDetach",
+    "returns": 1,
+    "stands_in_for": "LEDC PWM (buzzer, vibration motor; the backlight level is recorded in gdbside/world.py)"
+  },
+  {
+    "function": "ledcWrite",
+    "returns": 1,
+    "stands_in_for": "LEDC PWM (buzzer, vibration motor; the backlight level is recorded in gdbside/world.py)"
+  },
+  {
+    "function": "ledcWriteTone",
+    "returns": 0,
+    "stands_in_for": "LEDC PWM (buzzer, vibration motor; the backlight level is recorded in gdbside/world.py)"
+  },
+  {
+    "function": "ledcWriteChannel",
+    "returns": 1,
+    "stands_in_for": "LEDC PWM; replaced by the backlight record in gdbside/world.py"
+  },
+  {
+    "function": "esp_ble_tx_power_set",
+    "returns": 0,
+    "stands_in_for": "Bluetooth controller"
+  }
+]

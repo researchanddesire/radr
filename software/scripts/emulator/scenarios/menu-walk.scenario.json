@@ -1,0 +1,26 @@
+{
+  "schema": "rad-scenario/1",
+  "id": "menu-walk",
+  "name": "Menu walk",
+  "description": "From the empty device list to the main menu, into Settings, down and up its rows with the right dial at an unhurried pace, back with the left button once the list has been drawn, then the battery falls to 12 % on the main menu. The menus a user moves through with no OSSM in range.",
+  "limits": {"firmware_ms": 120000, "wall_s": 1500},
+  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "settings menu"]},
+  "steps": [
+    {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
+      {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Main menu", "do": [
+      {"at": 1500, "turn": "right", "by": 1, "label": "right dial: down to Settings"},
+      {"at": 2500, "press": "right", "label": "right button: open Settings", "retry_until": "settings menu"}
+    ]},
+    {"after": "settings menu", "chapter": "Settings", "do": [
+      {"at": 2000, "turn": "right", "by": 2, "every_ms": 2000, "label": "right dial: down the rows"},
+      {"at": 6000, "turn": "right", "by": -3, "every_ms": 2000, "label": "right dial: back to the top"},
+      {"at": 13000, "press": "left", "label": "left button: back", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Main menu again", "do": [
+      {"at": 1500, "battery": 12, "label": "battery at 12 %"},
+      {"at": 5000, "end": true}
+    ]}
+  ]
+}
