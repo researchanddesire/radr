@@ -16,6 +16,7 @@
 #include "displayUtils.h"
 #include "controller.h"
 #include "deviceListView.h"
+#include "menuTabView.h"
 #include "services/display.h"
 
 TaskHandle_t menuTaskHandle = NULL;
@@ -174,6 +175,10 @@ static void drawMenuItem(int index, const MenuItem &option,
 }
 
 void drawMenuFrame() {
+    // The OSSM tab with no OSSM has no menu, only its placeholder
+    // (rad-app#3472).
+    if (!menu_tab::hasItems(activeMenu, activeMenuCount)) return;
+
     int numOptions = activeMenuCount;
     const MenuItem *options = activeMenu->data();
 
@@ -323,12 +328,17 @@ void drawMenuTask(void *pvParameters) {
                 clearPage();
                 drawTabBar();
 
-                if (activeMenu != nullptr && activeMenuCount > 0) {
-                    rightEncoder.setBoundaries(0, activeMenuCount - 1, false);
-                    rightEncoder.setEncoderValue(0);
+                // The knob takes the new tab's range, an empty tab's too:
+                // there it stays at 0 (rad-app#3472).
+                rightEncoder.setBoundaries(
+                    0, menu_tab::lastOption(activeMenuCount), false);
+                rightEncoder.setEncoderValue(0);
+
+                if (menu_tab::hasItems(activeMenu, activeMenuCount)) {
                     lastEncoderValue = -1;  // Force redraw
                     drawMenuFrame();
                 } else {
+                    lastEncoderValue = 0;
                     // No OSSM connected placeholder
                     if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) ==
                         pdTRUE) {
