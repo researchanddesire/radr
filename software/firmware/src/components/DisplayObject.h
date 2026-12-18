@@ -24,18 +24,23 @@ class DisplayObject {
     }
     virtual void draw() = 0;
 
-    void tick() {
+    // Redraws when something changed. Returns the microseconds the draw
+    // took, or 0 when nothing needed a redraw.
+    uint32_t tick() {
         isDirty |= shouldDraw();
         isDirty |= isFirstDraw;
 
         if (!isDirty) {
-            return;
+            return 0;
         }
+        const uint32_t drawStarted = micros();
         draw();
+        const uint32_t drawMicros = micros() - drawStarted;
 
         isFirstDraw = false;
         isDirty = false;
         lastDrawTime = millis();  // Update lastDrawTime when we actually draw
+        return drawMicros != 0 ? drawMicros : 1;
     }
 
     // Getters

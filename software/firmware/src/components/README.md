@@ -56,6 +56,7 @@ writes the knob's value into its setting on every tick (rad-app#3384).
 
 - `tick()`
   - Calls `shouldDraw()`; if true, calls `draw()` and updates internal timing/flags.
+  - Returns the microseconds the draw took, or 0 when nothing was redrawn.
 
 Key data provided by `DisplayObject`:
 

@@ -17,6 +17,7 @@
 #include "controller.h"
 #include "deviceListView.h"
 #include "services/display.h"
+#include "services/radPerf.h"
 
 TaskHandle_t menuTaskHandle = NULL;
 static volatile bool menuTaskExitRequested = false;
@@ -174,6 +175,8 @@ static void drawMenuItem(int index, const MenuItem &option,
 }
 
 void drawMenuFrame() {
+    // Test Rig builds count and time each redraw of the list as one frame.
+    RadPerfDraw frame;
     int numOptions = activeMenuCount;
     const MenuItem *options = activeMenu->data();
 
@@ -398,9 +401,11 @@ void drawMenuTask(void *pvParameters) {
 
         // Tick all display objects
         if (device != nullptr) {
+            uint32_t drawMicros = 0;
             for (auto &displayObject : device->displayObjects) {
-                displayObject->tick();
+                drawMicros += displayObject->tick();
             }
+            if (drawMicros != 0) radPerfFrame(drawMicros);
         }
 
         vTaskDelay(16 / portTICK_PERIOD_MS);

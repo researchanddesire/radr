@@ -10,6 +10,7 @@
 #include <pins.h>
 #include <services/display.h>
 #include <services/encoder.h>
+#include <services/radPerf.h>
 #include <state/remote.h>
 
 #include <atomic>
@@ -150,6 +151,8 @@ namespace ossmSettings {
 
             if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE)
                 return;
+            // Test Rig builds count and time each redraw as one frame.
+            RadPerfDraw frame;
             tft.fillRect(0, editValueY, Display::WIDTH, editAreaHeight,
                          Colors::black);
 
@@ -237,6 +240,7 @@ namespace ossmSettings {
         void drawConfirmStatus(const ConfirmStatus &status) {
             if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE)
                 return;
+            RadPerfDraw frame;
             tft.fillRect(0, confirmStatusY, Display::WIDTH,
                          buttonY - confirmStatusY - 2, Colors::black);
             tft.setFont();
