@@ -27,6 +27,7 @@ Nothing is added to the firmware image. Records go to tasks.jsonl:
         Each breakpoint stop samples the core that did not stop.
 """
 import json
+import os
 import struct
 
 import gdb
@@ -35,7 +36,9 @@ import world
 from stubs import find_returns
 from world import Hook, addr_of, reg
 
-BT_DEPTH = 8
+# Frames kept per allocation. The allocator's own wrappers take the first four or five,
+# so RADR_EMU_BT_DEPTH=16 is what shows who asked (slower: the debugger unwinds every one).
+BT_DEPTH = int(os.environ.get("RADR_EMU_BT_DEPTH", "8"))
 FILL = 0xA5
 # TCB_t offsets (ptype/o TCB_t, ESP-IDF 5.5); replaced from the ELF's debug info in install()
 T_TOP, T_STATE_CONT, T_EVENT_CONT, T_PRIO, T_STACK, T_NAME, T_CORE, T_END = 0, 20, 40, 44, 48, 52, 68, 72

@@ -1180,7 +1180,10 @@ bool initRadBle(NimBLEServer* server) {
         // release build that ever does takes only its own track's releases.
         .otaVerification = {.hardwareVariant = "default",
                             .track = directOta::verificationTrack(FIRMWARE_TRACK)},
-        .queueDepth = 0,
+        // Eight entries in each of the two request queues (the library's
+        // default is 16): about 8.4 KB of internal RAM back. An app sends
+        // one request at a time; the OSSM runs the same depth.
+        .queueDepth = 8,
         // Open unless the build asks for pairing (services/blePairing.h):
         // then only phones and computers paired on Settings > Bluetooth
         // Pairing use the RADR over Bluetooth.

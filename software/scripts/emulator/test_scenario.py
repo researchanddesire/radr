@@ -114,6 +114,8 @@ class Validation(unittest.TestCase):
             simple([{"at": 0, "end": True}], after="somewhere"),
             simple([{"at": 0, "end": True, "knob": 3}]),
             simple([{"at": 0, "times": 2}]),
+            simple([{"at": 0, "measure": ""}]),
+            simple([{"at": 0, "measure": 3}]),
         ]
         for sc in bad:
             with self.assertRaises(scenario.ScenarioError, msg=json.dumps(sc)):
@@ -146,6 +148,16 @@ class Playing(unittest.TestCase):
         self.assertEqual([(t, what) for t, kind, what in w.log if kind == "b"],
                          [(100, ("left_shoulder", 1)), (900, ("left_shoulder", 0))])
         self.assertEqual(w.battery, 12)
+
+    def test_a_measure_leaves_an_event_at_its_time(self):
+        w = FakeWorld()
+        play(simple([{"at": 300, "measure": "round 1"},
+                     {"at": 900, "measure": "round 2", "label": "second round", "chapter": "Round 2"},
+                     {"at": 1500, "end": True}]), w, {0: "device list"})
+        marks = [(t, what) for t, kind, what in w.log if kind == "e" and what.startswith(scenario.MEASURE)]
+        self.assertEqual(marks, [(300, "measure: round 1"), (900, "measure: round 2")])
+        self.assertIn("second round", w.events())
+        self.assertEqual([what for _, kind, what in w.log if kind == "c"], ["Round 2"])
 
     def test_steps_wait_for_their_milestone_in_order(self):
         sc = {"schema": scenario.SCHEMA, "id": "t", "name": "T", "steps": [

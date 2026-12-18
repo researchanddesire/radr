@@ -15,7 +15,7 @@
 
 #include "blePairing.h"
 #include "rad_ble.h"
-#include "utils/psramTask.h"
+#include "scanTimeout.h"
 
 static const char *TAG_COMS = "COMS";
 
@@ -39,13 +39,11 @@ struct DiscoveredDevicesGuard {
 };
 }  // namespace
 
-struct ScanMonitorRequest {
-    int timeoutMs;
-    void (*callback)();
-    uint32_t generation;
-};
-
-static volatile uint32_t scanGeneration = 0;
+// The search in progress and when it ends (services/scanTimeout.h). Searches
+// start on whichever task handles the state machine event, and on the RAD BLE
+// task; the button task ends them.
+static portMUX_TYPE scanDeadlineMux = portMUX_INITIALIZER_UNLOCKED;
+static scan_timeout::Deadline scanDeadline;
 
 class PeripheralCallbacks final : public NimBLEServerCallbacks {
     void onConnect(NimBLEServer *, NimBLEConnInfo &connection) override {
@@ -262,51 +260,39 @@ void connectToDiscoveredDevice(int index) {
 bool startScanWithTimeout(int timeoutMs, void (*onComplete)()) {
     clearDiscoveredDevices();
     NimBLEScan *pScan = NimBLEDevice::getScan();
-    const uint32_t generation = ++scanGeneration;
+    // The search before this one, if any, no longer ends or reports.
+    portENTER_CRITICAL(&scanDeadlineMux);
+    scanDeadline.cancel();
+    portEXIT_CRITICAL(&scanDeadlineMux);
     if (pScan->isScanning()) pScan->stop();
     if (!pScan->start(0)) {
         ESP_LOGE(TAG_COMS, "Could not start BLE scan");
         return false;
     }
 
-    // Start a task to monitor scanning and call callback
-    // NOTE: Stack size must be large enough to handle the callback chain,
-    // which includes state machine processing and UI operations
-    auto *request = new ScanMonitorRequest{timeoutMs, onComplete, generation};
-    if (createInternalTask(
-        [](void *param) {
-            auto *request = static_cast<ScanMonitorRequest *>(param);
-
-            // Wait for scan timeout
-            vTaskDelay(pdMS_TO_TICKS(request->timeoutMs));
-
-            // A newer request owns the scanner and its completion callback.
-            if (request->generation != scanGeneration) {
-                delete request;
-                vTaskDelete(NULL);
-                return;
-            }
-
-            // Stop scanning
-            NimBLEScan *pScan = NimBLEDevice::getScan();
-            if (pScan->isScanning()) {
-                pScan->stop();
-            }
-
-            // Call completion callback
-            if (request->callback) {
-                request->callback();
-            }
-
-            delete request;
-            vTaskDelete(NULL);
-        },
-        "scanMonitor", 8192, request, 1, nullptr, tskNO_AFFINITY) != pdPASS) {
-        delete request;
-        ++scanGeneration;
-        pScan->stop();
-        ESP_LOGE(TAG_COMS, "Could not create BLE scan monitor task");
-        return false;
-    }
+    const uint32_t now = millis();
+    portENTER_CRITICAL(&scanDeadlineMux);
+    scanDeadline.arm(now, timeoutMs > 0 ? static_cast<uint32_t>(timeoutMs) : 0,
+                     onComplete);
+    portEXIT_CRITICAL(&scanDeadlineMux);
     return true;
+}
+
+void serviceScanTimeout() {
+    scan_timeout::Callback onComplete = nullptr;
+    const uint32_t now = millis();
+    portENTER_CRITICAL(&scanDeadlineMux);
+    const bool due = scanDeadline.takeIfDue(now, onComplete);
+    portEXIT_CRITICAL(&scanDeadlineMux);
+    if (!due) return;
+
+    // Bluetooth is taken down for a firmware update; there is no scan then.
+    if (NimBLEDevice::isInitialized()) {
+        NimBLEScan *pScan = NimBLEDevice::getScan();
+        if (pScan->isScanning()) pScan->stop();
+    }
+
+    // The callback handles a state machine event and draws the device list,
+    // as a button press on this task does.
+    if (onComplete) onComplete();
 }

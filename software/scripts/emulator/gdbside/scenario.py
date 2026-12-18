@@ -33,8 +33,10 @@ RETRY_LABEL = "button pressed again: the click before was not registered"
 PRESS_MS = 120            # a click
 LONG_MS = 1300            # a long press
 PRESS_GAP_MS = 150        # between the presses of a double press
+# A "measure" action leaves this event; the run's summary reads free RAM there (runfile.py).
+MEASURE = "measure: "
 ACTION_KEYS = {"at", "label", "chapter", "press", "ms", "times", "gap_ms", "button", "level", "turn", "by",
-               "every_ms", "battery", "end", "retry_until", "retry_ms", "retries"}
+               "every_ms", "battery", "end", "retry_until", "retry_ms", "retries", "measure"}
 STEP_KEYS = {"after", "nth", "label", "chapter", "timeout_ms", "do"}
 
 
@@ -88,6 +90,8 @@ def validate(sc):
                 raise ScenarioError(f"{here}: ms, times and gap_ms go with press")
             if act.get("times", 1) not in (1, 2, 3):
                 raise ScenarioError(f"{here}: times is 1, 2 or 3")
+            if "measure" in act and (not isinstance(act["measure"], str) or not act["measure"].strip()):
+                raise ScenarioError(f"{here}: measure names the point being measured")
     limits = sc.get("limits", {})
     for key in ("firmware_ms", "wall_s"):
         if key in limits and (not isinstance(limits[key], (int, float)) or limits[key] <= 0):
@@ -160,6 +164,8 @@ class Player:
             fn = lambda: self._finish(w)
         else:
             fn = lambda: None
+        if "measure" in act:
+            self._add(at, (lambda n: lambda: w.event(MEASURE + n))(act["measure"].strip()))
         self._add(at, fn, label, chapter)
 
     def _finish(self, w):

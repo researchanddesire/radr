@@ -17,46 +17,19 @@ struct TextPage {
     int16_t rightButtonWidth = 70;
 };
 
-static const TextPage updatePage = {
-    .title = UPDATING_TITLE,
-    .description = UPDATING_DESCRIPTION,
-    .leftButtonText = CANCEL_STRING,
-};
+// Every page below is defined once, in the file named beside it. A page
+// defined in this header is built again in each file that includes it: seven
+// pages cost 1.2 KB of internal RAM in each of 21 files, 25 KB in all
+// (rad-app#3372).
 
-static const TextPage updateFilesystemPage = {
-    .title = "Updating Filesystem",
-    .description = "Updating filesystem...",
-    .leftButtonText = CANCEL_STRING,
-};
-
-static const TextPage updateSoftwarePage = {
-    .title = "Updating Software",
-    .description = "Updating software...",
-    .leftButtonText = CANCEL_STRING,
-};
-
-
-static const TextPage deviceSearchPage = {
-    .title = DEVICE_SEARCH_TITLE,
-    .description = DEVICE_SEARCH_DESCRIPTION,
-    .leftButtonText = CANCEL_STRING,
-};
-
-static const TextPage deviceConnectingPage = {
-    .title = "Connecting",
-    .description = "Connecting to device...",
-    .leftButtonText = CANCEL_STRING,
-};
-
-static const TextPage deviceStopPage = {.title = DEVICE_STOP_TITLE,
-                                        .description = DEVICE_STOP_DESCRIPTION,
-                                        .leftButtonText = GO_BACK,
-                                        .rightButtonText = GO_HOME};
-
-static const TextPage wifiConnectedPage = {
-    .title = WIFI_CONNECTED_TITLE,
-    .description = WIFI_CONNECTED_DESCRIPTION,
-    .leftButtonText = GO_BACK};
+// Self-update and device pages (defined in genericPages.cpp)
+extern const TextPage updatePage;
+extern const TextPage updateFilesystemPage;
+extern const TextPage updateSoftwarePage;
+extern const TextPage deviceSearchPage;
+extern const TextPage deviceConnectingPage;
+extern const TextPage deviceStopPage;
+extern const TextPage wifiConnectedPage;
 
 // Self-update result pages (defined in genericPages.cpp)
 extern const TextPage updateUpToDatePage;

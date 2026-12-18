@@ -104,7 +104,7 @@ treat it like any device log.
 | Option | Records | Cost |
 | --- | --- | --- |
 | (default) | world + `stacks`: screen, inputs, free internal RAM and PSRAM at 4 Hz with the heaps' low-water marks, every task's life, state, stack depth and high water, CPU share, failed allocations, a heap walk at 1 Hz (largest block) | see "Speed" |
-| `--tasks` | adds `heap`: every allocation, reallocation and free with its owning task and call site (RAM by task) | more time; not measured on the RADR yet |
+| `--tasks` | adds `heap`: every allocation, reallocation and free with its owning task and call site (RAM by task) | `boot-menu` took about 4 minutes instead of 90 s |
 | `--no-stacks` | world only | a little faster |
 
 Built-in scenarios (`scenarios/*.scenario.json`):
@@ -114,10 +114,20 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `boot-menu` | power on, Bluetooth start, device search with nothing in range, the empty device list, main menu, one row down and up | about 14 s |
 | `menu-walk` | to the main menu, into Settings, down and up its rows, back, battery at 12 % | about 32 s |
 | `device-scan` | three device searches: at power on, Retry on the empty list, and from the main menu's OSSM row | about 30 s |
+| `search-soak` | memory test: seven device searches in a row; free RAM measured after the second and after the seventh | about 55 s |
+| `menu-soak` | memory test: four round trips between the main menu and Settings; free RAM measured after the first and after the fourth | about 70 s |
 
-Each built-in scenario also expects at least 60,000 bytes of free internal RAM at its lowest
-(measured 73,868 to 73,896 on staging `d26711f`, locally and on GitHub's runners) and a largest block
-that never falls below the firmware's own 24,576 (measured 33,056 to 33,284).
+Each built-in scenario also expects at least 100,000 bytes of free internal RAM at its lowest and a
+largest block that never falls below 60,000 (measured 117,192 and 76,552 in every scenario on the
+build that built the page texts once, halved the RAD BLE request queues and ended a device search
+without a task of its own; staging before it, `5b35a56`, measured 73,896 and 33,284). The floors
+are there to hold that gain: 25 KB of it was seven pages of text defined in a header and so built
+again in each of the 21 files that included it, which no review had noticed.
+
+The two soak scenarios are the memory tests. They repeat one action and `measure` free RAM at the
+same point of an early round and of the last one; the summary's `ram_free_drift` is the first
+measure minus the last, and each expects it to be at most 512 bytes (measured 0). A leak of a few
+hundred bytes per search or per menu fails there, long before it would show in a low-water mark.
 
 `scenarios/findings/` holds scenarios that today's firmware does not survive. They are not played by
 the workflow; run one by its path. See "Findings kept as scenarios".
@@ -129,6 +139,8 @@ the workflow; run one by its path. See "Findings kept as scenarios".
 | `ram_free_min` | lowest free internal RAM of the run: the heaps' own low-water mark |
 | `ram_largest_min` | smallest "largest free block" of the 1 Hz heap walks (a short dip between two walks is not in it) |
 | `ram_min_since_boot` | the internal heaps' low-water mark at the end of the run (the RADR's heartbeat has no `ram_min` of its own) |
+| `measures` | free internal RAM at each `measure` of the scenario: `[name, t, free, largest block, free blocks]` (free from the 4 Hz samples, the other two from the nearest 1 Hz heap walk) |
+| `ram_free_drift` | free RAM at the first measure minus the last: what the rounds in between cost and did not give back (none with fewer than two measures) |
 | `psram_free_min` | lowest free PSRAM |
 | `screen_last_change_ms` | when the last screen frame was recorded |
 | `boot_free`, `boot_largest_block` | the firmware's own `[MEM] boot after BLE init` line |
@@ -178,7 +190,7 @@ timed actions; `at` is milliseconds after the step began.
   "id": "my-scenario",
   "name": "My scenario",
   "limits": {"firmware_ms": 60000, "wall_s": 1500},
-  "expect": {"milestones": ["device list", "main menu"], "ram_free_min_at_least": 60000},
+  "expect": {"milestones": ["device list", "main menu"], "ram_free_min_at_least": 100000},
   "steps": [
     {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
       {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
@@ -216,6 +228,7 @@ Actions:
 | `"button": "<button>", "level": "down"` or `"up"` | hold and release |
 | `"turn": "left"` or `"right"`, `"by": n` | a dial, n detents (negative: the other way), one every `every_ms` (120) |
 | `"battery": pct` | the fuel gauge's state of charge |
+| `"measure": "<name>"` | note free internal RAM here, for the summary's `measures` and `ram_free_drift`; put it where the firmware is at rest (a few seconds after a page is drawn), at the same point of each round |
 | `"end": true` | the scenario is finished |
 | `label`, `chapter` | on any action: an event line, a chapter mark |
 
@@ -223,8 +236,9 @@ Buttons: `left`, `middle`, `right` (under the screen), `left_shoulder`, `right_s
 
 `expect` holds `milestones` (each must be reached) and `<summary key>_at_least` / `_at_most`
 (`ram_free_min_at_least`, `ram_largest_min_at_least`, `boot_largest_block_at_least`,
-`stack_peak_pct_at_most`, ...). Set a floor only from measured emulator runs, with margin; never
-loosen one to let a failure pass.
+`stack_peak_pct_at_most`, `ram_free_drift_at_most`, ...). Set a floor only from measured emulator
+runs, with margin; never loosen one to let a failure pass. A scenario that expects a drift and
+finishes without two measures fails: it has not shown what it was written to show.
 
 `python -m unittest discover -s software/scripts/emulator -p 'test_*.py'` validates every scenario
 file. To play a new one on every pull request, add its id to the default `scenarios` in
@@ -288,8 +302,13 @@ The clock is QEMU's instruction counter (`-icount shift=3`): firmware time only 
 firmware executes, so a debugger stop costs wall time but no firmware time, and a run repeats with
 the same seed. Each stop costs about 5 ms. Idle, a run makes 500 to 700 firmware ms per wall second;
 while the screen is drawn a pixel at a time (text) it falls to about 100, and to under 10 for a full
-page of text. On a shared 4-core machine and on GitHub's runners alike, `boot-menu` took 60 to 90 s and the other
-two about 3 minutes each; a workflow run took 10.5 minutes from start to finish, 6.5 of them the build.
+page of text. On a shared 4-core machine and on GitHub's runners alike, `boot-menu` took 60 to 90 s, `menu-walk`
+and `device-scan` about 3 minutes each and the two soak scenarios about 5; a workflow run with the first three took
+10.5 minutes from start to finish, 6.5 of them the build (the scenarios run side by side).
+
+With `--tasks`, each allocation keeps the eight innermost frames of its call chain. The allocator's
+own wrappers take the first four or five, so `RADR_EMU_BT_DEPTH=16` in the environment is what
+shows who asked for the memory; the debugger unwinds every frame, so it is slower again.
 
 ## Findings kept as scenarios
 

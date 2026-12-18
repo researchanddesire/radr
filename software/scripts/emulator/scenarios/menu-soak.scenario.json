@@ -1,0 +1,57 @@
+{
+  "schema": "rad-scenario/1",
+  "id": "menu-soak",
+  "name": "Menu soak",
+  "description": "Four round trips between the main menu and Settings at an unhurried pace: down to Settings, in, two rows down and back up, out with the left button. The dial keeps its row from one menu to the next, so the later rounds find Settings already selected; they move one row down and back before they open it. Free RAM is measured on the main menu after the first round trip and after the fourth; what the three in between cost and did not give back is the drift. A memory test: a menu that leaks each time it is drawn fails here.",
+  "limits": {"firmware_ms": 150000, "wall_s": 1800},
+  "expect": {"milestones": ["bluetooth start", "device list", "main menu", "settings menu"], "ram_free_min_at_least": 100000, "ram_largest_min_at_least": 60000, "ram_free_drift_at_most": 512},
+  "steps": [
+    {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
+      {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Round 1", "do": [
+      {"at": 1500, "turn": "right", "by": 1, "label": "right dial: down to Settings"},
+      {"at": 2500, "press": "right", "label": "right button: open Settings", "retry_until": "settings menu"}
+    ]},
+    {"after": "settings menu", "do": [
+      {"at": 2000, "turn": "right", "by": 2, "every_ms": 1500, "label": "right dial: two rows down"},
+      {"at": 5500, "turn": "right", "by": -2, "every_ms": 1500, "label": "right dial: two rows back up"},
+      {"at": 9500, "press": "left", "label": "left button: back", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Round 2", "do": [
+      {"at": 1400, "measure": "after round 1"},
+      {"at": 1800, "turn": "right", "by": 1, "label": "right dial: one row down"},
+      {"at": 3300, "turn": "right", "by": -1, "label": "right dial: back up to Settings"},
+      {"at": 5300, "press": "right", "label": "right button: open Settings", "retry_until": "settings menu"}
+    ]},
+    {"after": "settings menu", "do": [
+      {"at": 2000, "turn": "right", "by": 2, "every_ms": 1500, "label": "right dial: two rows down"},
+      {"at": 5500, "turn": "right", "by": -2, "every_ms": 1500, "label": "right dial: two rows back up"},
+      {"at": 9500, "press": "left", "label": "left button: back", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Round 3", "do": [
+      {"at": 1800, "turn": "right", "by": 1, "label": "right dial: one row down"},
+      {"at": 3300, "turn": "right", "by": -1, "label": "right dial: back up to Settings"},
+      {"at": 5300, "press": "right", "label": "right button: open Settings", "retry_until": "settings menu"}
+    ]},
+    {"after": "settings menu", "do": [
+      {"at": 2000, "turn": "right", "by": 2, "every_ms": 1500, "label": "right dial: two rows down"},
+      {"at": 5500, "turn": "right", "by": -2, "every_ms": 1500, "label": "right dial: two rows back up"},
+      {"at": 9500, "press": "left", "label": "left button: back", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Round 4", "do": [
+      {"at": 1800, "turn": "right", "by": 1, "label": "right dial: one row down"},
+      {"at": 3300, "turn": "right", "by": -1, "label": "right dial: back up to Settings"},
+      {"at": 5300, "press": "right", "label": "right button: open Settings", "retry_until": "settings menu"}
+    ]},
+    {"after": "settings menu", "do": [
+      {"at": 2000, "turn": "right", "by": 2, "every_ms": 1500, "label": "right dial: two rows down"},
+      {"at": 5500, "turn": "right", "by": -2, "every_ms": 1500, "label": "right dial: two rows back up"},
+      {"at": 9500, "press": "left", "label": "left button: back", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "After round 4", "do": [
+      {"at": 1400, "measure": "after round 4"},
+      {"at": 2000, "end": true}
+    ]}
+  ]
+}

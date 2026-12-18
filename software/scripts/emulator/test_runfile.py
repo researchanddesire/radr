@@ -118,6 +118,36 @@ class Summary(unittest.TestCase):
         self.assertEqual(s["verdict"], "fail")
         self.assertIn("milestones not reached: settings menu", s["notes"])
 
+    def test_ram_lost_between_measures_is_the_drift(self):
+        soak = {"id": "x", "name": "X", "expect": {"ram_free_drift_at_most": 256}}
+        steady = packed(
+            events=[{"t": 1700, "msg": "bluetooth start"}, {"t": 4000, "msg": "measure: round 2"},
+                    {"t": 9000, "msg": "measure: round 6"}],
+            ram=[[250, 97500], [3900, 86000], [4150, 85000], [8900, 85900], [9200, 70000]],
+            heap=[[1000, 90000, 41000, 20], [4000, 86000, 40500, 22], [9000, 85900, 40400, 23]])
+        s = run_of(steady, scenario=soak)["summary"]
+        self.assertEqual(s["measures"], [["round 2", 4000, 86000, 40500, 22], ["round 6", 9000, 85900, 40400, 23]])
+        self.assertEqual(s["ram_free_drift"], 100)
+        self.assertEqual(s["verdict"], "pass")
+        leaking = packed(events=steady["events"], heap=steady["heap"],
+                         ram=[[250, 97500], [4000, 86000], [9000, 81000]])
+        s = run_of(leaking, scenario=soak)["summary"]
+        self.assertEqual(s["ram_free_drift"], 5000)
+        self.assertEqual(s["verdict"], "fail")
+        self.assertTrue(any("ram_free_drift is 5,000" in n for n in s["notes"]))
+        text = runfile.compare_markdown(run_of(steady), run_of(leaking), "a", "b").replace(",", "")
+        self.assertIn("| Free RAM lost from first to last measure (B) | 100 | 5000 | +4900 |", text)
+
+    def test_a_soak_that_did_not_measure_has_shown_nothing(self):
+        soak = {"id": "x", "name": "X", "expect": {"ram_free_drift_at_most": 256}}
+        s = run_of(scenario=soak)["summary"]                # finished, but no measure was taken
+        self.assertEqual(s["measures"], [])
+        self.assertIsNone(s["ram_free_drift"])
+        self.assertEqual(s["verdict"], "fail")
+        unfinished = {"finished": False, "outcome": "wall time limit", "milestones": list(MILESTONES)}
+        s = run_of(scenario=soak, result=unfinished)["summary"]
+        self.assertEqual(s["verdict"], "incomplete")
+
     def test_without_the_task_recorder_stacks_are_unknown(self):
         s = run_of(packed(tasks=[], heap=[]), facts=facts_of(tasks_recorded=False))["summary"]
         self.assertIsNone(s["stack_peaks"])
