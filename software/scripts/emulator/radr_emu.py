@@ -256,14 +256,15 @@ def cmd_check(args):
                 folders.append(root)
             elif root:
                 raise SystemExit(f"{root} holds no platformio.ini")
-    needles = needles_of(folders)
+    needles = needles_of(folders) if folders else None      # None: no platformio.ini was found to read
     files = run_files(args.paths)
     if not files:
         raise SystemExit("no run files")
     bad = 0
     for path in files:
         problems, warnings, facts = runfile.check_file(path, needles)
-        secrets = ", ".join(f"{k} {v}" for k, v in facts.get("secrets", {}).items()) or "not scanned"
+        secrets = (", ".join(f"{k} {v}" for k, v in facts.get("secrets", {}).items())
+                   or ("not scanned" if needles is None else "0 (platformio.ini has no credential flag)"))
         print(f"{path}: {facts.get('scenario')} {facts.get('sha')} verdict {facts.get('verdict')}, "
               f"{facts['bytes']:,} bytes, credential matches: {secrets}")
         for w in warnings:

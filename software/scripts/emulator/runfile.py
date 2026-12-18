@@ -297,7 +297,7 @@ def check_file(path, needles=None):
     for flag, n in secrets.items():
         if n:
             problems.append(f"{n} occurrence(s) of the {flag} value from platformio.ini")
-    if not needles:
+    if needles is None:
         warnings.append("no platformio.ini given: its credentials were not scanned for")
     forbidden = {name: len(rx.findall(text)) for name, rx in FORBIDDEN.items()}
     for name, n in forbidden.items():
