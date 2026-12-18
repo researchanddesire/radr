@@ -115,6 +115,10 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `menu-walk` | to the main menu, into Settings, down and up its rows, back, battery at 12 % | about 32 s |
 | `device-scan` | three device searches: at power on, Retry on the empty list, and from the main menu's OSSM row | about 30 s |
 
+Each built-in scenario also expects at least 60,000 bytes of free internal RAM at its lowest
+(measured 73,868 to 73,896 on staging `d26711f`, locally and on GitHub's runners) and a largest block
+that never falls below the firmware's own 24,576 (measured 33,056 to 33,284).
+
 `scenarios/findings/` holds scenarios that today's firmware does not survive. They are not played by
 the workflow; run one by its path. See "Findings kept as scenarios".
 
@@ -284,7 +288,8 @@ The clock is QEMU's instruction counter (`-icount shift=3`): firmware time only 
 firmware executes, so a debugger stop costs wall time but no firmware time, and a run repeats with
 the same seed. Each stop costs about 5 ms. Idle, a run makes 500 to 700 firmware ms per wall second;
 while the screen is drawn a pixel at a time (text) it falls to about 100, and to under 10 for a full
-page of text. On a shared 4-core machine `boot-menu` took about 90 s, `menu-walk` about 4 minutes.
+page of text. On a shared 4-core machine and on GitHub's runners alike, `boot-menu` took 60 to 90 s and the other
+two about 3 minutes each; a workflow run took 10.5 minutes from start to finish, 6.5 of them the build.
 
 ## Findings kept as scenarios
 

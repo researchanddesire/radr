@@ -4,7 +4,7 @@
   "name": "Boot to menu",
   "description": "Power on, Bluetooth start, the device search with nothing in range, the empty device list, then the main menu and one row down and up. The short run: start-up memory and the task set.",
   "limits": {"firmware_ms": 60000, "wall_s": 1500},
-  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu"]},
+  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu"], "ram_free_min_at_least": 60000, "ram_largest_min_at_least": 24576},
   "steps": [
     {"after": "device search", "chapter": "Device search"},
     {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
