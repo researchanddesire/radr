@@ -142,6 +142,15 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - Keep Wi-Fi credentials, fixture identities, and raw device logs outside the repository.
 - A missing device or incomplete three-minute observation must fail validation.
 
+## Emulator runs
+
+- `software/scripts/emulator/` builds any commit, boots its unchanged `staging` image under Espressif's QEMU (`-M esp32s3`, 8 MB octal PSRAM) with stand-ins for the buttons, dials, battery gauge, screen and Bluetooth controller, plays a scenario file and writes a replayable run file (`*.radrun.json`, `rad-run/1`) with a verdict. Follow `software/scripts/emulator/README.md`; the `emulator-runs` skill (`.agents/skills/emulator-runs/SKILL.md`, mirrored in `.claude/skills/`) has the working order. It is not `software/dev/lovense-emulator`, which is a Bluetooth toy for a real RADR.
+- The `Emulator runs` workflow (`emulator-runs.yml`) plays the built-in scenarios on pull requests and pushes that touch `software/firmware/` or the tooling, and uploads `emulator-runs-<sha>` (`index.json` and gzipped run files, 90 days). Started by hand it records any branch, tag or commit: the tooling comes from `--ref`, the firmware from `ref`. It is not a required check and starts no Test Rig run. Keep every shell script of the tooling inside `software/scripts/emulator/`; a `.sh` directly in `software/scripts/` is in the firmware directory.
+- Everything stays debugger-side: never change firmware to suit the emulator. A firmware rename of something the tooling hooks (the functions in `stubs-radr.json` and `gdbside/scenario.py`; in `gdbside/world.py` the button and encoder objects, `activeMenu`, `serviceSetupPortal` and the display driver's pixel functions) needs the matching change in the tooling in the same pull request.
+- A run fails on a panic, a restart, a watchdog or brownout reset, a stack overflow, a failed allocation or task creation, a largest block after BLE init below `RADR_MIN_LARGEST_BLOCK`, or a milestone its scenario expects and did not reach. Set a scenario's RAM floor only from measured emulator runs with margin; never loosen one to let a failure pass. Scenarios today's firmware does not survive live in `scenarios/findings/`, outside the workflow.
+- Run files and CI artifacts never hold an ELF, a flash image, raw serial logs or credentials; `radr_emu.py check` enforces it. Builds and raw records live outside the repository (`~/.cache/radr-emulator`).
+- Emulator figures compare builds. They are not hardware figures (no radio traffic, no TLS, no OSSM in range), and the desk-unit measurement in "Memory Rules" is still required for a release.
+
 ## Development display capture
 
 - Development builds expose the read-only USB `screen` command; staging and production omit it.
