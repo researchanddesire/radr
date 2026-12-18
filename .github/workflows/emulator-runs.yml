@@ -174,7 +174,7 @@ jobs:
       - name: Show the end of the driver's log
         if: ${{ failure() }}
         run: tail -n 60 "$RUNNER_TEMP/raw/gdb.log" || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: emulator-run-${{ needs.build.outputs.sha }}-${{ matrix.scenario }}
@@ -224,7 +224,7 @@ jobs:
         run: python software/scripts/emulator/radr_emu.py fetch-base --branch "$BASE_REF" --out base-runs
       - name: Write the summary
         run: python software/scripts/emulator/radr_emu.py summary emulator-runs --base base-runs --out "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: emulator-runs-${{ needs.build.outputs.sha }}
           path: |
