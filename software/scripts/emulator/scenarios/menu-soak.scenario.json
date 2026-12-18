@@ -4,7 +4,7 @@
   "name": "Menu soak",
   "description": "Four round trips between the main menu and Settings at an unhurried pace: down to Settings, in, two rows down and back up, out with the left button. The dial keeps its row from one menu to the next, so the later rounds find Settings already selected; they move one row down and back before they open it. Free RAM is measured on the main menu after the first round trip and after the fourth; what the three in between cost and did not give back is the drift. A memory test: a menu that leaks each time it is drawn fails here.",
   "limits": {"firmware_ms": 150000, "wall_s": 1800},
-  "expect": {"milestones": ["bluetooth start", "device list", "main menu", "settings menu"], "ram_free_min_at_least": 100000, "ram_largest_min_at_least": 60000, "ram_free_drift_at_most": 512},
+  "expect": {"milestones": ["bluetooth start", "device list", "main menu", "settings menu"], "ram_free_min_at_least": 124000, "ram_largest_min_at_least": 83000, "ram_free_drift_at_most": 512},
   "steps": [
     {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
       {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
