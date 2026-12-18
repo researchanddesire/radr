@@ -114,6 +114,7 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `boot-menu` | power on, Bluetooth start, device search with nothing in range, the empty device list, main menu, one row down and up | about 14 s |
 | `menu-walk` | to the main menu, into Settings, down and up its rows, back, battery at 12 % | about 32 s |
 | `device-scan` | three device searches: at power on, Retry on the empty list, and from the main menu's OSSM row | about 30 s |
+| `back-during-redraw` | Settings, the dial turned quickly, Back while the list is still being redrawn; the main menu and the low-battery icon must still be drawn | about 25 s |
 
 Each built-in scenario also expects at least 60,000 bytes of free internal RAM at its lowest
 (measured 73,868 to 73,896 on staging `d26711f`, locally and on GitHub's runners) and a largest block
@@ -293,19 +294,21 @@ two about 3 minutes each; a workflow run took 10.5 minutes from start to finish,
 
 ## Findings kept as scenarios
 
-Both were seen in the emulator on staging `d26711f` and not yet tried on a unit.
+Seen in the emulator on staging `d26711f` and not yet tried on a unit.
 
 - `scenarios/findings/shoulder-tab-dial.scenario.json`: on the main menu with no OSSM connected, a
   shoulder button switches to the OSSM tab ("No OSSM connected"), and one detent of the right dial
   then ends in a panic: `drawMenuFrame` reads `activeMenu`, which that tab switch set to null
   (`src/pages/menus.cpp`).
-- `scenarios/findings/back-during-redraw.scenario.json`: in Settings the dial is turned quickly and
-  Back is pressed while the list is still being redrawn. `stopMenuTask` waits 100 ms for the menu
-  task and then deletes it; the main menu is never drawn after that and the screen keeps half a
-  Settings list, while the heartbeat reports `main_menu: true`. A deleted task that still holds the
-  display mutex would explain it; that was not confirmed. In the emulator one redraw of a list takes
-  about a second of firmware time, which makes this easy to hit; how long it takes on a unit decides
-  whether a user can.
+
+Fixed, and now a built-in scenario:
+
+- `back-during-redraw`: in Settings the dial is turned quickly and Back is pressed while the list is
+  still being redrawn. `stopMenuTask` waited 100 ms for the menu task and then deleted it while it
+  held the display mutex in the middle of a row; every later draw timed out on that mutex, so the
+  screen kept half a Settings list while the heartbeat reported `main_menu: true` (rad-app#3481). A
+  drawing task is now removed only between two drawing steps (`src/utils/drawTaskStop.h`). In the
+  emulator one row takes about 200 ms of firmware time, which made this easy to hit.
 
 ## Known limits
 

@@ -56,7 +56,7 @@ python3 software/scripts/emulator/radr_emu.py run --ref <ref> --scenario menu-wa
 python3 software/scripts/emulator/radr_emu.py check /tmp/runs/mine
 ```
 
-- Scenarios: `boot-menu` (short), `menu-walk`, `device-scan`; or a path to a `*.scenario.json`.
+- Scenarios: `boot-menu` (short), `menu-walk`, `device-scan`, `back-during-redraw`; or a path to a `*.scenario.json`.
 - Add `--tasks` only when RAM by owning task is the question; it takes longer.
 - Exit code 0 is pass, 1 fail (panic, restart, watchdog or brownout reset, stack overflow, failed
   allocation or task creation, boot block below the firmware's budget, unmet `expect`), 2 incomplete
