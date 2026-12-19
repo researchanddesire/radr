@@ -2,6 +2,7 @@
 #include "services/hardwareHealth.h"
 #include "menus.h"
 #include "utils/psramTask.h"
+#include "utils/stopDrawTask.h"
 
 #include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
@@ -424,23 +425,16 @@ void drawMenuTask(void *pvParameters) {
 void stopMenuTask() {
     // If an existing task is running, request cooperative exit and wait
     if (menuTaskHandle != NULL) {
-        menuTaskExitRequested = true;
         // Called from the menu task itself: it exits on its own. Waiting
         // here would wait on ourselves.
-        if (xTaskGetCurrentTaskHandle() == menuTaskHandle) return;
-        const TickType_t waitStart = xTaskGetTickCount();
-        const TickType_t waitTimeout = pdMS_TO_TICKS(100);
-        while (menuTaskHandle != NULL &&
-               (xTaskGetTickCount() - waitStart) < waitTimeout) {
-            vTaskDelay(1);
+        if (xTaskGetCurrentTaskHandle() == menuTaskHandle) {
+            menuTaskExitRequested = true;
+            return;
         }
-        // If still not null after timeout, force cleanup
-        if (menuTaskHandle != NULL) {
-            TaskHandle_t stuck = menuTaskHandle;
-            menuTaskHandle = NULL;
-            vTaskSuspend(stuck);
-            deletePsramTask(stuck);
-        }
+        // A task still in a redraw after the wait is removed between two
+        // rows, never while it holds the display (utils/drawTaskStop.h).
+        stopDrawTask(menuTaskHandle, menuTaskExitRequested, 100,
+                     "drawMenuTask");
     }
     menuTaskExitRequested = false;
 }
@@ -575,20 +569,8 @@ void drawDeviceListTask(void *pvParameters) {
 
 void drawDeviceListMenu() {
     // Stop any existing device list task
-    if (deviceListTaskHandle != NULL) {
-        deviceListTaskExitRequested = true;
-        const TickType_t waitStart = xTaskGetTickCount();
-        const TickType_t waitTimeout = pdMS_TO_TICKS(50);
-        while (deviceListTaskHandle != NULL &&
-               (xTaskGetTickCount() - waitStart) < waitTimeout) {
-            vTaskDelay(1);
-        }
-        if (deviceListTaskHandle != NULL) {
-            vTaskSuspend(deviceListTaskHandle);
-            deletePsramTask(deviceListTaskHandle);
-            deviceListTaskHandle = NULL;
-        }
-    }
+    stopDrawTask(deviceListTaskHandle, deviceListTaskExitRequested, 50,
+                 "drawDeviceListTask");
     
     deviceListTaskExitRequested = false;
     

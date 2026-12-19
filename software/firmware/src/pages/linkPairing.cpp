@@ -17,6 +17,7 @@
 #include "services/linkPairing.h"
 #include "utils/passkeyEntry.h"
 #include "utils/psramTask.h"
+#include "utils/stopDrawTask.h"
 
 const TextPage ossmLinkPairPage = {
     .title = "Pair with OSSM",
@@ -143,19 +144,7 @@ void drawDigits(const PasskeyEntry &shown) {
 }
 
 void stopPageTask() {
-    if (pageTaskHandle == nullptr) return;
-    pageTaskExitRequested = true;
-    const TickType_t waitStart = xTaskGetTickCount();
-    while (pageTaskHandle != nullptr &&
-           (xTaskGetTickCount() - waitStart) < pdMS_TO_TICKS(200)) {
-        vTaskDelay(1);
-    }
-    if (pageTaskHandle != nullptr) {
-        TaskHandle_t stuck = pageTaskHandle;
-        pageTaskHandle = nullptr;
-        vTaskSuspend(stuck);
-        deletePsramTask(stuck);
-    }
+    stopDrawTask(pageTaskHandle, pageTaskExitRequested, 200, "linkCode");
     pageTaskExitRequested = false;
 }
 

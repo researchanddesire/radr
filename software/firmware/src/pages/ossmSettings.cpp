@@ -23,6 +23,7 @@
 #include "menus.h"
 #include "pages/TextPages.h"
 #include "utils/psramTask.h"
+#include "utils/stopDrawTask.h"
 
 // Defined in remote.cpp
 extern void fireStateMachineDoneEvent();
@@ -89,19 +90,8 @@ namespace ossmSettings {
         // ------------------------------------------------------------------
 
         void stopPageTask() {
-            if (pageTaskHandle == nullptr) return;
-            pageTaskExitRequested = true;
-            const TickType_t waitStart = xTaskGetTickCount();
-            while (pageTaskHandle != nullptr &&
-                   (xTaskGetTickCount() - waitStart) < pdMS_TO_TICKS(200)) {
-                vTaskDelay(1);
-            }
-            if (pageTaskHandle != nullptr) {
-                TaskHandle_t stuck = pageTaskHandle;
-                pageTaskHandle = nullptr;
-                vTaskSuspend(stuck);
-                deletePsramTask(stuck);
-            }
+            stopDrawTask(pageTaskHandle, pageTaskExitRequested, 200,
+                         "ossmSettings");
             pageTaskExitRequested = false;
         }
 

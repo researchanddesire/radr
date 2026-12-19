@@ -129,12 +129,13 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - The RADR pins rad-ble by full commit hash in `platformio.ini`. From rad-ble 2.0.0 direct OTA installs only signed releases: `Config::otaVerification` names hardware variant `default` and the build's own track (`directOta::verificationTrack`). Never define `RADBLE_ALLOW_UNSIGNED_OTA` in a staging or production profile.
 - Staging and production builds never offer the RAD BLE direct OTA channels (`CHANNEL_APPLICATION_OTA`, `CHANNEL_FILESYSTEM_OTA`); they update only over Wi-Fi from the dashboard. Only development builds (track `dev`) keep them (`src/services/directOtaPolicy.h`, `test_direct_ota_policy`). Do not turn them back on for a release track without AJ's approval.
 - Never commit credentials, local build products, or generated secrets.
+- Stop a drawing task from another task only through `stopDrawTask` (`src/utils/stopDrawTask.h`): it asks the task to leave, and removes one that is still in a redraw only between two drawing steps. Never suspend or delete a task that may hold `displayMutex`; the mutex is then never given back and nothing is drawn again (rad-app#3481). Keep each hold of `displayMutex` to one drawing step.
 
 ## PR hardware validation
 
 - PRs into `staging` or `main` that change the firmware directory, or the validation tooling (`software/scripts/hil/`, `pr-firmware.yml`, `hardware-run.yml`, `.github/scripts/hil_evidence.py`), build every hardware variant and run the exact staging bundle for the PR merge SHA on the shared Test Rig. Other PRs skip both; `Build validation` and `Hardware validation` then pass without work.
 - `PR target policy`, `Build validation` and `Hardware validation` are required on `staging` and `main`.
-- The rig records the product's camera for the whole run; `Hardware evidence` comments on the PR with each device's video and result, pass or fail. Video never decides a result.
+- The rig records the product's camera for the whole run; `Hardware evidence` comments on the PR with each device's video and result, pass or fail, and the result of every named step of the run, so a failure says which part failed. A picture decides one thing only: an OSSM run fails when nothing ever appeared on its controller's screen, unless the rig's host-only camera settings waive that for a screen that is out of order.
 - Merging a firmware change into `main` allocates the next version and publishes a signed candidate through `publish_firmware.yml`; staging merges do not.
 - Firmware bundles and hardware evidence are Actions artifacts, never tracked files.
 - The reviewed harness and fixture inventory live outside the runner work directory.

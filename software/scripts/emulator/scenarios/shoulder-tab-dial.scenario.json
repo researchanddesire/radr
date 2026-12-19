@@ -2,9 +2,9 @@
   "schema": "rad-scenario/1",
   "id": "shoulder-tab-dial",
   "name": "Shoulder button, then the dial",
-  "description": "On the main menu with no OSSM connected: a shoulder button switches to the OSSM tab (\"No OSSM connected\"), then the right dial turns one detent. Kept outside the scenarios CI plays, because today's firmware does not survive it.",
+  "description": "On the main menu with no OSSM connected: a shoulder button switches to the OSSM tab (\"No OSSM connected\"), then the right dial turns one detent. The remote must stay up on that tab: the dial once made drawMenuFrame read the null activeMenu the tab switch had set, and the remote restarted (rad-app#3472).",
   "limits": {"firmware_ms": 60000, "wall_s": 1500},
-  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu"]},
+  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu"], "ram_free_min_at_least": 60000, "ram_largest_min_at_least": 24576},
   "steps": [
     {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
       {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
