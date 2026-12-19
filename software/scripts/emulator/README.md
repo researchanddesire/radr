@@ -115,6 +115,7 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `menu-walk` | to the main menu, into Settings, down and up its rows, back, battery at 12 % | about 32 s |
 | `device-scan` | three device searches: at power on, Retry on the empty list, and from the main menu's OSSM row | about 30 s |
 | `back-during-redraw` | Settings, the dial turned quickly, Back while the list is still being redrawn; the main menu and the low-battery icon must still be drawn | about 25 s |
+| `shoulder-tab-dial` | to the main menu with no OSSM connected, a shoulder button to the OSSM tab ("No OSSM connected"), then one detent of the right dial; the remote must not restart | about 15 s |
 
 Each built-in scenario also expects at least 60,000 bytes of free internal RAM at its lowest
 (measured 73,868 to 73,896 on staging `d26711f`, locally and on GitHub's runners) and a largest block
@@ -294,15 +295,14 @@ two about 3 minutes each; a workflow run took 10.5 minutes from start to finish,
 
 ## Findings kept as scenarios
 
-Seen in the emulator on staging `d26711f` and not yet tried on a unit.
+None at the moment: every finding so far has been fixed and is a built-in scenario.
 
-- `scenarios/findings/shoulder-tab-dial.scenario.json`: on the main menu with no OSSM connected, a
-  shoulder button switches to the OSSM tab ("No OSSM connected"), and one detent of the right dial
-  then ends in a panic: `drawMenuFrame` reads `activeMenu`, which that tab switch set to null
-  (`src/pages/menus.cpp`).
+Fixed, and now built-in scenarios:
 
-Fixed, and now a built-in scenario:
-
+- `shoulder-tab-dial`: on the main menu with no OSSM connected, a shoulder button switches to the OSSM
+  tab ("No OSSM connected"), and one detent of the right dial then ended in a panic: `drawMenuFrame`
+  read `activeMenu`, which that tab switch had set to null (`src/pages/menus.cpp`, rad-app#3472). The
+  dial now does nothing on that tab.
 - `back-during-redraw`: in Settings the dial is turned quickly and Back is pressed while the list is
   still being redrawn. `stopMenuTask` waited 100 ms for the menu task and then deleted it while it
   held the display mutex in the middle of a row; every later draw timed out on that mutex, so the
