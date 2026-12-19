@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "utils/psramTask.h"
+#include "utils/stopDrawTask.h"
 #include "controller.h"
 #include <components/TextButton.h>
 #include <constants.h>
@@ -23,19 +24,10 @@ void stopControllerTask()
     // Called from the controller task itself: it exits at the top of its
     // loop. Waiting here would wait on ourselves.
     if (xTaskGetCurrentTaskHandle() == controllerTaskHandle) return;
-    const TickType_t waitStart = xTaskGetTickCount();
-    while (controllerTaskHandle != nullptr &&
-           (xTaskGetTickCount() - waitStart) < pdMS_TO_TICKS(300)) {
-        vTaskDelay(1);
-    }
-    if (controllerTaskHandle != nullptr) {
-        // Task did not exit cooperatively; force it and clean up its objects.
-        TaskHandle_t stuck = controllerTaskHandle;
-        controllerTaskHandle = nullptr;
-        vTaskSuspend(stuck);
-        deletePsramTask(stuck);
+    if (stopDrawTask(controllerTaskHandle, controllerExitRequested, 300,
+                     "drawControllerTask")) {
+        // Task did not exit cooperatively; clean up its objects.
         if (device != nullptr) device->clearDisplayObjects();
-        ESP_LOGW(TAG, "Controller task force-stopped");
     }
     controllerExitRequested = false;
 }

@@ -2,9 +2,9 @@
   "schema": "rad-scenario/1",
   "id": "back-during-redraw",
   "name": "Back during a redraw",
-  "description": "Settings, the right dial turned quickly down and up its rows, and the left button (back) while the list is still being redrawn. In the emulator the main menu is then never drawn: the screen keeps half a Settings list. Kept outside the scenarios CI plays.",
+  "description": "Settings, the right dial turned quickly down and up its rows, and the left button (back) while the list is still being redrawn. The main menu must be drawn after that, and the low-battery icon after it: a menu task deleted while it held the display mutex once left the screen with half a Settings list (rad-app#3481).",
   "limits": {"firmware_ms": 120000, "wall_s": 1500},
-  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "settings menu"], "screen_last_change_ms_at_least": 21500},
+  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "settings menu"], "screen_last_change_ms_at_least": 21500, "ram_free_min_at_least": 60000, "ram_largest_min_at_least": 24576},
   "steps": [
     {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
       {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
