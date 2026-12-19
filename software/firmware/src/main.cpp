@@ -152,6 +152,7 @@ void setup() {
                 underCenterBtn.tick();
                 underRightBtn.tick();
                 serviceSetupPortal();
+                serviceScanTimeout();
             }
         },
         "buttonTask", 6 * configMINIMAL_STACK_SIZE, NULL,

@@ -4,7 +4,7 @@
   "name": "Menu walk",
   "description": "From the empty device list to the main menu, into Settings, down and up its rows with the right dial at an unhurried pace, back with the left button once the list has been drawn, then the battery falls to 12 % on the main menu. The menus a user moves through with no OSSM in range.",
   "limits": {"firmware_ms": 120000, "wall_s": 1500},
-  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "settings menu"], "ram_free_min_at_least": 60000, "ram_largest_min_at_least": 24576},
+  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "settings menu"], "ram_free_min_at_least": 100000, "ram_largest_min_at_least": 60000},
   "steps": [
     {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
       {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}

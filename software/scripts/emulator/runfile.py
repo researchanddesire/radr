@@ -20,6 +20,8 @@ ENVELOPE_KEYS = ("schema", "product", "variant", "source", "scenario", "emulator
 SUMMARY_KEYS = ("duration_ms", "ram_free_min", "ram_largest_min", "ram_min_since_boot", "psram_free_min",
                 "screen_last_change_ms", "boot_free", "boot_largest_block", "failed_allocs", "restarts", "panics", "milestones",
                 "stack_peaks", "verdict", "notes")
+# The event a scenario's "measure" action leaves (gdbside/scenario.py).
+MEASURE = "measure: "
 # Build flags whose values are credentials, in whatever platformio.ini holds today or later.
 SECRET_FLAG = r"[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|USERNAME|API_KEY|PRIVATE_KEY|PSK)[A-Z0-9_]*"
 WARN_BYTES, MAX_BYTES = 1 << 20, 8 << 20
@@ -95,6 +97,28 @@ def scrub(obj, needles):
 
 
 # ------------------------------------------------------------------ summary ----
+def _nearest(rows, t):
+    """The row sampled closest to firmware time t."""
+    return min(rows, key=lambda r: abs(r[0] - t), default=None)
+
+
+def measures(d):
+    """Free internal RAM at each `measure` of the scenario.
+
+    -> [[name, t, free, largest block, free blocks]]: free from the 4 Hz
+    samples, the other two from the 1 Hz heap walk (None without one).
+    """
+    out = []
+    for e in d.get("events", []):
+        if not e.get("msg", "").startswith(MEASURE):
+            continue
+        ram = _nearest(d.get("ram", []), e["t"])
+        heap = _nearest(d.get("heap", []), e["t"])
+        out.append([e["msg"][len(MEASURE):], e["t"], ram[1] if ram else None,
+                    heap[2] if heap else None, heap[3] if heap and len(heap) > 3 else None])
+    return out
+
+
 def summarize(d, facts, result, scenario=None, mode="recorded"):
     """The numbers a reviewer compares between two builds, and a verdict.
 
@@ -143,6 +167,12 @@ def summarize(d, facts, result, scenario=None, mode="recorded"):
             if t["name"] not in peaks or t["hwm"] > peaks[t["name"]][0]:
                 peaks[t["name"]] = [t["hwm"], t["stack"]]
     s["stack_peaks"] = peaks if recorded else None
+    # A loop that leaks does not show in a low-water mark until it has run for hours. Scenarios
+    # that repeat an action measure at the same point of two rounds; the drift is what the
+    # rounds in between cost and never gave back.
+    s["measures"] = measures(d)
+    held = [m[2] for m in s["measures"] if m[2] is not None]
+    s["ram_free_drift"] = held[0] - held[-1] if len(held) >= 2 else None
 
     findings = []
     if s["panics"]:
@@ -179,7 +209,10 @@ def summarize(d, facts, result, scenario=None, mode="recorded"):
         else:
             have = s.get(name)
         if not isinstance(have, (int, float)):
-            notes.append(f"expect.{key}: {name} was not recorded")
+            # A run that ended before its measures is incomplete; one that finished without
+            # the figure its scenario expects has not shown what it was written to show.
+            (findings if name == "ram_free_drift" and result.get("finished") else notes).append(
+                f"expect.{key}: {name} was not recorded")
         elif (op == "at_least" and have < want) or (op == "at_most" and have > want):
             findings.append(f"{name} is {round(have, 1):,}, expected {op.replace('_', ' ')} {want:,}")
     outcome = result.get("outcome", "")
@@ -313,6 +346,7 @@ def check_file(path, needles=None):
 METRICS = [("duration_ms", "Duration (ms)"), ("ram_free_min", "Free RAM, lowest (B)"),
            ("ram_largest_min", "Largest block, lowest (B)"), ("boot_free", "Free RAM after BLE init (B)"),
            ("boot_largest_block", "Largest block after BLE init (B)"),
+           ("ram_free_drift", "Free RAM lost from first to last measure (B)"),
            ("psram_free_min", "Free PSRAM, lowest (B)"), ("failed_allocs", "Failed allocations"),
            ("restarts", "Restarts"), ("panics", "Panics"), ("verdict", "Verdict")]
 
@@ -374,14 +408,15 @@ def summary_markdown(entries, base=None, title="Emulator runs"):
 
     lines = [f"### {title}", "",
              "| Scenario | Verdict | Firmware time | Free RAM low | Largest block low | Largest block after BLE init | "
-             "Free PSRAM low | Failed allocs | Fullest stack | Emulator time |",
-             "|---|---|---:|---:|---:|---:|---:|---:|---|---:|"]
+             "RAM lost over the rounds | Free PSRAM low | Failed allocs | Fullest stack | Emulator time |",
+             "|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|"]
     for e in entries:
         s = e["summary"]
         wall = e.get("wall_s")
         lines.append(
             f"| {e['scenario']} | {s['verdict']} | {s['duration_ms'] / 1000:.1f} s | {cell(e, 'ram_free_min')} | "
-            f"{cell(e, 'ram_largest_min')} | {cell(e, 'boot_largest_block')} | {cell(e, 'psram_free_min')} | "
+            f"{cell(e, 'ram_largest_min')} | {cell(e, 'boot_largest_block')} | {_fmt(s.get('ram_free_drift'))} | "
+            f"{cell(e, 'psram_free_min')} | "
             f"{cell(e, 'failed_allocs')} | {worst_stack(s)} | {f'{wall / 60:.1f} min' if wall else '–'} |")
     lines.append("")
     if base:
@@ -390,6 +425,8 @@ def summary_markdown(entries, base=None, title="Emulator runs"):
         lines.append("Bytes.")
     lines.append(f"Free RAM low is the internal heap's low-water mark; the firmware needs {BOOT_BUDGET:,} bytes "
                  "in one block after BLE init (RADR_MIN_LARGEST_BLOCK).")
+    lines.append("RAM lost over the rounds is free RAM at a scenario's first `measure` minus its last "
+                 "(the soak scenarios); a leak shows there long before it shows in a low-water mark.")
     lines.append("Emulator figures compare builds; they are not what a real RADR reports "
                  "(no radio traffic, no TLS, no OSSM on the other end).")
     for e in entries:
