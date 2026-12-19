@@ -88,6 +88,15 @@ what is not there.
 The ELF and the flash image hold the build's settings. They stay in the build folder: never commit
 or upload them.
 
+`build` also checks the build folder's copy of the ELF for one thing the debugger trips over. The
+Xtensa toolchain at times gives an inlined call that holds no code a length of -1 in the debug info
+(`DW_AT_high_pc` 0xffffffff). GDB then takes every address above its start, in any source file, for a
+part of that call: a look-up of a name from there takes about a minute and call sites get the wrong
+names (the Lockbox's runs crawled this way, 65 firmware seconds in 25 minutes). `build` sets such a
+length to zero (`debuginfo.py`) and writes how many it found to `build.json` (`debug_info_repairs`),
+with a `debug info:` line in its output; a folder from before is checked at its next run. The image
+that is flashed holds no debug info, so nothing about the firmware changes.
+
 ## Run a scenario
 
 ```bash
@@ -316,6 +325,10 @@ With `--tasks`, each allocation keeps the eight innermost frames of its call cha
 own wrappers take the first four or five, so `RADR_EMU_BT_DEPTH=16` in the environment is what
 shows who asked for the memory; the debugger unwinds every frame, so it is slower again.
 
+A run that crawls instead, with stalls of about a minute or a short scenario that runs into its wall
+time limit, is the debugger and not the firmware: look for a `debug info:` line in the build's output
+("Build a commit").
+
 ## Findings kept as scenarios
 
 None at the moment: every finding so far has been fixed and is a built-in scenario.
@@ -356,9 +369,10 @@ Fixed, and now built-in scenarios:
 | --- | --- |
 | `radr_emu.py` | the command line |
 | `build.py`, `emulator.py` | builds and flash images; one QEMU + GDB session |
+| `debuginfo.py` | sets a block with a negative length in the build folder's ELF debug info to zero |
 | `pack.py`, `runfile.py` | raw records to run file; summary, verdict, check, compare |
 | `gdbside/driver.py` | runs inside GDB: installs the stand-ins, runs the firmware, writes `result.json` |
 | `gdbside/world.py`, `stubs.py`, `fake_hci.py` | the stand-ins |
 | `gdbside/scenario.py`, `taskrec.py` | the scenario engine; the task, stack and heap recorder |
 | `scenarios/`, `stubs-radr.json` | scenario files; the list of early returns |
-| `test_*.py` | unit tests of the scenario engine, packing and run files (no QEMU needed) |
+| `test_*.py` | unit tests of the scenario engine, packing, run files and the debug info repair (no QEMU needed) |
