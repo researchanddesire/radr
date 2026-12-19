@@ -120,11 +120,12 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `menu-soak` | memory test: four round trips between the main menu and Settings; free RAM measured after the first and after the fourth | about 70 s |
 
 `boot-menu`, `menu-walk`, `device-scan`, `search-soak` and `menu-soak` also expect at least
-100,000 bytes of free internal RAM at their lowest and a largest block that never falls below
-60,000 (measured 117,192 and 76,552 in each of them on the build that built the page texts once,
-halved the RAD BLE request queues and ended a device search without a task of its own; staging
-before it, `5b35a56`, measured 73,896 and 33,284). The floors are there to hold that gain: 25 KB of
-it was seven pages of text defined in a header and so built again in each of the 21 files that
+124,000 bytes of free internal RAM at their lowest and a largest block that never falls below
+83,000 (measured 140,832 and 99,860 in each of them with NimBLE's pools and tables in PSRAM).
+Before that the same five measured 117,192 and 76,552, on the build that built the page texts
+once, halved the RAD BLE request queues and ended a device search without a task of its own, and
+73,896 and 33,284 on staging `5b35a56` before it. The floors are there to hold those gains: 25 KB
+was seven pages of text defined in a header and so built again in each of the 21 files that
 included it, which no review had noticed. `back-during-redraw` and `shoulder-tab-dial` keep the
 floors they were written with (60,000 free and a largest block of 24,576, the firmware's own
 budget).

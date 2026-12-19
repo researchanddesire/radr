@@ -4,7 +4,7 @@
   "name": "Search soak",
   "description": "Seven device searches in a row with nothing in range: the one at power on, then Retry on the empty list six times. Free RAM is measured on the list after the second search and after the seventh; what the five searches in between cost and did not give back is the drift. A memory test: a search that leaks, or leaves its memory in pieces, fails here.",
   "limits": {"firmware_ms": 150000, "wall_s": 1800},
-  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list"], "ram_free_min_at_least": 100000, "ram_largest_min_at_least": 60000, "ram_free_drift_at_most": 512},
+  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list"], "ram_free_min_at_least": 124000, "ram_largest_min_at_least": 83000, "ram_free_drift_at_most": 512},
   "steps": [
     {"after": "device list", "chapter": "Search 1", "timeout_ms": 15000, "do": [
       {"at": 1500, "press": "middle", "label": "middle button: Retry", "retry_until": "device search"}
