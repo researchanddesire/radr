@@ -66,6 +66,9 @@ python3 software/scripts/emulator/radr_emu.py check /tmp/runs/mine
 - A scenario takes 5 to 10 times its firmware time: about 90 s for `boot-menu`, 3 to 5 minutes for
   the others, more on a busy machine.
 - When a run stops early, read `gdb.log` in the raw folder the command printed.
+- When a run crawls (stalls of about a minute, a short scenario that runs into its wall time
+  limit), suspect what the debugger reads before the firmware: `build` repairs a block with a negative
+  length in the ELF's debug info (`debuginfo.py`, "Build a commit" in the README) and logs it when it does.
 
 ## 4. Compare two builds
 
