@@ -5,6 +5,11 @@
     "stands_in_for": "PLL calibration (QEMU never reports it done; the USB serial/JTAG monitor, Wi-Fi and Bluetooth ask for it)"
   },
   {
+    "function": "adc_hw_calibration",
+    "returns": null,
+    "stands_in_for": "ADC self-calibration at start-up (an ESP-IDF constructor, linked since FastLED 3.10.10 brought in the ADC one-shot driver; QEMU's ADC never finishes the calibration reads)"
+  },
+  {
     "function": "CFastLED::show",
     "returns": null,
     "stands_in_for": "RMT (the three RGB LEDs)"

@@ -295,6 +295,7 @@ uses is replaced from the debugger:
 | Octal PSRAM (N16R8) | QEMU's own PSRAM model in octal mode: `-m 8M -global driver=ssi_psram,property=is_octal,value=true`. The firmware's PSRAM start-up then runs unchanged and finds 8 MB. No stub |
 | Console | UART0 (the build has `ARDUINO_USB_CDC_ON_BOOT=0`), written to `serial.log` |
 | System PLL | `rtc_clk_bbpll_configure` returns at once: QEMU never reports the calibration as done |
+| ADC calibration | `adc_hw_calibration`, an ESP-IDF start-up constructor that FastLED's ADC one-shot code links in (FastLED 3.10.10), returns at once: QEMU's ADC never finishes its calibration reads. Nothing in the firmware reads the ADC |
 | Flash reads | QEMU answers the firmware's quad-I/O reads two bytes late. `esp_flash_read` of a data partition (NVS, OTA data, LittleFS, core dump) is answered from the flash image QEMU works on. Reads of the application partitions are left as they are: see "Known limits" |
 | Buttons under the screen | each `OneButton`'s pressed level is set, so its own debounce and click logic run |
 | Shoulder buttons | `digitalRead()` calls in `drawMenuTask` and `drawControllerTask` are answered: high, low while pressed |

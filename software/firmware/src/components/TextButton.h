@@ -11,8 +11,10 @@
 #include "../services/display.h"
 #include "text_fit_logic.h"
 
-// Special constant to indicate no pin assignment (visual-only button)
-#define NO_PIN 255
+// Special constant to indicate no pin assignment (visual-only button).
+// FastLED 3.10.10 declares a constant named NO_PIN (a macro before), so this
+// macro has a name of its own.
+#define TEXT_BUTTON_NO_PIN 255
 
 class TextButton : public DisplayObject
 {
@@ -84,7 +86,7 @@ public:
         bool stateChanged = false;
         
         // Only check pin state if a valid pin is assigned
-        if (buttonPin != NO_PIN) {
+        if (buttonPin != TEXT_BUTTON_NO_PIN) {
             currentState = digitalRead(buttonPin) == LOW;
             stateChanged = currentState != lastButtonState;
         }
@@ -101,7 +103,7 @@ public:
         bool currentState = false;
         
         // Only check pin state if a valid pin is assigned
-        if (buttonPin != NO_PIN) {
+        if (buttonPin != TEXT_BUTTON_NO_PIN) {
             currentState = digitalRead(buttonPin) == LOW;
         }
         
