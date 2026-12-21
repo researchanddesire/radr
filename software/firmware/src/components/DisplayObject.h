@@ -10,6 +10,12 @@ class DisplayObject {
     bool isDirty = false;
     long lastDrawTime = 0;
 
+    // For a draw() that did not get displayMutex: the next tick draws again.
+    void drawAgain() { missedDraw = true; }
+
+  private:
+    bool missedDraw = false;
+
   public:
     DisplayObject(int16_t x, int16_t y, int16_t width, int16_t height)
         : x(x), y(y), width(width), height(height) {}
@@ -31,7 +37,9 @@ class DisplayObject {
         if (!isDirty) {
             return;
         }
+        missedDraw = false;
         draw();
+        if (missedDraw) return;
 
         isFirstDraw = false;
         isDirty = false;

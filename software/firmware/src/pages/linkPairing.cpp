@@ -157,6 +157,7 @@ void codeTask(void *) {
                           kButtonY);
 
     bool drawn = false;
+    bool pageShown = false;
     PasskeyEntry last;
     long lastCounts = rightEncoder.readEncoder();
     while (stateMachine->is("ossm_link_code"_s) && !pageTaskExitRequested) {
@@ -181,6 +182,8 @@ void codeTask(void *) {
                                : "Next");
         backButton.tick();
         nextButton.tick();
+        if (!pageShown) tft.endPage();
+        pageShown = true;
         vTaskDelay(pdMS_TO_TICKS(16));
     }
     pageTaskHandle = nullptr;

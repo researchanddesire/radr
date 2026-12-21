@@ -196,7 +196,11 @@ bool Device::connectSteps() {
 
     linkCheck = LinkCheck::Ready;
     updateStatusText("Initializing connection...");
-    vTaskDelay(pdMS_TO_TICKS(1000));
+    // The radio does not connect while it searches; the search that found
+    // this device may still be ending.
+    NimBLEScan *scan = NimBLEDevice::getScan();
+    for (int waited = 0; waited < 1000 && scan->isScanning(); waited += 10)
+        vTaskDelay(pdMS_TO_TICKS(10));
     if (aborted) return false;
 
     NimBLEClient *client = nullptr;

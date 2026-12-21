@@ -63,18 +63,19 @@ class StateIcon {
             return;
         }
 
-        if (xSemaphoreTake(displayMutex, 100) == pdTRUE) {
-            // Clear the icon area
-            display->fillRect(x, y, width, height, ST77XX_BLACK);
+        // Not drawn: the next look at the state tries again.
+        if (xSemaphoreTake(displayMutex, 100) != pdTRUE) return;
 
-            // Draw the bitmap directly
-            display->drawBitmap(x, y, currentFrame, width, height, color);
+        // Clear the icon area
+        display->fillRect(x, y, width, height, ST77XX_BLACK);
 
-            if (showStatusDot) {
-                drawStatusDot(display);
-            }
-            xSemaphoreGive(displayMutex);
+        // Draw the bitmap directly
+        display->drawBitmap(x, y, currentFrame, width, height, color);
+
+        if (showStatusDot) {
+            drawStatusDot(display);
         }
+        xSemaphoreGive(displayMutex);
 
         // Update cached state
         lastFrame = currentFrame;

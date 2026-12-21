@@ -10,9 +10,14 @@
 #include <constants/Sizes.h>
 #include <qrcode.h>
 
-// Draw the vertical scrollbar for menus
-void drawScrollBar(int currentOption, int numOptions);
+// The vertical scrollbar for menus; for a caller that holds displayMutex.
+void paintScrollBar(int currentOption, int numOptions);
+
+// Empty the page, or the whole screen. The page before stays on the panel
+// until the new one is drawn (FrameDisplay::beginPage()); a page drawn in
+// several steps calls tft.endPage() after the last one.
 void clearPage(bool clearStatusbar = false);
+void clearScreen();
 
 // Where drawQRCode puts the code: a light square (the symbol and its quiet
 // zone) whose right edge is at x and top row at y, as large as fits maxWidth

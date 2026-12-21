@@ -1263,7 +1263,7 @@ class OSSM : public Device {
             if (count > 3 && shown[i] == RightSetting::Sensation) {
                 label = rightInfo(shown[i]).dialLabel;
             }
-            rightTabs[i] = draw<TextButton>(label, NO_PIN, i * tabWidth, tabY,
+            rightTabs[i] = draw<TextButton>(label, TEXT_BUTTON_NO_PIN, i * tabWidth, tabY,
                                             tabWidth, tabHeight);
         }
 
