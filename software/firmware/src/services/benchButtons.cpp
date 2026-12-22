@@ -102,6 +102,24 @@ void disconnectDevice() {
     Serial.printf("RADR_BENCH disconnect %s\n", handled ? "handled" : "ignored");
 }
 
+// What going out of range does to the other side: the link stops without a
+// goodbye. The Bluetooth host starts again (its reset ends every link in
+// silence), the remote runs on and still knows the device, so the next
+// connection to it is the short one.
+void away() {
+    const unsigned links = NimBLEDevice::getConnectedClients().size();
+    Serial.printf("RADR_BENCH away %u\n", links);
+    ble_hs_sched_reset(BLE_HS_ECONTROLLER);
+}
+
+// The packet size both sides agreed on.
+void packet() {
+    const auto clients = NimBLEDevice::getConnectedClients();
+    Serial.printf("RADR_BENCH packet %u of %u\n",
+                  clients.empty() ? 0U : static_cast<unsigned>(clients.front()->getMTU()),
+                  static_cast<unsigned>(clients.size()));
+}
+
 }  // namespace
 
 bool command(const char* text) {
@@ -121,6 +139,10 @@ bool command(const char* text) {
         link();
     } else if (argument(text, "bench-disconnect")) {
         disconnectDevice();
+    } else if (argument(text, "bench-away")) {
+        away();
+    } else if (argument(text, "bench-packet")) {
+        packet();
     } else {
         return false;
     }
