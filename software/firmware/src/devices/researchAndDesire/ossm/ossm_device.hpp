@@ -263,7 +263,8 @@ class OSSM : public Device {
             .x = 0 + 5,
             .y = (int16_t)(Display::PageY +
                            35),      // Both dials aligned 10px lower
-            .mapToLeftLed = true});  // Map to left LED
+            .mapToLeftLed = true,  // Map to left LED
+            .writer = knob::Writer::Device});  // setSpeed
 
         // Set the left encoder dial color to purple (always active since it
         // only has one parameter)
@@ -704,6 +705,9 @@ class OSSM : public Device {
     // Each setter reads and clears its dial's moved flag on every call, and
     // sends only what ossm_command::shouldWriteSetting allows: a new whole
     // percent, or the same one turned against the dial's end stop (radr#134).
+    // `settings` holds what the OSSM was last sent, or reported itself, so on
+    // the control screens only the setters write it from a dial
+    // (knob::Writer::Device).
     bool setSpeed(int speed) {
         if (!ossm_command::shouldWriteSetting(speed, settings.speed,
                                               hasLeftEncoderChanged(true))) {
@@ -1133,7 +1137,8 @@ class OSSM : public Device {
                                .focusedIndex = &this->leftFocusedIndex,
                                .x = 0 + 5,
                                .y = (int16_t)(Display::PageY + 35),
-                               .mapToLeftLed = true});
+                               .mapToLeftLed = true,
+                               .writer = knob::Writer::Device});  // setSpeed
 
         if (leftEncoderDial) {
             std::vector<uint16_t> leftColors = {Colors::speed};
@@ -1303,7 +1308,8 @@ class OSSM : public Device {
             .y = (int16_t)(Display::PageY +
                            35),  // Both dials aligned 10px lower
             .mapToRightLed = true,  // Map to right LED
-            .offAtMax = rightInfo(RightSetting::Force).dialLabel});
+            .offAtMax = rightInfo(RightSetting::Force).dialLabel,
+            .writer = knob::Writer::Device});  // onRightEncoderChange
         updateEncoderDialColors();
     }
 
