@@ -1,0 +1,274 @@
+#include <unity.h>
+
+#include <vector>
+
+#include "devices/dglab/coyotePlayer.h"
+#include "devices/dglab/estimLimits.h"
+#include "suites.h"
+
+// One connection as the device class uses it: the rules and the link together,
+// with a Coyote that answers. The first three are the last three of the
+// dashboard's link.spec.ts.
+
+using namespace coyote;
+using namespace estim;
+
+namespace {
+
+constexpr Task kEveryTask[] = {Task::Buttons, Task::Knobs, Task::Screen};
+
+// The other side: does what the commands say, as DG-LAB describes it.
+struct FakeCoyote {
+    Player player;
+    std::vector<Command> written;
+    bool takesCommands = true;
+    Levels limits{200, 200};
+    Levels strength{0, 0};
+    bool answers = true;
+
+    auto writer() {
+        return [this](const Command &command) {
+            if (!takesCommands) return false;
+            written.push_back(command);
+            const auto &bytes = command.bytes;
+            if (bytes[0] == 0xBF) {
+                limits = {bytes[1], bytes[2]};
+                return true;
+            }
+            for (const Channel channel : kBoth) {
+                if ((bytes[1] >> (channel == A ? 2 : 0) & 0b11) != 0b11)
+                    continue;
+                const int asked = bytes[2 + channel];
+                strength[channel] =
+                    asked < limits[channel] ? asked : limits[channel];
+            }
+            const int number = bytes[1] >> 4;
+            if (number > 0 && answers) {
+                const uint8_t answer[] = {
+                    0xB1, static_cast<uint8_t>(number),
+                    static_cast<uint8_t>(strength[A]),
+                    static_cast<uint8_t>(strength[B])};
+                player.heard(answer, sizeof(answer));
+            }
+            return true;
+        };
+    }
+
+    void tick(uint32_t now) { player.tick(now, writer()); }
+
+    // The remote with every task alive, from `from` to `to`.
+    void run(uint32_t from, uint32_t to) {
+        for (uint32_t now = from; now <= to; now += Player::kFrameMs) {
+            for (const Task task : kEveryTask) player.alive(task, now);
+            tick(now);
+        }
+    }
+
+    // Playing at these strengths since a while, at 10 s.
+    void play(int a, int b) {
+        player.acceptWarning();
+        player.setLimits({100, 100}, 0, writer());
+        TEST_ASSERT_TRUE(player.start(0) == Start::Started);
+        player.request(A, a, 0);
+        player.request(B, b, 0);
+        run(100, 10000);
+        TEST_ASSERT_TRUE(strength == (Levels{a, b}));
+    }
+
+    // Whether the last command lets the channel play.
+    bool plays(Channel channel) const {
+        return written.back().bytes[4 + 8 * channel + 7] <= 100;
+    }
+};
+
+void expectSilent(const FakeCoyote &coyote) {
+    TEST_ASSERT_TRUE(coyote.strength == (Levels{0, 0}));
+    TEST_ASSERT_FALSE(coyote.plays(A));
+    TEST_ASSERT_FALSE(coyote.plays(B));
+}
+
+void test_sends_nothing_once_the_link_is_gone() {
+    FakeCoyote coyote;
+    coyote.play(30, 0);
+    const size_t before = coyote.written.size();
+    coyote.player.disconnected();
+    coyote.player.disconnected();
+    TEST_ASSERT_TRUE(coyote.player.safety().state() == State::Stopped);
+    TEST_ASSERT_TRUE(coyote.player.safety().stopReason() ==
+                     StopReason::Disconnected);
+    coyote.run(10100, 12000);
+    TEST_ASSERT_EQUAL_UINT(before, coyote.written.size());
+}
+
+void test_a_command_that_cannot_be_written_ends_the_connection() {
+    FakeCoyote coyote;
+    coyote.play(30, 0);
+    coyote.takesCommands = false;
+    coyote.run(10100, 10100);
+    TEST_ASSERT_FALSE(coyote.player.connected());
+    TEST_ASSERT_TRUE(coyote.player.safety().stopReason() ==
+                     StopReason::Disconnected);
+
+    // It does not go on when Bluetooth takes commands again.
+    coyote.takesCommands = true;
+    const size_t before = coyote.written.size();
+    coyote.run(10200, 12000);
+    TEST_ASSERT_EQUAL_UINT(before, coyote.written.size());
+}
+
+void test_sets_both_channels_to_0_before_it_disconnects() {
+    FakeCoyote coyote;
+    coyote.play(30, 20);
+    coyote.player.askToStop(StopReason::ScreenLeft);
+    coyote.tick(10110);
+    expectSilent(coyote);
+}
+
+// The remote's own.
+
+void test_the_maximums_go_out_before_any_strength() {
+    FakeCoyote coyote;
+    coyote.player.setLimits({40, 20}, 0, coyote.writer());
+    TEST_ASSERT_EQUAL_UINT(2, coyote.written.size());
+    TEST_ASSERT_EQUAL_HEX8(0xBF, coyote.written[0].bytes[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xB0, coyote.written[1].bytes[0]);
+    TEST_ASSERT_TRUE(coyote.limits == (Levels{40, 20}));
+    expectSilent(coyote);
+}
+
+void test_a_new_connection_is_silent_and_sends_all_the_same() {
+    FakeCoyote coyote;
+    coyote.player.setLimits({40, 20}, 0, coyote.writer());
+    coyote.strength = {7, 3};  // somebody turned its wheels
+    const uint8_t wheels[] = {0xB1, 0, 7, 3};
+    coyote.player.heard(wheels, sizeof(wheels));
+    coyote.run(100, 200);
+    expectSilent(coyote);
+    TEST_ASSERT_EQUAL_UINT(4, coyote.written.size());
+}
+
+void test_a_stop_goes_out_with_the_very_next_command() {
+    FakeCoyote coyote;
+    coyote.play(60, 40);
+    coyote.answers = false;  // a change before it was never confirmed
+    coyote.player.request(A, 50, 10000);
+    coyote.tick(10050);
+
+    coyote.player.askToStop(StopReason::StopPressed);
+    coyote.tick(10051);
+    expectSilent(coyote);
+    TEST_ASSERT_TRUE(coyote.player.safety().stopReason() ==
+                     StopReason::StopPressed);
+}
+
+// Another task has the player just then: the stop is not lost, and what that
+// task does next cannot make up for it.
+void test_a_stop_counts_before_anything_that_comes_after_it() {
+    FakeCoyote coyote;
+    coyote.play(20, 0);
+    coyote.player.askToStop(StopReason::StopPressed);
+    coyote.player.request(A, 90, 10010);
+    TEST_ASSERT_TRUE(coyote.player.safety().target() == (Levels{0, 0}));
+    coyote.run(10100, 15000);
+    expectSilent(coyote);
+
+    TEST_ASSERT_TRUE(coyote.player.start(15000) == Start::Started);
+    coyote.player.request(A, 5, 15000);
+    coyote.run(15100, 16000);
+    TEST_ASSERT_EQUAL_INT(5, coyote.strength[A]);
+}
+
+// What the Coyote hears when a task of the remote hangs.
+void test_the_coyote_is_silent_1500_ms_after_a_task_hangs() {
+    for (const Task hangs : kEveryTask) {
+        FakeCoyote coyote;
+        coyote.play(60, 40);
+        // It was alive at 10 s for the last time.
+        for (uint32_t now = 10100; now <= 11500; now += Player::kFrameMs) {
+            for (const Task task : kEveryTask) {
+                if (task != hangs) coyote.player.alive(task, now);
+            }
+            coyote.tick(now);
+        }
+        TEST_ASSERT_TRUE(coyote.strength == (Levels{60, 40}));
+        coyote.tick(11501);
+        expectSilent(coyote);
+        coyote.run(11600, 20000);  // the task is back
+        expectSilent(coyote);
+    }
+}
+
+// Without commands the Coyote plays nothing after 100 ms. When the task that
+// sends them comes back, the first one it sends is a stop.
+void test_a_sending_task_that_hung_comes_back_with_a_stop() {
+    FakeCoyote coyote;
+    coyote.play(60, 40);
+    coyote.run(12000, 12000);
+    expectSilent(coyote);
+    TEST_ASSERT_TRUE(coyote.player.safety().stopReason() ==
+                     StopReason::TaskSilent);
+}
+
+void test_a_lower_maximum_reaches_the_coyote_at_once() {
+    FakeCoyote coyote;
+    coyote.play(60, 40);
+    coyote.player.setLimits({10, 40}, 10010, coyote.writer());
+    TEST_ASSERT_TRUE(coyote.limits == (Levels{10, 40}));
+    TEST_ASSERT_TRUE(coyote.strength == (Levels{10, 40}));
+}
+
+void test_the_maximums_come_back_from_flash_as_they_were() {
+    for (int a = 0; a <= kStrongest; a += 10) {
+        for (int b = 0; b <= kStrongest; b += 10) {
+            const StoredLimits stored = packLimits({a, b});
+            TEST_ASSERT_TRUE(unpackLimits(stored.data(), stored.size()) ==
+                             (Levels{a, b}));
+        }
+    }
+}
+
+void test_maximums_that_cannot_be_read_back_are_0() {
+    const Levels none{0, 0};
+    TEST_ASSERT_TRUE(unpackLimits(nullptr, 0) == none);
+    const StoredLimits good = packLimits({120, 60});
+    TEST_ASSERT_TRUE(unpackLimits(good.data(), 0) == none);
+    TEST_ASSERT_TRUE(unpackLimits(good.data(), 3) == none);
+    // Every value of every byte but the right one.
+    for (size_t at = 0; at < good.size(); ++at) {
+        for (int value = 0; value < 256; ++value) {
+            if (value == good[at]) continue;
+            StoredLimits bad = good;
+            bad[at] = static_cast<uint8_t>(value);
+            TEST_ASSERT_TRUE(unpackLimits(bad.data(), bad.size()) == none);
+        }
+    }
+    for (const int value : {0x00, 0xFF}) {  // flash that was never written
+        StoredLimits blank;
+        blank.fill(static_cast<uint8_t>(value));
+        TEST_ASSERT_TRUE(unpackLimits(blank.data(), blank.size()) == none);
+    }
+}
+
+void test_maximums_above_the_strongest_are_never_stored() {
+    const StoredLimits stored = packLimits({900, -4});
+    TEST_ASSERT_TRUE(unpackLimits(stored.data(), stored.size()) ==
+                     (Levels{kStrongest, 0}));
+}
+
+}  // namespace
+
+void playerSuite() {
+    RUN_TEST(test_sends_nothing_once_the_link_is_gone);
+    RUN_TEST(test_a_command_that_cannot_be_written_ends_the_connection);
+    RUN_TEST(test_sets_both_channels_to_0_before_it_disconnects);
+    RUN_TEST(test_the_maximums_go_out_before_any_strength);
+    RUN_TEST(test_a_new_connection_is_silent_and_sends_all_the_same);
+    RUN_TEST(test_a_stop_goes_out_with_the_very_next_command);
+    RUN_TEST(test_a_stop_counts_before_anything_that_comes_after_it);
+    RUN_TEST(test_the_coyote_is_silent_1500_ms_after_a_task_hangs);
+    RUN_TEST(test_a_sending_task_that_hung_comes_back_with_a_stop);
+    RUN_TEST(test_a_lower_maximum_reaches_the_coyote_at_once);
+    RUN_TEST(test_the_maximums_come_back_from_flash_as_they_were);
+    RUN_TEST(test_maximums_that_cannot_be_read_back_are_0);
+    RUN_TEST(test_maximums_above_the_strongest_are_never_stored);
+}
