@@ -29,7 +29,7 @@ void paintKnob(Adafruit_GFX &gfx, const KnobValue &knob, bool besideShoulder) {
     if (!has(knob.name)) return;
 
     char value[12];
-    snprintf(value, sizeof(value), "%d%s", knob.value, knob.unit);
+    snprintf(value, sizeof(value), "%d%%", knob.percent);
     if (besideShoulder) {
         text(gfx, &FreeSans9pt7b, Colors::speedText, (left + kBarRight) / 2,
              kBaseline, value, Align::Center);

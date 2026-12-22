@@ -29,9 +29,10 @@ struct ossm_remote_state {
             "device_list"_s + event<left_button_pressed> / (disconnect, clearDeviceList) = "main_menu"_s,
             "device_list"_s + event<ble_consent_requested> / clearDeviceList = "ble_consent"_s,
 
-            "device_connecting"_s + on_entry<_> / drawPage(deviceConnectingPage),
+            "device_connecting"_s + on_entry<_> / drawConnecting,
             "device_connecting"_s + event<connected_event>[isCurrentConnection] = "device_draw_control"_s,
             "device_connecting"_s + event<connected_error_event> / disconnectQuiet = "device_list"_s,
+            "device_connecting"_s + event<disconnected_event>[isReconnecting],
             "device_connecting"_s + event<disconnected_event> / disconnect = "device_list"_s,
             "device_connecting"_s + event<left_button_pressed> / disconnect = "device_list"_s,
             "device_connecting"_s + event<link_pairing_needed_event>[isCurrentPairingRequest && isPairingRetry] / drawPage(ossmLinkPairRetryPage) = "ossm_link_pair"_s,
@@ -122,6 +123,7 @@ struct ossm_remote_state {
             "play_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::DEEP_SLEEP)] / stopPlay = "deep_sleep"_s,
             "play_menu"_s + event<ble_consent_requested>[isStill] / stopPlay = "ble_consent"_s,
             "play_menu"_s + event<main_menu_requested> = "main_menu"_s,
+            "play_menu"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
             "play_menu"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             "settings_menu"_s + on_entry<_> / drawSettingsMenu,
@@ -211,6 +213,9 @@ struct ossm_remote_state {
             "device_draw_control"_s + event<middle_button_pressed> / resume,
             "device_draw_control"_s + event<middle_button_long_pressed> = "device_stop"_s,
             "device_draw_control"_s + event<main_menu_requested> = "main_menu"_s,
+            // A toy that went out of reach: the remote looks for it for a while
+            // (Device::reconnect). An OSSM stops by itself and waits for a press.
+            "device_draw_control"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
             "device_draw_control"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             "device_menu"_s + on_entry<_> / drawDeviceMenu,

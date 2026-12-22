@@ -107,6 +107,18 @@ const auto isConnected = []() -> bool {
     return device != nullptr && device->isConnected;
 };
 
+// The link broke off, and the device is one that the remote connects to again
+// by itself.
+const auto isOutOfReach = []() -> bool {
+    return device != nullptr && device->reconnects() && device->lostContact();
+};
+
+// The remote looks for such a device now, and goes on when the link breaks off
+// once more.
+const auto isReconnecting = []() -> bool {
+    return device != nullptr && device->isReconnecting();
+};
+
 // A connected_event belongs to the current, connected device. One from a
 // connection task whose device was destroyed meanwhile is stale.
 const auto isCurrentConnection = [](const connected_event &event) -> bool {

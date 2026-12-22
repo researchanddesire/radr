@@ -113,18 +113,15 @@ void paintFigures(Adafruit_GFX &gfx, const Column &column,
 void paintKnob(Adafruit_GFX &gfx, const Column &column, const KnobValue &knob,
                bool paused) {
     char value[12];
-    snprintf(value, sizeof(value), "%d", knob.value);
-    const int inner = column.width - 2;
-    paintFigures(
-        gfx, column,
-        {.name = paused ? kPaused : knob.name,
-         .nameColor = static_cast<uint16_t>(paused ? Colors::red
-                                                   : Colors::lightGray),
-         .value = value,
-         .unit = knob.unit,
-         .color = Colors::speedText,
-         .bar = {.fill = inner * std::clamp(knob.value, 0, knob.max) / knob.max,
-                 .tick = -1}});
+    snprintf(value, sizeof(value), "%d", knob.percent);
+    paintFigures(gfx, column,
+                 {.name = paused ? kPaused : knob.name,
+                  .nameColor = static_cast<uint16_t>(paused ? Colors::red
+                                                            : Colors::lightGray),
+                  .value = value,
+                  .unit = "%",
+                  .color = Colors::speedText,
+                  .bar = force_gauge::bar(knob.percent, 100, column.width - 2)});
 }
 
 bool isOff(const PlaySetting &setting) {
@@ -212,8 +209,8 @@ void paintName(Adafruit_GFX &gfx, Layout layout, const PlayLook &look) {
             break;
         case Layout::KnobOnly:
             gfx.fillRect(0, kNameTop, Display::WIDTH, kHeight, Colors::black);
-            text(gfx, &FreeSansBold9pt7b, Colors::white, kWideColumn.x,
-                 kNameBaseline, look.name);
+            textWithin(gfx, &FreeSansBold9pt7b, Colors::white, kWideColumn.x,
+                       kNameBaseline, kWideColumn.width, look.name);
             break;
         case Layout::SettingOnly: {
             // In the place of the left knob's figures.

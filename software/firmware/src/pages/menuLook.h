@@ -58,8 +58,7 @@ struct PageView {
         }
         if (under != nullptr && under->hasSpeedKnob()) {
             look.knob = {.name = under->getLeftEncoderParameterName(),
-                         .value = under->getCurrentLeftEncoderValue(),
-                         .unit = under->getLeftEncoderUnit()};
+                         .percent = under->getLeftEncoderPercent()};
         }
         look.footer = footer(page, middle(), select);
         if (under != nullptr) {

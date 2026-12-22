@@ -58,8 +58,7 @@ inline ui::PlayLook look(const State &state) {
 
     ui::PlayLook look;
     if (!state.streaming) {
-        look.knob = {
-            .name = "Speed", .value = wholePercent(settings.speed), .unit = "%"};
+        look.knob = {.name = "Speed", .percent = wholePercent(settings.speed)};
     }
     look.paused = state.paused;
 

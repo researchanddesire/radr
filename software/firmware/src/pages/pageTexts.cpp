@@ -49,6 +49,12 @@ const TextPage deviceConnectingPage = {
     .leftButtonText = CANCEL_STRING,
 };
 
+const TextPage deviceReconnectingPage = {
+    .title = "Connection lost",
+    .description = "Trying to reach the toy again.\nBring the remote closer to it.",
+    .leftButtonText = CANCEL_STRING,
+};
+
 const TextPage deviceStopPage = {.title = DEVICE_STOP_TITLE,
                                  .description = DEVICE_STOP_DESCRIPTION,
                                  .leftButtonText = GO_BACK,
@@ -404,6 +410,7 @@ const TextPage *const textPages[] = {
     &deviceSearchPage,
     &noDevicesFoundPage,
     &deviceConnectingPage,
+    &deviceReconnectingPage,
     &deviceStopPage,
     &wifiConnectedPage,
     &updateUpToDatePage,

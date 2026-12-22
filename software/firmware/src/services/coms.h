@@ -18,7 +18,8 @@
 struct DiscoveredDevice {
     NimBLEAdvertisedDevice advertisement;
     const DeviceFactory *factory = nullptr;
-    // The advertised service UUID the device was listed by.
+    // The advertised service UUID the device was listed by, empty for one that
+    // was listed by its name.
     NimBLEUUID service;
     std::string name;
     int rssi = 0;

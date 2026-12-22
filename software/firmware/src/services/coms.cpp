@@ -96,9 +96,9 @@ class ScanCallbacks : public NimBLEScanCallbacks {
             }
         }
 
-        if (!factory) {
-            return;
-        }
+        // Some toys advertise nothing but their name.
+        if (factory == nullptr) factory = findDeviceFactoryByName(name);
+        if (factory == nullptr) return;
 
         // Check if device already exists in list (by address)
         const NimBLEAddress address = advertisedDevice->getAddress();
@@ -117,9 +117,10 @@ class ScanCallbacks : public NimBLEScanCallbacks {
         newDevice.advertisement = *advertisedDevice;
         newDevice.factory = factory;
         newDevice.service = matchedService;
-        newDevice.name = advertisedDevice->getName().c_str();
+        newDevice.name = name;
         newDevice.rssi = advertisedDevice->getRSSI();
-        ESP_LOGI(TAG_COMS, "Found a supported device: service %s (RSSI: %d)",
+        ESP_LOGI(TAG_COMS, "Found a supported device by its %s %s (RSSI: %d)",
+                 matchedService.bitSize() != 0 ? "service" : "name",
                  matchedService.toString().c_str(), newDevice.rssi);
         discoveredDevices.push_back(std::move(newDevice));
 

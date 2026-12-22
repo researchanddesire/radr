@@ -153,6 +153,7 @@ void setup() {
                 underRightBtn.tick();
                 serviceSetupPortal();
                 serviceScanTimeout();
+                Device::serviceCurrent();
             }
         },
         "buttonTask", 6 * configMINIMAL_STACK_SIZE, NULL,

@@ -30,6 +30,17 @@ inline Reply makeReply(const uint8_t *data, std::size_t length) {
     return reply;
 }
 
+// The answer to a command that asks for nothing: "OK;", or "ERR;" when the toy
+// does not know it.
+inline bool isAcknowledgement(const Reply &reply) {
+    const auto is = [&reply](const char *text) {
+        const std::size_t length = std::strlen(text);
+        return reply.length == length &&
+               std::memcmp(reply.text, text, length) == 0;
+    };
+    return is("OK;") || is("ERR;");
+}
+
 // Device type identifiers in lovense.json are 1 to 6 characters ("C",
 // "EI-FW3").
 constexpr std::size_t MAX_IDENTIFIER_LENGTH = 16;

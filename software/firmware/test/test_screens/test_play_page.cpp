@@ -48,15 +48,14 @@ void assertNotWritten(const Screen &screen,
 }
 
 struct FakeToy {
-    int strength = 9;
+    int percent = 45;
     bool isPaused = false;
     const char *name = "Lovense";
 
     bool isStreaming() const { return false; }
-    bool isStill() const { return isPaused || strength <= 0; }
+    bool isStill() const { return isPaused || percent <= 0; }
     const char *getLeftEncoderParameterName() const { return "Vibrate"; }
-    int getCurrentLeftEncoderValue() const { return strength; }
-    const char *getLeftEncoderUnit() const { return ""; }
+    int getLeftEncoderPercent() const { return percent; }
     const char *getName() const { return name; }
 };
 
@@ -158,11 +157,13 @@ void test_a_pause_shows_over_the_speed() {
 void test_the_middle_button_says_whether_the_device_moves() {
     const int x = Display::WIDTH / 2 - 40;  // beside the label
     const int y = Display::HEIGHT - 4;
-    ossm_play::State ossm = strokeEngine();
     Screen moving;
-    draw(moving, ossm_play::look(ossm), "play-moving");
+    draw(moving, ossm_play::look(strokeEngine()), "play-moving");
     TEST_ASSERT_EQUAL_HEX16(Colors::stopFill, moving.getPixel(x, y));
 
+    SettingPercents settings = kSettings;
+    settings.speed = 0;
+    ossm_play::State ossm = strokeEngine(settings);
     ossm.still = true;
     Screen still;
     draw(still, ossm_play::look(ossm), "play-still");
@@ -183,14 +184,27 @@ void test_the_middle_button_says_whether_the_device_moves() {
 void test_a_toy_shows_its_strength() {
     FakeToy toy;
     Screen screen;
-    draw(screen, control_screen::toyLook(toy, 16), "play-toy");
-    assertWrote(screen, {"Vibrate", "9", "Lovense", "Menu", "Pause"});
-    assertNotWritten(screen, {"%", "<<", "Patterns"});
+    draw(screen, control_screen::toyLook(toy), "play-toy");
+    assertWrote(screen, {"Vibrate", "45", "%", "Lovense", "Menu", "Pause"});
+    assertNotWritten(screen, {"<<", "Patterns"});
 
-    toy = {.strength = 0, .isPaused = true, .name = "Domi 2"};
+    toy = {.percent = 0, .isPaused = true, .name = "Lovense Domi"};
     Screen paused;
-    draw(paused, control_screen::toyLook(toy, 16), "play-toy-paused");
-    assertWrote(paused, {"Paused", "0", "Domi 2", "Resume"});
+    draw(paused, control_screen::toyLook(toy), "play-toy-paused");
+    assertWrote(paused, {"Paused", "0", "%", "Lovense Domi", "Resume"});
+}
+
+// A toy says what model it is; the longest of their names, at full strength.
+void test_a_long_name_of_a_toy_fits() {
+    FakeToy toy{.percent = 100, .name = "Lovense Mini Sex Machine"};
+    Screen screen;
+    draw(screen, control_screen::toyLook(toy), "play-toy-long-name");
+    assertWrote(screen, {"Vibrate", "100", "%", "Lovense Mini Sex Machine"});
+
+    // One that a file of the future brings.
+    toy.name = "Lovense Toy With A Name Of 31 C";
+    Screen longer;
+    draw(longer, control_screen::toyLook(toy), "play-toy-longer-name");
 }
 
 // Whatever an OSSM calls its patterns, and at the widest values.

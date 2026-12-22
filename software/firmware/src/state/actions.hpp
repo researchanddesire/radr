@@ -94,6 +94,16 @@ namespace actions {
 
     inline auto disconnect = []() { disconnectImpl(false); };
 
+    // A toy went out of reach. It is told to stop as soon as it answers again,
+    // and starts from 0 (VibratorDevice::onConnect).
+    inline auto reconnect = []() {
+        stopLeftEncoderMonitoring();
+        stopPageTasks();
+        if (device == nullptr || !device->reconnect()) {
+            fireStateMachineConnectedErrorEvent();
+        }
+    };
+
     // Bluetooth control prompt (services/bleControl.h).
     inline auto allowBleControl = []() { allowBleControlFromPrompt(); };
     inline auto declineBleControl = []() { declineBleControlFromPrompt(); };
@@ -128,6 +138,11 @@ namespace actions {
             stopPageTasks();
             showTextPage(page);
         };
+    };
+
+    inline auto drawConnecting = []() {
+        const bool again = device != nullptr && device->isReconnecting();
+        drawPage(again ? deviceReconnectingPage : deviceConnectingPage)();
     };
 
     // An OSSM with a force limit keeps that dial while it streams; any other

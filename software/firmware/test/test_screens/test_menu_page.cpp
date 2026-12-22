@@ -21,7 +21,6 @@ struct FakeDevice {
     int speed = 45;
     bool isPaused = false;
     const char *knob = "Speed";
-    const char *unit = "%";
 
     bool isStreaming() const { return mode == OSSM_STREAMING; }
     bool hasSpeedKnob() const { return !isStreaming(); }
@@ -33,8 +32,7 @@ struct FakeDevice {
                                            : item.id == mode;
     }
     const char *getLeftEncoderParameterName() const { return knob; }
-    int getCurrentLeftEncoderValue() const { return speed; }
-    const char *getLeftEncoderUnit() const { return unit; }
+    int getLeftEncoderPercent() const { return speed; }
 };
 
 using View = main_menu::PageView<Items, FakeDevice>;
@@ -157,11 +155,10 @@ void test_machine_setup_asks_for_a_pause() {
 // A toy adds no items of its own; its strength stays on the left knob.
 void test_main_menu_over_a_toy() {
     const Items items = mainMenu({});
-    FakeDevice toy{.mode = DEVICE_MENU_ITEM, .speed = 8, .knob = "Vibrate",
-                   .unit = ""};
+    FakeDevice toy{.mode = DEVICE_MENU_ITEM, .speed = 40, .knob = "Vibrate"};
     Screen screen;
     draw(screen, {Page::Playing, items, &toy}, 0, "page-toy");
-    for (const char *text : {"Vibrate", "8", "Pause", "Back"}) {
+    for (const char *text : {"Vibrate", "40%", "Pause", "Back"}) {
         TEST_ASSERT_TRUE_MESSAGE(screen.wrote(text), text);
     }
     TEST_ASSERT_FALSE(screen.wrote("OSSM"));

@@ -119,7 +119,8 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         {"device_list",
          {footer(Page::Devices), footer(Page::Devices, {}, EMPTY_STRING),
           labels(noDevicesFoundPage)}},
-        {"device_connecting", {labels(deviceConnectingPage)}},
+        {"device_connecting",
+         {labels(deviceConnectingPage), labels(deviceReconnectingPage)}},
         {"ossm_link_pair",
          {labels(ossmLinkPairPage), labels(ossmLinkPairRetryPage)}},
         {"ossm_link_connecting", {labels(ossmLinkConnectingPage)}},
@@ -339,10 +340,15 @@ void test_leaving_a_running_device_stops_it() {
                 stopsOnEntry.count(target) == 1) {
                 continue;
             }
+            // `reconnect` is for a toy that no longer hears the remote: it is
+            // told to stop as soon as the link is back, before anything else.
             TEST_ASSERT_TRUE_MESSAGE(
                 contains(transition.action, "stopPlay") ||
                     contains(transition.action, "disconnect") ||
-                    contains(transition.action, "beginOssmSettings"),
+                    contains(transition.action, "beginOssmSettings") ||
+                    (contains(transition.action, "reconnect") &&
+                     transition.event == "disconnected_event" &&
+                     transition.guard == "isOutOfReach"),
                 (state + " goes to " + target + " without a stop").c_str());
         }
     }

@@ -150,6 +150,22 @@ class Device : public NimBLEClientCallbacks {
     // The result that ended the last connection attempt.
     LinkCheck lastLinkCheck() const { return linkCheck; }
 
+    // The link broke off and nobody ended it: the peripheral went out of
+    // reach, or its battery is empty (devices/linkEnd.h).
+    bool lostContact() const { return contactLost; }
+    // The remote looks for it again by itself then. Not for a machine that
+    // must not start under a remote nobody holds.
+    virtual bool reconnects() const { return false; }
+    // Looks for the same peripheral for about half a minute. False when a
+    // connection task still runs or cannot be started.
+    bool reconnect();
+    // reconnect() is looking for it.
+    bool isReconnecting() const { return reconnecting; }
+
+    // Lets the current device send what is due (sendDue). Called from the
+    // button task's loop.
+    static void serviceCurrent();
+
     // Waits until no connection task is running (a destroyed device's task
     // can outlive it briefly). False on timeout. NimBLE must not be
     // deinitialised while one runs: it deletes the clients the task uses.
@@ -230,9 +246,9 @@ class Device : public NimBLEClientCallbacks {
     // Gives the knob its range and puts it where the device is.
     virtual void setUpLeftEncoder() {}
     virtual void onLeftEncoderChange(int value) {}
-    virtual int getCurrentLeftEncoderValue() const { return 0; }
+    // What the screens show for it.
     virtual const char *getLeftEncoderParameterName() const { return "Value"; }
-    virtual const char *getLeftEncoderUnit() const { return ""; }
+    virtual int getLeftEncoderPercent() const { return 0; }
 
     // The screen over the running device (pages/controller.h). It opens: the
     // right knob gets its range, and the middle light shows a pause.
@@ -245,10 +261,21 @@ class Device : public NimBLEClientCallbacks {
     virtual void pullValue() {}
     virtual void pushValue() {}
 
-    virtual NimBLEUUID getServiceUUID() = 0;
+    // Sends what a device has to say a little later: called every 10 ms,
+    // whatever the screen shows. It runs on the buttons' task, so a device that
+    // waits in it holds up the next press.
+    virtual void sendDue() {}
+
+    // The peripheral's service that the remote drives it by; nullptr when it
+    // has none. Asked for on the connection task, with every connection.
+    virtual NimBLERemoteService *findService(NimBLEClient *client) = 0;
     virtual const char *getName() const = 0;
 
   protected:
+    // How long the peripheral may stay silent before the link counts as lost,
+    // in steps of 10 ms.
+    virtual uint16_t supervisionTimeout() const { return 150; }
+
     static void connectionTask(void *pvParameter);
     // Runs the connection steps; false when the device must not report
     // itself connected.
@@ -321,8 +348,13 @@ class Device : public NimBLEClientCallbacks {
     static std::atomic<int> runningConnectionTasks;
     // Frees `target` after a short grace period (see destroy()).
     static void deleteLater(Device *target);
+    static void deleteTask(void *pvParameter);
     // Drops the link and NimBLE's callbacks into this device.
     void releaseClient();
+    // Waits for the connection task to finish. False when it still runs.
+    bool connectionTaskEnded(uint32_t timeoutMs);
+    // The link is gone, and its characteristics may go with the client.
+    void forgetLink();
     // Guards connectionTaskRunning and deleteWhenConnectionEnds.
     static portMUX_TYPE lifecycleLock;
     TaskHandle_t connectionTaskHandle = nullptr;
@@ -331,6 +363,8 @@ class Device : public NimBLEClientCallbacks {
     volatile bool aborted = false;
     bool connectionUsesPsramStack = false;
     bool pairOnConnect = false;
+    volatile bool reconnecting = false;
+    volatile bool contactLost = false;
     LinkCheck linkCheck = LinkCheck::Ready;
     // Set while secureLink() runs: a link the peripheral drops then (a
     // pairing it refused) is reported through the connection result, not

@@ -11,9 +11,6 @@
 #include "buttplugio/drivenProtocols.h"
 #include "buttplugio/nameMatch.h"
 #include "buttplugio/utils.h"
-#include "lovense/LovenseDevice.hpp"
-#include "lovense/data.hpp"
-#include "lovense/domi/domi_device.hpp"
 #include "researchAndDesire/ossm/ossm_device.hpp"
 #include "serviceUUIDs.h"
 
@@ -78,8 +75,11 @@ const RegistryEntry *findEntry(const char *upperCaseUuid) {
 }
 
 const RegistryEntry *findEntry(const NimBLEUUID &serviceUUID) {
-    // Registry keys are the upper-case form of NimBLEUUID::toString().
-    std::string uuidStr = serviceUUID.toString();
+    if (serviceUUID.bitSize() == 0) return nullptr;
+    // Registry keys are written in full and in upper case. toString() writes
+    // a short UUID as "0xfff0".
+    NimBLEUUID inFull = serviceUUID;
+    std::string uuidStr = inFull.to128().toString();
     std::transform(uuidStr.begin(), uuidStr.end(), uuidStr.begin(), ::toupper);
     return findEntry(uuidStr.c_str());
 }
@@ -170,6 +170,15 @@ bool nameMatchesProtocol(int8_t protocol, const char *name) {
         pattern += strlen(pattern) + 1;
     }
     return false;
+}
+
+// The first driven protocol that knows the name, kNoProtocol for none.
+int8_t protocolOfName(const char *name) {
+    for (size_t i = 0; i < buttplug::DRIVEN_PROTOCOL_COUNT; i++) {
+        const int8_t protocol = static_cast<int8_t>(i);
+        if (nameMatchesProtocol(protocol, name)) return protocol;
+    }
+    return kNoProtocol;
 }
 
 bool allocateEntries(size_t capacity) {
@@ -267,12 +276,20 @@ const DeviceFactory *findDeviceFactory(const NimBLEUUID &serviceUUID,
     return nullptr;
 }
 
-const char *getDeviceProtocolFile(const NimBLEUUID &serviceUUID) {
+const DeviceFactory *findDeviceFactoryByName(const std::string &name) {
+    static const DeviceFactory factory = ButtplugIODeviceFactory;
+    return protocolOfName(name.c_str()) == kNoProtocol ? nullptr : &factory;
+}
+
+const char *getDeviceProtocolFile(const NimBLEUUID &serviceUUID,
+                                  const std::string &name) {
     const RegistryEntry *entry = findEntry(serviceUUID);
-    if (entry == nullptr || entry->protocol < 0 ||
-        static_cast<size_t>(entry->protocol) >= buttplug::DRIVEN_PROTOCOL_COUNT)
+    const int8_t protocol =
+        entry != nullptr ? entry->protocol : protocolOfName(name.c_str());
+    if (protocol < 0 ||
+        static_cast<size_t>(protocol) >= buttplug::DRIVEN_PROTOCOL_COUNT)
         return nullptr;
-    return buttplug::DRIVEN_PROTOCOL_FILES[entry->protocol];
+    return buttplug::DRIVEN_PROTOCOL_FILES[protocol];
 }
 
 size_t getDeviceRegistrySize() { return entryCount; }

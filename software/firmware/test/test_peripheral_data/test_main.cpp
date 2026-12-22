@@ -13,7 +13,6 @@
 #include "devices/buttplugio/drivenProtocols.h"
 #include "devices/buttplugio/nameMatch.h"
 #include "devices/lovense/lovenseReply.h"
-#include "devices/lovense/stopVibration.h"
 
 using buttplug::matchesNamePattern;
 
@@ -322,92 +321,20 @@ void test_lovense_replies_are_cut_to_a_fixed_size() {
         "P", lovense::identifierFromReply(small.text, small.length).c_str());
 }
 
-namespace {
-
-// A toy under its screen: the left knob, the strength it was sent last, and
-// what was sent. pass() is one pass of the knob's task
-// (services/leftEncoderMonitor.cpp and VibratorDevice::onLeftEncoderChange).
-struct ToyScreen {
-    int count = 0;
-    float strength = 0;
-    std::vector<int> toy;
-
-    void setEncoderValue(int value) { count = value; }
-    void turn(int clicks) {
-        count += clicks;
-        if (count < 0) count = 0;
-        if (count > 16) count = 16;
-    }
-    void send(int value) { toy.push_back(value); }
-    void pass() {
-        if (count == static_cast<int>(strength)) return;
-        strength = static_cast<float>(count);
-        send(count);
-    }
-    // The screen or the menu over it opens, and the knob's task with it.
-    void open() {
-        setEncoderValue(static_cast<int>(strength));
-        pass();
-    }
-    template <typename Wait>
-    void stop(Wait wait) {
-        lovense::stopVibration(
-            *this, strength, [this](int value) { send(value); }, wait);
-    }
-};
-
-}  // namespace
-
-void test_toy_stop_puts_the_dial_at_zero() {
-    ToyScreen screen;
-    screen.open();
-    screen.turn(10);
-    screen.pass();
-    TEST_ASSERT_EQUAL(10, screen.toy.back());
-
-    screen.toy.clear();
-    screen.stop([&screen]() { screen.pass(); });
-    screen.pass();
-    TEST_ASSERT_EQUAL(0, screen.count);
-    TEST_ASSERT_EQUAL_FLOAT(0, screen.strength);
-    for (const int sent : screen.toy) TEST_ASSERT_EQUAL(0, sent);
-    TEST_ASSERT_TRUE(screen.toy.size() >= 2);
-
-    // The next clicks start from 0, not from the strength before STOP.
-    screen.toy.clear();
-    screen.turn(-1);
-    screen.pass();
-    TEST_ASSERT_TRUE(screen.toy.empty());
-    screen.turn(1);
-    screen.pass();
-    TEST_ASSERT_EQUAL(1, screen.toy.back());
-}
-
-void test_toy_screen_opened_after_stop_sends_only_zero() {
-    ToyScreen screen;
-    screen.open();
-    screen.turn(16);
-    screen.pass();
-    screen.toy.clear();
-    screen.stop([]() {});
-    screen.open();
-    TEST_ASSERT_EQUAL(0, screen.count);
-    for (const int sent : screen.toy) TEST_ASSERT_EQUAL(0, sent);
-}
-
-void test_toy_stop_drops_a_click_made_while_it_stops() {
-    ToyScreen screen;
-    screen.open();
-    screen.turn(8);
-    screen.pass();
-    screen.stop([&screen]() {
-        screen.turn(3);
-        screen.pass();
-    });
-    screen.pass();
-    TEST_ASSERT_EQUAL(0, screen.count);
-    TEST_ASSERT_EQUAL_FLOAT(0, screen.strength);
-    TEST_ASSERT_EQUAL(0, screen.toy.back());
+// A toy says "OK;" to the stop that goes out before "DeviceType;". Read as an
+// answer to that, it made every toy an Osci ("O").
+void test_an_acknowledgement_is_not_a_device_type() {
+    const auto acknowledges = [](const char *text) {
+        return lovense::isAcknowledgement(lovense::makeReply(
+            reinterpret_cast<const uint8_t *>(text), std::strlen(text)));
+    };
+    TEST_ASSERT_TRUE(acknowledges("OK;"));
+    TEST_ASSERT_TRUE(acknowledges("ERR;"));
+    TEST_ASSERT_FALSE(acknowledges(""));
+    TEST_ASSERT_FALSE(acknowledges("O:11:0082059AD3BD;"));
+    TEST_ASSERT_FALSE(acknowledges("OC:1:0082059AD3BD;"));
+    TEST_ASSERT_FALSE(acknowledges("OK"));
+    TEST_ASSERT_FALSE(acknowledges("OK;OK;"));
 }
 
 int main(int, char **) {
@@ -423,8 +350,6 @@ int main(int, char **) {
     RUN_TEST(test_generic_services_are_listed_only_with_a_lovense_name);
     RUN_TEST(test_lovense_device_type_reply);
     RUN_TEST(test_lovense_replies_are_cut_to_a_fixed_size);
-    RUN_TEST(test_toy_stop_puts_the_dial_at_zero);
-    RUN_TEST(test_toy_screen_opened_after_stop_sends_only_zero);
-    RUN_TEST(test_toy_stop_drops_a_click_made_while_it_stops);
+    RUN_TEST(test_an_acknowledgement_is_not_a_device_type);
     return UNITY_END();
 }

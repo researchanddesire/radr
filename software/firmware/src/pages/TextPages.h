@@ -28,6 +28,8 @@ extern const TextPage deviceSearchPage;
 // The device list after a search that found nothing (rad-app#3383).
 extern const TextPage noDevicesFoundPage;
 extern const TextPage deviceConnectingPage;
+// The same after the link to a toy broke off.
+extern const TextPage deviceReconnectingPage;
 extern const TextPage deviceStopPage;
 extern const TextPage wifiConnectedPage;
 

@@ -2,16 +2,14 @@
 
 namespace ui {
 
-// What the left knob drives: the speed, or the strength of a toy.
+// What the left knob drives, the speed or the strength of a toy, in percent:
+// the steps a toy counts in say nothing to the person who turns it.
 struct KnobValue {
     const char *name = "";  // "" for no knob
-    int value = 0;
-    const char *unit = "";
-    int max = 100;
+    int percent = 0;
 
     bool operator==(const KnobValue &other) const {
-        return name == other.name && value == other.value &&
-               unit == other.unit && max == other.max;
+        return name == other.name && percent == other.percent;
     }
 };
 

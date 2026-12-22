@@ -116,7 +116,9 @@ class OSSM : public Device {
     // onConnect() only talks BLE (state, patterns, pairing, Wi-Fi config
     // from RAM), so the connection task can use a PSRAM stack.
     bool connectsWithoutFlash() const override { return true; }
-    NimBLEUUID getServiceUUID() override { return NimBLEUUID(OSSM_SERVICE_ID); }
+    NimBLERemoteService *findService(NimBLEClient *client) override {
+        return client->getService(NimBLEUUID(OSSM_SERVICE_ID));
+    }
 
     // An OSSM in RAD BLE Paired mode answers only a remote paired with it by
     // code: the link is encrypted with the stored bond, or the person pairs
@@ -555,7 +557,7 @@ class OSSM : public Device {
         bool sent = false;
         if (name == "speed") {
             sent = setSpeed(value);
-            leftEncoder.setEncoderValue(getCurrentLeftEncoderValue());
+            leftEncoder.setEncoderValue(getLeftEncoderPercent());
         } else if (name == "stroke") {
             sent = setStroke(value);
         } else if (name == "depth") {
@@ -728,7 +730,7 @@ class OSSM : public Device {
     void setUpLeftEncoder() override {
         leftEncoder.setBoundaries(0, 100);
         leftEncoder.setAcceleration(50);
-        leftEncoder.setEncoderValue(getCurrentLeftEncoderValue());
+        leftEncoder.setEncoderValue(getLeftEncoderPercent());
     }
 
     void onLeftEncoderChange(int value) override {
@@ -738,11 +740,10 @@ class OSSM : public Device {
         }
     }
 
-    int getCurrentLeftEncoderValue() const override {
+    const char *getLeftEncoderParameterName() const override { return "Speed"; }
+    int getLeftEncoderPercent() const override {
         return ossm_command::wholePercent(settings.speed);
     }
-    const char *getLeftEncoderParameterName() const override { return "Speed"; }
-    const char *getLeftEncoderUnit() const override { return "%"; }
 
     WifiShare shareWiFi() override { return shareWiFiCredentials(); }
 

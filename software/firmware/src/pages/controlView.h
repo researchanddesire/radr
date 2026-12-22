@@ -21,12 +21,10 @@ constexpr ui::Footer footer(main_menu::Middle middle, bool still,
 // A toy: one strength, on the left knob. `toy` is a device like the one in
 // devices/device.h.
 template <typename Toy>
-ui::PlayLook toyLook(const Toy &toy, int strongest) {
+ui::PlayLook toyLook(const Toy &toy) {
     ui::PlayLook look;
     look.knob = {.name = toy.getLeftEncoderParameterName(),
-                 .value = toy.getCurrentLeftEncoderValue(),
-                 .unit = toy.getLeftEncoderUnit(),
-                 .max = strongest};
+                 .percent = toy.getLeftEncoderPercent()};
     look.paused = toy.isPaused;
     look.name = toy.getName();
     look.footer = footer(main_menu::middleOver(toy), toy.isStill(), false);

@@ -5,53 +5,27 @@
 
 #include <freertos/queue.h>
 
-#include "data.hpp"
-#include "devices/buttplugio/buttplugIOProtocol.hpp"
+#include <cstdio>
+#include <cstring>
+
+#include "devices/buttplugio/utils.h"
 #include "lovenseReply.h"
+#include "protocolFile.h"
 #include "vibratorDevice.hpp"
 
-class LovenseDevice : public VibratorDevice, public ButtplugIoProtocol {
+// A Lovense toy. It takes short text commands ("Vibrate:9;") and says what
+// model it is when it is asked.
+class LovenseDevice : public VibratorDevice {
   public:
+    // `listedService` is the service the toy advertised, empty for one that
+    // advertises only its name. `protocolFile` lives as long as the remote
+    // runs (buttplug::DRIVEN_PROTOCOL_FILES).
     LovenseDevice(const NimBLEAdvertisedDevice *advertisedDevice,
-                  const NimBLEUUID &service, const String &configFileName,
-                  const JsonObjectConst &characteristicsConfig)
+                  const NimBLEUUID &listedService, const char *protocolFile)
         : VibratorDevice(advertisedDevice),
-          ButtplugIoProtocol(service, configFileName, characteristicsConfig),
-          replies(xQueueCreate(1, sizeof(lovense::Reply))) {
-        ESP_LOGI("LOVENSE", "LovenseDevice constructor");
-        // We assume these characteristics are present.
-
-        // print the characteristics config
-        String characteristicsConfigString = "";
-        serializeJson(config, characteristicsConfigString);
-        ESP_LOGI("LOVENSE", "Characteristics config: %s",
-                 characteristicsConfigString.c_str());
-
-        String tx = config["tx"].as<String>();
-        String rx = config["rx"].as<String>();
-
-        ESP_LOGI("LOVENSE", "tx: %s", tx.c_str());
-        ESP_LOGI("LOVENSE", "rx: %s", rx.c_str());
-
-        characteristics = {
-            {"tx", {NimBLEUUID(tx.c_str())}},
-            {"rx",
-             DeviceCharacteristics{
-                 NimBLEUUID(rx.c_str()),
-                 nullptr,
-                 nullptr,
-                 [this](NimBLERemoteCharacteristic *pRemoteCharacteristic,
-                        uint8_t *pData, size_t length, bool isNotify) {
-                     // Runs on the BLE host task: the reply goes to the
-                     // connection task through the queue, newest only.
-                     if (replies == nullptr) return;
-                     const lovense::Reply reply =
-                         lovense::makeReply(pData, length);
-                     xQueueOverwrite(replies, &reply);
-                     ESP_LOGD("LOVENSE", "Notification received (%u bytes)",
-                              static_cast<unsigned>(length));
-                 }}}};
-    }
+          serviceId(listedService),
+          protocolFile(protocolFile),
+          replies(xQueueCreate(1, sizeof(lovense::Reply))) {}
 
     ~LovenseDevice() override {
         // Waits for a notification in progress; later ones never reach the
@@ -60,72 +34,126 @@ class LovenseDevice : public VibratorDevice, public ButtplugIoProtocol {
         if (replies != nullptr) vQueueDelete(replies);
     }
 
-    String getIdentifier() override {
-        if (replies == nullptr) {
-            ESP_LOGW("LOVENSE", "No reply queue; using defaults");
-            return "";
-        }
-        xQueueReset(replies);
-        // This is required to parse the config file.
-        // Resend "DeviceType;" every 250ms until the toy answers. Give up
-        // after a few seconds so a toy that never answers cannot block the
-        // connection forever; it is then driven as a plain vibrator.
-        const TickType_t checkInterval = 250 / portTICK_PERIOD_MS;
-        const TickType_t timeout = 5000 / portTICK_PERIOD_MS;
-        const TickType_t startTick = xTaskGetTickCount();
-        TickType_t lastSendTick = startTick;
-        lovense::Reply reply;
+    // The service the toy was listed by, or the first of its services that
+    // takes the commands of a Lovense toy.
+    NimBLERemoteService *findService(NimBLEClient *client) override {
+        // Connecting again: known from the first time.
+        if (!characteristics.empty()) return client->getService(serviceId);
 
-        // Check frequently for a reply.
-        while (xQueueReceive(replies, &reply, 50 / portTICK_PERIOD_MS) !=
-                   pdTRUE ||
-               reply.length == 0) {
-            // Every 250ms, resend the command until the toy answers
-            TickType_t currentTick = xTaskGetTickCount();
-            if ((currentTick - startTick) >= timeout) {
-                ESP_LOGW("LOVENSE", "No DeviceType reply; using defaults");
-                return "";
-            }
-            if ((currentTick - lastSendTick) >= checkInterval) {
-                send("tx", "DeviceType;");
-                lastSendTick = currentTick;
-            }
-        }
+        JsonDocument wanted;
+        lovense::keepServices(wanted);
+        JsonDocument file(buttplugJsonAllocator());
+        readJsonFile(protocolFile, file, wanted);
 
-        // "C:11:0082059AD3BD;" is "C"; anything else is "" (defaults).
-        return String(
-            lovense::identifierFromReply(reply.text, reply.length).c_str());
+        if (serviceId.bitSize() != 0) {
+            NimBLERemoteService *listed = client->getService(serviceId);
+            if (listed != nullptr && takesCommands(listed, file)) return listed;
+        }
+        for (NimBLERemoteService *found : client->getServices(true)) {
+            if (takesCommands(found, file)) return found;
+        }
+        return nullptr;
     }
+
+    // The file is read with the first connection only.
+    bool connectsWithoutFlash() const override { return asked; }
 
     void onConnect() override {
-        if (protocol.isNull()) {
-            String identifier = getIdentifier();
-            setProtocol(identifier);
-        }
-        VibratorDevice::onConnect();
+        VibratorDevice::onConnect();  // first: it may still be vibrating
+        if (asked) return;
+        asked = true;
+        askModel();
     }
 
-    // The advertised service the device was listed by, which need not be
-    // the first one it advertises.
-    NimBLEUUID getServiceUUID() override { return serviceUUID; }
-
-    bool setVibrate(int intensity) override {
-        intensity = constrain(intensity, 0, kMaxStrength);
-        String intensityStr = String(intensity);
-        return send("tx", String("Vibrate:" + intensityStr + ";").c_str());
+    bool setVibrate(int strength) override {
+        char text[16];
+        snprintf(text, sizeof(text), "Vibrate:%d;", strength);
+        return command(text);
     }
 
-    bool setPowerOff() {
-        isConnected = false;
-        return send("tx", "PowerOff;");
-    }
-
-    const char *getName() const override { return "Lovense"; }
+    const char *getName() const override { return name; }
 
   private:
+    // Keeps the characteristics of `service` when it is a toy's.
+    bool takesCommands(NimBLERemoteService *service, const JsonDocument &file) {
+        // In full: NimBLE writes a short number as "0xfff0".
+        NimBLEUUID uuid = service->getUUID();
+        const lovense::Channel channel =
+            lovense::channelOf(file, uuid.to128().toString().c_str());
+        if (channel.tx.empty() ||
+            service->getCharacteristic(NimBLEUUID(channel.tx)) == nullptr) {
+            return false;
+        }
+
+        serviceId = uuid;
+        characteristics["tx"].uuid = NimBLEUUID(channel.tx);
+        DeviceCharacteristics &rx = characteristics["rx"];
+        rx.uuid = NimBLEUUID(channel.rx);
+        rx.notifyCallback = [this](NimBLERemoteCharacteristic *, uint8_t *data,
+                                   size_t length, bool) {
+            // Runs on the BLE host task: the reply goes to the connection
+            // task through the queue, newest only.
+            if (replies == nullptr) return;
+            const lovense::Reply reply = lovense::makeReply(data, length);
+            xQueueOverwrite(replies, &reply);
+        };
+        return true;
+    }
+
+    // Asks the toy what it is, for the name on the screen. One that does not
+    // answer within two seconds is driven all the same.
+    void askModel() {
+        if (replies == nullptr) return;
+        lovense::Reply reply;
+        for (int tries = 0; tries < 8 && linkIsUp() && !connectionAborted();
+             ++tries) {
+            command("DeviceType;");
+            while (xQueueReceive(replies, &reply, pdMS_TO_TICKS(250)) ==
+                   pdTRUE) {
+                // The "OK;" is for the stop before.
+                if (lovense::isAcknowledgement(reply)) continue;
+                takeName(lovense::identifierFromReply(reply.text, reply.length));
+                return;
+            }
+        }
+        ESP_LOGW("LOVENSE", "The toy did not say what it is");
+    }
+
+    // `type` is the "C" in "C:11:0082059AD3BD;".
+    void takeName(const std::string &type) {
+        JsonDocument wanted;
+        lovense::keepModels(wanted);
+        JsonDocument file(buttplugJsonAllocator());
+        if (!readJsonFile(protocolFile, file, wanted)) return;
+        const std::string found = lovense::modelName(file, type.c_str());
+        if (found.empty()) return;
+        snprintf(model, sizeof(model), "%s", found.c_str());
+        name = model;
+        ESP_LOGI("LOVENSE", "Connected to a %s", name);
+    }
+
+    // Without waiting for an answer where the toy allows that: a step of the
+    // knob must not hold up the next one.
+    bool command(const char *text) {
+        const auto tx = characteristics.find("tx");
+        if (tx == characteristics.end()) return false;
+        const NimBLERemoteCharacteristic *commands = tx->second.pCharacteristic;
+        if (commands == nullptr) return false;
+        const bool waits = !commands->canWriteNoResponse();
+        if (waits && !commands->canWrite()) return false;
+        return commands->writeValue(text, strlen(text), waits);
+    }
+
+    NimBLEUUID serviceId;
+    const char *const protocolFile;
     // Replies from the toy's "rx" characteristic (lovense::Reply), written
-    // by the BLE host task and read by getIdentifier on the connection task.
-    QueueHandle_t replies = nullptr;
+    // by the BLE host task and read by askModel on the connection task.
+    const QueueHandle_t replies;
+
+    bool asked = false;
+    char model[32] = "";
+    // Read by other tasks: it changes once, when `model` is complete.
+    const char *name = "Lovense";
 };
 
 #endif  // LOVENSE_DEVICE_HPP
