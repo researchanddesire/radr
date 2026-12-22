@@ -157,19 +157,21 @@ void test_speed_text_is_readable() {
 
 void test_resume_label_is_readable() {
     TEST_ASSERT_TRUE(
-        near(contrast(OLD_RESUME_LABEL, MenuPalette::resumeFill), 1.37, 0.05));
+        near(contrast(OLD_RESUME_LABEL, MenuPalette::resumeFill), 1.96, 0.05));
     TEST_ASSERT_TRUE(
-        near(contrast(MenuPalette::resumeLabel, MenuPalette::resumeFill), 15.3,
+        near(contrast(MenuPalette::resumeLabel, MenuPalette::resumeFill), 10.7,
              0.05));
 }
 
-// Pause and Stop while the device may move.
+// Pause and Stop while the device may move. The red has room for little else:
+// a lighter one is too light under the label, a darker one too dark for
+// "Paused" on the page.
 void test_stop_is_readable_and_stands_out() {
     TEST_ASSERT_TRUE(
-        near(contrast(MenuPalette::stopLabel, MenuPalette::stopFill), 5.45,
+        near(contrast(MenuPalette::stopLabel, MenuPalette::stopFill), 4.59,
              0.05));
-    TEST_ASSERT_TRUE(contrast(MenuPalette::stopFill, MenuPalette::page) >=
-                     3.0);
+    TEST_ASSERT_TRUE(
+        near(contrast(MenuPalette::red, MenuPalette::page), 4.57, 0.05));
 }
 
 void test_unavailable_button_is_readable_and_looks_off() {

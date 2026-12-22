@@ -382,7 +382,7 @@ class OSSM : public Device {
     // menus over them.
     void showPauseState() {
         if (isPaused) {
-            setMiddleLed(Colors::red, 255);
+            setMiddleLed(Colors::pauseLight, 255);
         } else {
             setMiddleLed(Colors::white, 50);
         }

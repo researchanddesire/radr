@@ -8,9 +8,9 @@
 namespace Colors {
     constexpr int black = 0x0000;
     constexpr int white = 0xFFFF;
-    constexpr int red = 0xF800;
+    constexpr int red = MenuPalette::red;
     constexpr int dimRed = 0x8000;
-    constexpr int green = 0x07E0;
+    constexpr int green = MenuPalette::green;
     constexpr int yellow = 0xFFE0;
 
     // OSSM setting colours (RGB565). The right knob's settings live in
@@ -22,6 +22,10 @@ namespace Colors {
                                    // knob's light: never text
     constexpr int speedText = MenuPalette::speedText;
     constexpr int force = MenuPalette::force;
+
+    // The light under the middle button during a pause: a softer red looks pink
+    // there.
+    constexpr int pauseLight = 0xF800;
 
     // very dark grey for passive/disabled coloring
     constexpr int disabled = MenuPalette::disabledFill;
