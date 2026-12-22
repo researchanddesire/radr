@@ -10,6 +10,12 @@ class DisplayObject {
     bool isDirty = false;
     long lastDrawTime = 0;
 
+    // For a draw() that did not get displayMutex: the next tick draws again.
+    void drawAgain() { missedDraw = true; }
+
+  private:
+    bool missedDraw = false;
+
   public:
     DisplayObject(int16_t x, int16_t y, int16_t width, int16_t height)
         : x(x), y(y), width(width), height(height) {}
@@ -24,23 +30,20 @@ class DisplayObject {
     }
     virtual void draw() = 0;
 
-    // Redraws when something changed. Returns the microseconds the draw
-    // took, or 0 when nothing needed a redraw.
-    uint32_t tick() {
+    void tick() {
         isDirty |= shouldDraw();
         isDirty |= isFirstDraw;
 
         if (!isDirty) {
-            return 0;
+            return;
         }
-        const uint32_t drawStarted = micros();
+        missedDraw = false;
         draw();
-        const uint32_t drawMicros = micros() - drawStarted;
+        if (missedDraw) return;
 
         isFirstDraw = false;
         isDirty = false;
         lastDrawTime = millis();  // Update lastDrawTime when we actually draw
-        return drawMicros != 0 ? drawMicros : 1;
     }
 
     // Getters

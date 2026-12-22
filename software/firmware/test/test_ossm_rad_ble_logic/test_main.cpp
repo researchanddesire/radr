@@ -94,15 +94,62 @@ void test_parses_failure_code_and_message() {
     TEST_ASSERT_EQUAL_STRING("invalid_value", reply.code.c_str());
     TEST_ASSERT_EQUAL_STRING("Max stroke must be longer than 50 mm",
                              reply.message.c_str());
-    TEST_ASSERT_FALSE(meansFirmwareTooOld(reply));
+    TEST_ASSERT_FALSE(lacksMachineSettings(reply));
+    // A refused value is no answer about which paths the OSSM serves.
+    TEST_ASSERT_TRUE(MachineSettings::Unknown == machineSettingsFrom(reply));
 }
 
-void test_unknown_path_and_timeout_mean_old_firmware() {
+// rad-app#3386: no OSSM release serves setting.machine.*; such an OSSM
+// answers unknown_path, and the client answers "unavailable" for one
+// without RAD BLE replies.
+void test_unknown_path_means_no_machine_settings() {
     Reply reply;
     parse(R"({"v":1,"id":8,"stage":"failed","ok":false,"code":"unknown_path"})",
           8, reply);
-    TEST_ASSERT_TRUE(meansFirmwareTooOld(reply));
-    TEST_ASSERT_TRUE(meansFirmwareTooOld(failedReply("timeout", "")));
+    TEST_ASSERT_TRUE(lacksMachineSettings(reply));
+    TEST_ASSERT_TRUE(MachineSettings::Missing == machineSettingsFrom(reply));
+    TEST_ASSERT_TRUE(MachineSettings::Missing ==
+                     machineSettingsFrom(failedReply("unsupported", "")));
+    TEST_ASSERT_TRUE(
+        MachineSettings::Missing ==
+        machineSettingsFrom(failedReply("unavailable",
+                                        "OSSM has no RAD BLE responses")));
+}
+
+// A timeout, a busy client or a bad reply is no answer: the list still opens
+// and offers to try again instead of telling people to update.
+void test_no_answer_says_nothing_about_machine_settings() {
+    for (const char *code : {"timeout", "busy", "write_failed", "invalid_reply"}) {
+        const Reply reply = failedReply(code, "");
+        TEST_ASSERT_FALSE_MESSAGE(lacksMachineSettings(reply), code);
+        TEST_ASSERT_TRUE_MESSAGE(
+            MachineSettings::Unknown == machineSettingsFrom(reply), code);
+    }
+    Reply served;
+    parse(R"({"v":1,"id":9,"stage":"completed","ok":true,"result":{"value":200}})",
+          9, served);
+    TEST_ASSERT_TRUE(served.ok);
+    TEST_ASSERT_TRUE(MachineSettings::Served == machineSettingsFrom(served));
+}
+
+void test_no_answer_keeps_what_is_known() {
+    using M = MachineSettings;
+    TEST_ASSERT_TRUE(M::Missing == mergeMachineSettings(M::Missing, M::Unknown));
+    TEST_ASSERT_TRUE(M::Served == mergeMachineSettings(M::Served, M::Unknown));
+    TEST_ASSERT_TRUE(M::Missing == mergeMachineSettings(M::Served, M::Missing));
+    TEST_ASSERT_TRUE(M::Served == mergeMachineSettings(M::Missing, M::Served));
+    TEST_ASSERT_TRUE(M::Unknown == mergeMachineSettings(M::Unknown, M::Unknown));
+}
+
+// Menu opens the list unless the OSSM is known to have no machine settings
+// or has no RAD BLE replies; then it goes to the main menu.
+void test_menu_opens_machine_settings_only_when_they_may_exist() {
+    using M = MachineSettings;
+    TEST_ASSERT_TRUE(menuOpensMachineSettings(true, M::Served));
+    TEST_ASSERT_TRUE(menuOpensMachineSettings(true, M::Unknown));
+    TEST_ASSERT_FALSE(menuOpensMachineSettings(true, M::Missing));
+    TEST_ASSERT_FALSE(menuOpensMachineSettings(false, M::Served));
+    TEST_ASSERT_FALSE(menuOpensMachineSettings(false, M::Unknown));
 }
 
 void test_parses_lease_token() {
@@ -206,6 +253,106 @@ void test_short_labels_keep_button_font() {
 
 void test_builtin_text_is_vertically_centred() {
     TEST_ASSERT_EQUAL(211, text_fit::builtinTextTop(200, 30));
+}
+
+// getTextBounds of FreeSans9pt7b (Adafruit GFX 1.12.6) with the cursor on
+// baseline 0: {y1, h}. Capitals run from row -12 to the baseline row.
+struct LabelBounds {
+    int top;
+    int height;
+};
+constexpr LabelBounds kSelect{-12, 13};  // also Cancel, Back, Menu, Stroke
+constexpr LabelBounds kRetry{-12, 17};   // y: rows -9..4; also Forget, Deny
+constexpr LabelBounds kUpdate{-12, 16};  // p: rows -9..3; also Speed, Depth
+constexpr LabelBounds kArrows{-8, 9};    // "<<"
+constexpr LabelBounds kDash{-4, 1};      // "-"
+
+// The footer buttons: 35 px high at Display::HEIGHT - 30 on a 240-row screen.
+constexpr int kScreenHeight = 240;
+constexpr int kFooterY = kScreenHeight - 30;
+constexpr int kFooterHeight = 35;
+
+int footerBaseline(LabelBounds label) {
+    return text_fit::buttonBaseline(kFooterY, kFooterHeight, kScreenHeight,
+                                    label.top, label.height);
+}
+
+void test_visible_span_clips_buttons_at_the_screen_edges() {
+    const text_fit::Span footer =
+        text_fit::visibleSpan(kFooterY, kFooterHeight, kScreenHeight);
+    TEST_ASSERT_EQUAL(210, footer.top);
+    TEST_ASSERT_EQUAL(30, footer.height);
+
+    const text_fit::Span shoulder = text_fit::visibleSpan(-5, 35, kScreenHeight);
+    TEST_ASSERT_EQUAL(0, shoulder.top);
+    TEST_ASSERT_EQUAL(30, shoulder.height);
+
+    const text_fit::Span tab = text_fit::visibleSpan(30, 24, kScreenHeight);
+    TEST_ASSERT_EQUAL(30, tab.top);
+    TEST_ASSERT_EQUAL(24, tab.height);
+
+    TEST_ASSERT_EQUAL(0, text_fit::visibleSpan(250, 35, kScreenHeight).height);
+}
+
+void test_descenders_do_not_count_towards_label_height() {
+    TEST_ASSERT_EQUAL(13, text_fit::heightToBaseline(kSelect.top, kSelect.height));
+    TEST_ASSERT_EQUAL(13, text_fit::heightToBaseline(kRetry.top, kRetry.height));
+    TEST_ASSERT_EQUAL(13, text_fit::heightToBaseline(kUpdate.top, kUpdate.height));
+    TEST_ASSERT_EQUAL(9, text_fit::heightToBaseline(kArrows.top, kArrows.height));
+    // Ink that ends above the baseline keeps its own height.
+    TEST_ASSERT_EQUAL(1, text_fit::heightToBaseline(kDash.top, kDash.height));
+}
+
+void test_footer_labels_share_one_baseline() {
+    // Before: Retry and Forget sat 2 rows below Select and Cancel, Update and
+    // Keep 1 row below.
+    const int baseline = footerBaseline(kSelect);
+    TEST_ASSERT_EQUAL(baseline, footerBaseline(kRetry));
+    TEST_ASSERT_EQUAL(baseline, footerBaseline(kUpdate));
+}
+
+void test_footer_descenders_stay_on_screen() {
+    // Before: the y of Retry reached row 240, past the last row (239).
+    const int lowestRow = footerBaseline(kRetry) + kRetry.top + kRetry.height - 1;
+    TEST_ASSERT_LESS_OR_EQUAL(kScreenHeight - 1, lowestRow);
+}
+
+void test_footer_labels_are_centred_on_the_visible_rows() {
+    // Capitals on rows 219..231 of the visible 210..239 (before: 222..234).
+    const int baseline = footerBaseline(kSelect);
+    TEST_ASSERT_EQUAL(231, baseline);
+    const int rowsAbove = baseline + kSelect.top - kFooterY;
+    const int rowsBelow = kScreenHeight - 1 - baseline;
+    TEST_ASSERT_INT_WITHIN(1, rowsAbove, rowsBelow);
+
+    // The built-in font fallback (labels too wide for the button font) is
+    // centred on the same rows.
+    const text_fit::Span visible =
+        text_fit::visibleSpan(kFooterY, kFooterHeight, kScreenHeight);
+    TEST_ASSERT_EQUAL(221, text_fit::builtinTextTop(visible.top, visible.height));
+}
+
+void test_shoulder_labels_are_centred_on_the_visible_rows() {
+    // "<<" at y -5: rows 11..19 of the visible 0..29 (before: 9..17).
+    const int baseline =
+        text_fit::buttonBaseline(-5, 35, kScreenHeight, kArrows.top, kArrows.height);
+    TEST_ASSERT_EQUAL(19, baseline);
+}
+
+void test_fully_visible_labels_without_descenders_do_not_move() {
+    // The tabs (24 px high) and any button wholly on screen keep the old
+    // y + (height + textHeight) / 2 for labels without descenders.
+    for (const LabelBounds label : {kSelect, kArrows, kDash}) {
+        for (const int height : {24, 35}) {
+            TEST_ASSERT_EQUAL(100 + (height + label.height) / 2,
+                              text_fit::buttonBaseline(100, height, kScreenHeight,
+                                                       label.top, label.height));
+        }
+    }
+    // A tab label with a descender (Speed, Depth) moves up to the others.
+    TEST_ASSERT_EQUAL(30 + (24 + kSelect.height) / 2,
+                      text_fit::buttonBaseline(30, 24, kScreenHeight, kUpdate.top,
+                                               kUpdate.height));
 }
 
 // --- Malformed, truncated and oversized replies (indications are cut at the
@@ -337,7 +484,10 @@ int main(int, char **) {
     RUN_TEST(test_parses_completed_setting_read);
     RUN_TEST(test_setting_read_without_active_uses_value);
     RUN_TEST(test_parses_failure_code_and_message);
-    RUN_TEST(test_unknown_path_and_timeout_mean_old_firmware);
+    RUN_TEST(test_unknown_path_means_no_machine_settings);
+    RUN_TEST(test_no_answer_says_nothing_about_machine_settings);
+    RUN_TEST(test_no_answer_keeps_what_is_known);
+    RUN_TEST(test_menu_opens_machine_settings_only_when_they_may_exist);
     RUN_TEST(test_parses_lease_token);
     RUN_TEST(test_default_geometry_is_valid);
     RUN_TEST(test_geometry_errors_match_ossm_messages);
@@ -349,6 +499,13 @@ int main(int, char **) {
     RUN_TEST(test_pause_first_falls_back_to_builtin_font);
     RUN_TEST(test_short_labels_keep_button_font);
     RUN_TEST(test_builtin_text_is_vertically_centred);
+    RUN_TEST(test_visible_span_clips_buttons_at_the_screen_edges);
+    RUN_TEST(test_descenders_do_not_count_towards_label_height);
+    RUN_TEST(test_footer_labels_share_one_baseline);
+    RUN_TEST(test_footer_descenders_stay_on_screen);
+    RUN_TEST(test_footer_labels_are_centred_on_the_visible_rows);
+    RUN_TEST(test_shoulder_labels_are_centred_on_the_visible_rows);
+    RUN_TEST(test_fully_visible_labels_without_descenders_do_not_move);
     RUN_TEST(test_ignores_truncated_reply);
     RUN_TEST(test_parses_unterminated_buffer_by_length);
     RUN_TEST(test_ignores_null_empty_and_zero_id);

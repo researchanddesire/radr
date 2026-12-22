@@ -27,12 +27,17 @@
 #include "pages/controller.h"
 #include "pages/menus.h"
 #include "devices/researchAndDesire/ossm/ossm_state.h"
+#include "pages/linkPairing.h"
 #include "pages/ossmSettings.h"
 #include "pages/ossmUpdate.h"
 #include "pages/pairing.h"
 #include "tasks/update.h"
 #include "utils/psramTask.h"
 #include "services/leftEncoderMonitor.h"
+#include "pages/blePairingPage.h"
+#include "services/bleControl.h"
+#include "services/blePairing.h"
+#include "services/lastInteraction.h"
 
 // Forward declarations to avoid circular dependencies
 struct DiscoveredDevice;
@@ -46,34 +51,21 @@ void onScanComplete();
 void fireStateMachineDoneEvent();
 void fireStateMachineTaskFailedEvent();
 void fireStateMachineConnectedErrorEvent();
+void fireStateMachineNoDeviceEvent();
 
 namespace actions {
 
-    inline auto clearPage = [](bool clearStatusbar = false) {
-        // small delay to ensure tasks are finished
-        vTaskDelay(50 / portTICK_PERIOD_MS);
-        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-            if (clearStatusbar) {
-                tft.fillRect(0, 0, Display::WIDTH, Display::HEIGHT,
-                             Colors::black);
-            } else {
-                tft.fillRect(0, Display::StatusbarHeight, Display::WIDTH,
-                             Display::PageHeight + 32, Colors::black);
-                // Also clear top left and top right corners to remove buttons
-                tft.fillRect(0, 0, 75, Display::StatusbarHeight, Colors::black);
-                tft.fillRect(Display::WIDTH - 75, 0, 75,
-                             Display::StatusbarHeight, Colors::black);
-            }
-            xSemaphoreGive(displayMutex);
-        }
-    };
-
-    inline auto clearScreen = []() {
-        // small delay to ensure tasks are finished
-        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-            tft.fillScreen(Colors::black);
-            xSemaphoreGive(displayMutex);
-        }
+    // The tasks that drew the page being left. Each one ends by itself once
+    // the state has changed; this waits for it, so it never draws over the
+    // next page.
+    inline auto stopPageTasks = []() {
+        stopMenuTask();
+        stopDeviceListTask();
+        stopControllerTask();
+        // Nothing ticks the control screen's objects on another page.
+        if (device != nullptr) device->clearDisplayObjects();
+        ossmSettings::stopPage();
+        linkCode::leave();
     };
 
     inline auto disconnectImpl = [](bool quiet) {
@@ -109,14 +101,39 @@ namespace actions {
 
     inline auto disconnect = []() { disconnectImpl(false); };
 
+    // Bluetooth control prompt (services/bleControl.h).
+    inline auto allowBleControl = []() { allowBleControlFromPrompt(); };
+    inline auto declineBleControl = []() { declineBleControlFromPrompt(); };
+    inline auto startBleConsentTimer = []() { startBleConsentTimeout(); };
+    inline auto cancelBleConsentTimer = []() { cancelBleConsentTimeout(); };
+
+    // Settings > Bluetooth Pairing and Forget Bluetooth
+    // (services/blePairing.h). The page opens the pairing window; leaving it
+    // closes the window. A code or a result wakes the screen, and the screen
+    // stays bright while a code is shown (ble_pairing::wakesScreen).
+    inline auto openBlePairing = []() {
+        stopPageTasks();
+        openBlePairingWindow();
+        drawBlePairingPage();
+    };
+    inline auto closeBlePairing = []() {
+        keepScreenAwake(false);
+        closeBlePairingWindow();
+    };
+    inline auto drawBlePairing = []() {
+        const ble_pairing::Status status = blePairingView().status;
+        keepScreenAwake(ble_pairing::keepsScreenAwake(status));
+        if (ble_pairing::wakesScreen(status)) setNotIdle("ble_pairing");
+        drawBlePairingPage();
+    };
+    inline auto forgetBlePairings = []() { drawBleForgetResult(forgetBleDevices()); };
+
     inline auto drawPage = [](const TextPage &page) {
         // Capture reference to static const object - safe since it lives in
         // flash memory
         return [&page]() {
-            clearPage();
-            createPsramTask(drawPageTask, "drawPageTask",
-                            5 * configMINIMAL_STACK_SIZE,
-                            const_cast<TextPage *>(&page), 5, NULL, 1);
+            stopPageTasks();
+            showTextPage(page);
         };
     };
 
@@ -131,6 +148,13 @@ namespace actions {
     };
 
     inline auto drawControl = []() {
+        // No device: the controller task would read through a null pointer.
+        // Leave the control screen the way a lost link does.
+        if (device == nullptr) {
+            fireStateMachineNoDeviceEvent();
+            return;
+        }
+
         // Safety-critical: Ensure left encoder monitoring is active if the
         // device needs it
         if (device != nullptr &&
@@ -186,6 +210,14 @@ namespace actions {
         device->onPause();
     };
 
+    // Stop on the Streaming screen (rad-app#3392).
+    inline auto stopStreaming = []() {
+        if (device == nullptr) {
+            return;
+        }
+        device->onStreamingStop();
+    };
+
     inline auto softPause = []() {
         if (device == nullptr) {
             return;
@@ -219,6 +251,10 @@ namespace actions {
 
     inline auto drawMainMenu = []() {
         stopOssmFollow();  // any OSSM pairing/update follow loop ends here
+        // First, so the menu being left cannot draw or select a row of the
+        // one that opens.
+        stopPageTasks();
+        const bool fromSettings = activeMenu == &settingsMenu;
         // Release all individual LED controls back to global control
         releaseAllIndividualLeds();
         setLed(LEDColors::idle, 50,
@@ -234,9 +270,21 @@ namespace actions {
             activeMenu = &mainMenu;
             activeMenuCount = numMainMenu;
         }
-        currentOption = 0;
+        // Back from Settings, the dial stands on Settings again.
+        currentOption = fromSettings ? activeMenuRow(MenuItemE::SETTINGS) : 0;
         clearPage();
         drawMenuWithTabs();
+    };
+
+    // A link lost while the main menu shows. disconnect stops the menu task
+    // and deletes the device, so the menu is drawn again: left as it was, it
+    // no longer scrolled and still offered the OSSM's modes, and picking one
+    // opened the control screen with no device (a null pointer read in the
+    // controller task).
+    inline auto disconnectFromMainMenu = []() {
+        const bool hadDevice = device != nullptr;
+        disconnectImpl(false);
+        if (hadDevice) drawMainMenu();
     };
 
     inline auto sendOssmRestart = []() {
@@ -247,6 +295,23 @@ namespace actions {
     // Quiet disconnect: cleanup without buzzer/LED (used during expected
     // restart flow where we don't want to alarm the user)
     inline auto disconnectQuiet = []() { disconnectImpl(true); };
+
+    // Pairing the remote with a peripheral by code (pages/linkPairing.h).
+    // Pair was pressed: the device connects again and pairs this time.
+    inline auto startLinkPairing = []() {
+        if (device == nullptr || !device->reconnectToPair()) {
+            fireStateMachineConnectedErrorEvent();
+        }
+    };
+    inline auto enterLinkCode = []() { linkCode::enter(); };
+    inline auto leaveLinkCode = []() { linkCode::leave(); };
+    inline auto nextLinkDigit = []() { linkCode::next(); };
+    inline auto previousLinkDigit = []() { linkCode::back(); };
+    inline auto submitLinkCode = []() {
+        // A code nobody asks for any more: the connection task reports the
+        // attempt as failed, which leads back to the pairing page.
+        if (!linkCode::submit()) ESP_LOGW("LINK_PAIRING", "Code not sent");
+    };
 
     inline TimerHandle_t ossmRestartTimer = nullptr;
 
@@ -309,11 +374,8 @@ namespace actions {
     // --- Self-update outcome pages. BLE is down by now, so every exit is a
     // restart: on a button, or after 10 s on its own.
     inline auto drawUpdateFailed = []() {
-        clearPage();
-        createPsramTask(drawPageTask, "drawPageTask", 5 * configMINIMAL_STACK_SIZE,
-                        const_cast<TextPage *>(&updateFailedPage), 5, NULL, 1);
-        vTaskDelay(pdMS_TO_TICKS(150));
-        updateStatusText(updateFailureReason);
+        stopPageTasks();
+        showTextPage(updateFailedPage, updateFailureReason);
     };
 
     inline TimerHandle_t autoRestartTimer = nullptr;
@@ -368,11 +430,13 @@ namespace actions {
 
     inline auto sendOssmInstall = []() { confirmOssmInstall(); };
 
-    // Sends this remote's Wi-Fi credentials to the OSSM over BLE (no-op when
-    // the remote itself is offline or the OSSM already has Wi-Fi).
+    // Sends this remote's Wi-Fi name and password to the OSSM over BLE (no-op
+    // when the remote itself is offline or the OSSM already has Wi-Fi). Only
+    // the Share Wi-Fi button on the WiFi Required pages leads here, pressed
+    // on the remote itself (pressedByHand); nothing shares on its own.
     inline auto shareOssmWifi = []() {
         if (device == nullptr) return;
-        device->onWiFiConnected();
+        device->shareWiFi();
     };
 
     inline auto sendStrokeEngine = []() {
@@ -396,10 +460,10 @@ namespace actions {
     };
 
     inline auto drawSettingsMenu = []() {
+        stopPageTasks();
         tabBarHeight = 0;
         activeMenu = &settingsMenu;
         activeMenuCount = numSettingsMenu;
-        clearPage();
         drawMenu();
     };
 
@@ -411,38 +475,40 @@ namespace actions {
 
     inline auto espSilentRestart = []() { esp_restart(); };
 
-    inline auto startWiFiPortal = []() {
-        // Give a second for any pending MQTT messages to be sent before
-        // disconnecting WiFi Otherwise we lose this state_change message until
-        // the device comes back online.
-        vTaskDelay(1000 / portTICK_PERIOD_MS);
+    // The Wi-Fi setup pages: a new password for each portal, shown in the
+    // text and in the QR code that joins the setup network. WiFi Settings
+    // (`wmConfig`) and Update Device on a remote without Wi-Fi
+    // (`update.wifi`), which keeps the item's title and says that the update
+    // starts once the remote is on Wi-Fi.
+    inline TextPage wifiSetupPage = {.title = WIFI_SETTINGS_TITLE,
+                                     .leftButtonText = GO_BACK};
+    inline TextPage updateWifiPage = {.title = UPDATE_NAME,
+                                      .leftButtonText = GO_BACK};
 
+    inline void drawSetupPortalPage(TextPage &page, const char *lead) {
+        prepareSetupPortal();
+        page.description = String(lead) + setupPortalPassword();
+        page.qrValue = setupPortalQrValue();
+        stopPageTasks();
+        showTextPage(page);
+    }
+
+    inline auto drawWifiSetupPage = []() {
+        drawSetupPortalPage(wifiSetupPage, WIFI_SETTINGS_DESCRIPTION);
+    };
+
+    inline auto drawUpdateWifiPage = []() {
+        drawSetupPortalPage(updateWifiPage, UPDATE_WIFI_DESCRIPTION);
+    };
+
+    inline auto startWiFiPortal = []() {
         // disconnect from the network
         WiFi.disconnect(true);
 
-        if (wmMutex != nullptr &&
-            xSemaphoreTake(wmMutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
-            wm.setConfigPortalBlocking(false);
-            wm.setConnectTimeout(30);
-            wm.setConnectRetries(5);
-            wm.setEnableConfigPortal(true);
-            wm.setCleanConnect(true);
-            wm.startConfigPortal("RADR Setup");
-            xSemaphoreGive(wmMutex);
-        }
-
-        // if the wifi is not currently connected then make a small task the
-        // looks for the wifi connection and sends an event.
+        startSetupPortal();
     };
 
-    inline auto stopWiFiPortal = []() {
-        if (wmMutex != nullptr &&
-            xSemaphoreTake(wmMutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
-            wm.setConfigPortalBlocking(true);
-            wm.stopConfigPortal();
-            xSemaphoreGive(wmMutex);
-        }
-    };
+    inline auto stopWiFiPortal = []() { stopSetupPortal(); };
 
     inline auto enterDeepSleep = []() {
         // Disconnect from any connected devices first

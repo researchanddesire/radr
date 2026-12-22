@@ -2,8 +2,10 @@
 #include "services/hardwareHealth.h"
 #include "menus.h"
 #include "utils/psramTask.h"
+#include "utils/stopDrawTask.h"
 
 #include <Fonts/FreeSans9pt7b.h>
+#include <Fonts/FreeSansBold12pt7b.h>
 #include <components/DynamicText.h>
 #include <components/TextButton.h>
 #include <devices/device.h>
@@ -14,8 +16,9 @@
 
 #include "displayUtils.h"
 #include "controller.h"
+#include "deviceListView.h"
+#include "menuTabView.h"
 #include "services/display.h"
-#include "services/radPerf.h"
 
 TaskHandle_t menuTaskHandle = NULL;
 static volatile bool menuTaskExitRequested = false;
@@ -32,6 +35,13 @@ void selectOssmMenu() {
     activeMenuCount = activeMenu->size();
 }
 
+int activeMenuRow(MenuItemE item) {
+    for (int row = 0; row < activeMenuCount; ++row) {
+        if (activeMenu->at(row).id == item) return row;
+    }
+    return 0;
+}
+
 static const int scrollWidth = 6;
 
 using namespace sml;
@@ -42,45 +52,56 @@ static const int menuItemHeight = Display::Icons::Small + Display::Padding::P2;
 static const int menuItemDescriptionHeight = menuItemHeight * 1.5;
 
 static int menuYOffset = 0;
+// Height of the list on the screen, 0 on a page that was just cleared
+static int drawnMenuHeight = 0;
+
+static constexpr int kMenuRows = 5;
+// What each row of the list on the screen shows
+struct ShownRow {
+    const MenuItem *option;
+    int yOffset;
+    bool selected;
+};
+static ShownRow shownRows[kMenuRows] = {};
 
 static const int tabHeight = 24;
 static const int tabGap = 4;  // gap below tab bar
 
-void drawTabBar() {
+// The menu pages are drawn in memory in one step (one hold of displayMutex):
+// the paint functions below are for a caller that holds it.
+
+static void paintTab(const char *label, int16_t x, bool active) {
     const int16_t tabY = Display::StatusbarHeight;
     const int16_t tabWidth = Display::WIDTH / 2;
 
-    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-        // Clear tab bar area
-        tft.fillRect(0, tabY, Display::WIDTH, tabHeight, Colors::black);
+    tft.fillRect(x, tabY, tabWidth, tabHeight,
+                 active ? Colors::bgGray900 : Colors::black);
+    tft.setTextColor(active ? Colors::textForeground : Colors::textUnfocused);
+    // Center the label in its half
+    int16_t x1, y1;
+    uint16_t tw, th;
+    tft.getTextBounds(label, 0, 0, &x1, &y1, &tw, &th);
+    tft.setCursor(x + (tabWidth - tw) / 2, tabY + tabHeight / 2 + th / 2);
+    tft.print(label);
+}
 
-        // OSSM tab (left)
-        bool ossmActive = (activeTab == 0);
-        tft.fillRect(0, tabY, tabWidth, tabHeight,
-                     ossmActive ? Colors::bgGray900 : Colors::black);
-        tft.setFont(&FreeSans9pt7b);
-        tft.setTextColor(ossmActive ? Colors::textForeground
-                                    : Colors::disabled);
-        // Center "OSSM" text in left half
-        int16_t x1, y1;
-        uint16_t tw, th;
-        tft.getTextBounds("OSSM", 0, 0, &x1, &y1, &tw, &th);
-        tft.setCursor((tabWidth - tw) / 2, tabY + tabHeight / 2 + th / 2);
-        tft.print("OSSM");
+static void paintTabBar() {
+    tft.setFont(&FreeSans9pt7b);
+    paintTab("OSSM", 0, activeTab == 0);
+    paintTab("RADR", Display::WIDTH / 2, activeTab == 1);
+}
 
-        // RADR tab (right)
-        bool radrActive = (activeTab == 1);
-        tft.fillRect(tabWidth, tabY, tabWidth, tabHeight,
-                     radrActive ? Colors::bgGray900 : Colors::black);
-        tft.setTextColor(radrActive ? Colors::textForeground
-                                    : Colors::disabled);
-        tft.getTextBounds("RADR", 0, 0, &x1, &y1, &tw, &th);
-        tft.setCursor(tabWidth + (tabWidth - tw) / 2,
-                      tabY + tabHeight / 2 + th / 2);
-        tft.print("RADR");
-
-        xSemaphoreGive(displayMutex);
-    }
+// The OSSM tab with no OSSM connected
+static void paintNoOssm() {
+    const int placeholderY =
+        Display::StatusbarHeight + tabBarHeight + Display::PageHeight / 3;
+    tft.setFont(&FreeSans9pt7b);
+    tft.setTextColor(Colors::textUnfocused);
+    int16_t x1, y1;
+    uint16_t tw, th;
+    tft.getTextBounds("No OSSM connected", 0, 0, &x1, &y1, &tw, &th);
+    tft.setCursor((Display::WIDTH - tw) / 2, placeholderY);
+    tft.print("No OSSM connected");
 }
 
 void drawMenuWithTabs() {
@@ -90,18 +111,11 @@ void drawMenuWithTabs() {
     if (activeTab == 0 && (device == nullptr || !device->isConnected)) {
         activeMenu = nullptr;
         activeMenuCount = 0;
-        drawTabBar();
 
-        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-            int placeholderY =
-                Display::StatusbarHeight + tabBarHeight + Display::PageHeight / 3;
-            tft.setFont(&FreeSans9pt7b);
-            tft.setTextColor(Colors::disabled);
-            int16_t x1, y1;
-            uint16_t tw, th;
-            tft.getTextBounds("No OSSM connected", 0, 0, &x1, &y1, &tw, &th);
-            tft.setCursor((Display::WIDTH - tw) / 2, placeholderY);
-            tft.print("No OSSM connected");
+        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(200)) == pdTRUE) {
+            paintTabBar();
+            paintNoOssm();
+            tft.endPage();
             xSemaphoreGive(displayMutex);
         }
         return;
@@ -110,72 +124,67 @@ void drawMenuWithTabs() {
     drawMenu();
 }
 
-static void drawMenuItem(int index, const MenuItem &option,
-                         bool selected = false) {
-    auto text = option.name;
-    auto bitmap = option.bitmap;
-    auto color = option.color > 0 ? option.color : Colors::textForeground;
-    auto unfocusedColor = option.unfocusedColor > 0 ? option.unfocusedColor
-                                                    : Colors::textBackground;
+static bool showsDescription(const MenuItem &option, bool selected) {
+    return option.description.has_value() && selected;
+}
 
-    int y = Display::StatusbarHeight + Display::Padding::P1 + menuYOffset + tabBarHeight;
-    int x = Display::Padding::P1;
+static void paintMenuItem(int index, const MenuItem &option, bool selected) {
+    const uint16_t color =
+        selected ? (option.color > 0 ? option.color : Colors::textForeground)
+                 : (option.unfocusedColor > 0 ? option.unfocusedColor
+                                              : Colors::textUnfocused);
 
-    bool shouldDrawDescription = option.description.has_value() && selected;
+    const int y = Display::StatusbarHeight + Display::Padding::P1 +
+                  menuYOffset + tabBarHeight;
+    const int x = Display::Padding::P1;
 
-    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-        // Clear menu item area
-        tft.fillRect(x, y, menuWidth, menuItemHeight, Colors::black);
+    const bool withDescription = showsDescription(option, selected);
+    const int itemHeight =
+        withDescription ? menuItemDescriptionHeight : menuItemHeight;
 
-        if (index > 0) {
-            tft.drawFastHLine(x + Display::Padding::P1, y,
-                              menuWidth - Display::Padding::P2,
-                              Colors::bgGray900);
-        }
+    // Clear menu item area
+    tft.fillRect(x, y, menuWidth, itemHeight, Colors::black);
 
-        if (selected) {
-            tft.fillRoundRect(x, y, menuWidth,
-                              shouldDrawDescription ? menuItemDescriptionHeight
-                                                    : menuItemHeight,
-                              3, Colors::bgGray900);
-        }
+    if (index > 0) {
+        tft.drawFastHLine(x + Display::Padding::P1, y,
+                          menuWidth - Display::Padding::P2, Colors::bgGray900);
+    }
 
-        tft.setTextColor(selected ? color : unfocusedColor);
-        tft.setFont(&FreeSans9pt7b);
+    if (selected) {
+        tft.fillRoundRect(x, y, menuWidth, itemHeight, 3, Colors::bgGray900);
+    }
 
-        int padding = Display::Padding::P2;
-        int textOffset = 6;
+    tft.setTextColor(color);
+    tft.setFont(&FreeSans9pt7b);
 
-        tft.drawBitmap(x + padding, y + textOffset, bitmap,
-                       Display::Icons::Small, Display::Icons::Small,
-                       selected ? color : unfocusedColor);
+    int padding = Display::Padding::P2;
+    const int textOffset = 6;
 
-        padding += Display::Icons::Small + Display::Padding::P2;
-        tft.setCursor(x + padding, y + textOffset + menuItemHeight / 2);
-        tft.print(text.c_str());
+    tft.drawBitmap(x + padding, y + textOffset, option.bitmap,
+                   Display::Icons::Small, Display::Icons::Small, color);
 
-        if (shouldDrawDescription) {
-            tft.setFont();
-            tft.setTextColor(Colors::textForegroundSecondary);
+    padding += Display::Icons::Small + Display::Padding::P2;
+    tft.setCursor(x + padding, y + textOffset + menuItemHeight / 2);
+    tft.print(option.name.c_str());
 
-            wrapText(tft, option.description.value().c_str(),
-                     {.x = x + Display::Padding::P2,
-                      .y = y + textOffset + Display::Icons::Small +
-                           Display::Padding::P0,
-                      .rightPadding = Display::Padding::P3});
-        }
+    if (withDescription) {
+        tft.setFont();
+        tft.setTextColor(Colors::textForegroundSecondary);
 
-        menuYOffset +=
-            shouldDrawDescription ? menuItemDescriptionHeight : menuItemHeight;
-
-        xSemaphoreGive(displayMutex);
+        wrapText(tft, option.description.value().c_str(),
+                 {.x = x + Display::Padding::P2,
+                  .y = y + textOffset + Display::Icons::Small +
+                       Display::Padding::P0,
+                  .rightPadding = Display::Padding::P3});
     }
 }
 
-void drawMenuFrame() {
-    // Test Rig builds count and time each redraw of the list as one frame.
-    RadPerfDraw frame;
-    int numOptions = activeMenuCount;
+static void paintMenuFrame() {
+    // The OSSM tab with no OSSM has no menu, only its placeholder
+    // (rad-app#3472).
+    if (!menu_tab::hasItems(activeMenu, activeMenuCount)) return;
+
+    const int numOptions = activeMenuCount;
     const MenuItem *options = activeMenu->data();
 
     // Since wrap-around is disabled, currentOption should always be within bounds
@@ -185,31 +194,52 @@ void drawMenuFrame() {
     if (safeCurrentOption >= numOptions) safeCurrentOption = numOptions - 1;
 
     menuYOffset = 0;
-
-    menuYOffset = 0;
-
-    if (numOptions <= 5) {
-        for (int i = 0; i < numOptions; i++) {
-            const MenuItem &option = options[i];
-            bool isSelected = i == safeCurrentOption;
-            drawMenuItem(i, option, isSelected);
-        }
-        return;
-    }
-
-    drawScrollBar(safeCurrentOption, numOptions - 1);
+    if (drawnMenuHeight == 0) std::fill_n(shownRows, kMenuRows, ShownRow{});
 
     // Clamp start index so items pin to top/bottom edges (no blank gaps)
+    const int rows = std::min(numOptions, kMenuRows);
     int startIndex = safeCurrentOption - 2;
+    if (startIndex > numOptions - kMenuRows) startIndex = numOptions - kMenuRows;
     if (startIndex < 0) startIndex = 0;
-    if (startIndex > numOptions - 5) startIndex = numOptions - 5;
 
-    for (int i = 0; i < 5; i++) {
-        int optionIndex = startIndex + i;
+    if (numOptions > kMenuRows) paintScrollBar(safeCurrentOption, numOptions - 1);
+
+    // Only the rows that look different are painted, and the one below a
+    // description, which may reach into it.
+    bool belowDescription = false;
+    for (int i = 0; i < rows; i++) {
+        const int optionIndex = startIndex + i;
         const MenuItem &option = options[optionIndex];
-        bool isSelected = optionIndex == safeCurrentOption;
-        drawMenuItem(i, option, isSelected);
+        const bool selected = optionIndex == safeCurrentOption;
+        ShownRow &shown = shownRows[i];
+        const bool same = shown.option == &option &&
+                          shown.yOffset == menuYOffset &&
+                          shown.selected == selected;
+        if (!same || belowDescription) paintMenuItem(i, option, selected);
+        belowDescription = !same && showsDescription(option, selected);
+        shown = {&option, menuYOffset, selected};
+        menuYOffset += showsDescription(option, selected)
+                           ? menuItemDescriptionHeight
+                           : menuItemHeight;
     }
+
+    // The selected row is taller while it shows a description: clear what a
+    // taller list left below this one.
+    if (drawnMenuHeight > menuYOffset) {
+        tft.fillRect(Display::Padding::P1,
+                     Display::StatusbarHeight + Display::Padding::P1 +
+                         tabBarHeight + menuYOffset,
+                     menuWidth, drawnMenuHeight - menuYOffset, Colors::black);
+    }
+    drawnMenuHeight = menuYOffset;
+}
+
+// False when the display could not be taken; nothing is drawn then.
+static bool drawMenuFrame() {
+    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE) return false;
+    paintMenuFrame();
+    xSemaphoreGive(displayMutex);
+    return true;
 }
 
 // Global string for dynamic text display - lives at file scope for persistence
@@ -262,7 +292,7 @@ void drawMenuTask(void *pvParameters) {
     // state. Not doing this can cause the device_controller to receive the
     // update, causing unexpected setting to be sent to the device.
     bool initialized = false;
-    while (!initialized) {
+    while (!initialized && !menuTaskExitRequested) {
         if (isInCorrectState() && activeMenuCount > 0) {
             // Disable wrap-around (false) to eliminate the problematic behavior
             rightEncoder.setBoundaries(0, activeMenuCount - 1, false);
@@ -276,14 +306,21 @@ void drawMenuTask(void *pvParameters) {
             currentOption = boundedCurrentOption;
 
             initialized = true;
+        } else {
+            vTaskDelay(1);
         }
-        vTaskDelay(1);
     }
 
-    // Draw tab bar after initialization (after clearPage in drawMenu)
-    if (tabBarHeight > 0) {
-        drawTabBar();
+    // The first frame waits for the display as long as it takes: without it
+    // the page would stay empty until the knob is turned.
+    if (initialized) {
+        xSemaphoreTake(displayMutex, portMAX_DELAY);
+        if (tabBarHeight > 0) paintTabBar();
+        paintMenuFrame();
+        xSemaphoreGive(displayMutex);
+        lastEncoderValue = currentOption;
     }
+    bool pageShown = false;
 
     // Shoulder button state for tab switching (only in main_menu)
     bool lastLeftShoulderState = HIGH;
@@ -293,6 +330,7 @@ void drawMenuTask(void *pvParameters) {
         return stateMachine->is("main_menu"_s);
     };
 
+    TickType_t lastPass = xTaskGetTickCount();
     while (isInCorrectState() && !menuTaskExitRequested) {
         radHilProgress(stateMachine->is("main_menu"_s));
         // A heartbeat from another task alone must not hide a frozen menu.
@@ -321,32 +359,24 @@ void drawMenuTask(void *pvParameters) {
                 }
                 currentOption = 0;
 
-                clearPage();
-                drawTabBar();
+                // The knob takes the new tab's range, an empty tab's too:
+                // there it stays at 0 (rad-app#3472).
+                rightEncoder.setBoundaries(
+                    0, menu_tab::lastOption(activeMenuCount), false);
+                rightEncoder.setEncoderValue(0);
+                lastEncoderValue = 0;
 
-                if (activeMenu != nullptr && activeMenuCount > 0) {
-                    rightEncoder.setBoundaries(0, activeMenuCount - 1, false);
-                    rightEncoder.setEncoderValue(0);
-                    lastEncoderValue = -1;  // Force redraw
-                    drawMenuFrame();
+                clearPage();
+                drawnMenuHeight = 0;
+                xSemaphoreTake(displayMutex, portMAX_DELAY);
+                paintTabBar();
+                if (menu_tab::hasItems(activeMenu, activeMenuCount)) {
+                    paintMenuFrame();
                 } else {
-                    // No OSSM connected placeholder
-                    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) ==
-                        pdTRUE) {
-                        int placeholderY =
-                            Display::StatusbarHeight + tabBarHeight +
-                            Display::PageHeight / 3;
-                        tft.setFont(&FreeSans9pt7b);
-                        tft.setTextColor(Colors::disabled);
-                        int16_t x1, y1;
-                        uint16_t tw, th;
-                        tft.getTextBounds("No OSSM connected", 0, 0, &x1, &y1,
-                                          &tw, &th);
-                        tft.setCursor((Display::WIDTH - tw) / 2, placeholderY);
-                        tft.print("No OSSM connected");
-                        xSemaphoreGive(displayMutex);
-                    }
+                    paintNoOssm();
                 }
+                xSemaphoreGive(displayMutex);
+                tft.endPage();
             }
 
             lastLeftShoulderState = curLeftShoulder;
@@ -386,9 +416,8 @@ void drawMenuTask(void *pvParameters) {
             !shouldUpdateLeftEncoderValue) {
             // No changes needed, just tick display objects
         } else {
-            if (lastEncoderValue != currentOption) {
+            if (lastEncoderValue != currentOption && drawMenuFrame()) {
                 lastEncoderValue = currentOption;
-                drawMenuFrame();
             }
 
             if (shouldUpdateLeftEncoderValue) {
@@ -399,14 +428,15 @@ void drawMenuTask(void *pvParameters) {
 
         // Tick all display objects
         if (device != nullptr) {
-            uint32_t drawMicros = 0;
             for (auto &displayObject : device->displayObjects) {
-                drawMicros += displayObject->tick();
+                displayObject->tick();
             }
-            if (drawMicros != 0) radPerfFrame(drawMicros);
         }
 
-        vTaskDelay(16 / portTICK_PERIOD_MS);
+        if (!pageShown) tft.endPage();
+        pageShown = true;
+
+        vTaskDelayUntil(&lastPass, pdMS_TO_TICKS(16));
     }
 
     // Mark as finished before self-delete so creator can proceed safely
@@ -417,23 +447,16 @@ void drawMenuTask(void *pvParameters) {
 void stopMenuTask() {
     // If an existing task is running, request cooperative exit and wait
     if (menuTaskHandle != NULL) {
-        menuTaskExitRequested = true;
         // Called from the menu task itself: it exits on its own. Waiting
         // here would wait on ourselves.
-        if (xTaskGetCurrentTaskHandle() == menuTaskHandle) return;
-        const TickType_t waitStart = xTaskGetTickCount();
-        const TickType_t waitTimeout = pdMS_TO_TICKS(100);
-        while (menuTaskHandle != NULL &&
-               (xTaskGetTickCount() - waitStart) < waitTimeout) {
-            vTaskDelay(1);
+        if (xTaskGetCurrentTaskHandle() == menuTaskHandle) {
+            menuTaskExitRequested = true;
+            return;
         }
-        // If still not null after timeout, force cleanup
-        if (menuTaskHandle != NULL) {
-            TaskHandle_t stuck = menuTaskHandle;
-            menuTaskHandle = NULL;
-            vTaskSuspend(stuck);
-            deletePsramTask(stuck);
-        }
+        // A task still in a redraw after the wait is removed between two
+        // rows, never while it holds the display (utils/drawTaskStop.h).
+        stopDrawTask(menuTaskHandle, menuTaskExitRequested, 100,
+                     "drawMenuTask");
     }
     menuTaskExitRequested = false;
 }
@@ -443,12 +466,17 @@ void drawMenu() {
     // The controller task and the menu task both tick device->displayObjects;
     // make sure only one of them is alive.
     stopControllerTask();
+    // A requested stop leaves the control screen's objects to the next owner.
+    // A menu must not keep them: its task would tick them, and a dial ticked
+    // here reads the knob the menu has taken over (the list position) into
+    // the setting it shows and draws over the list (rad-app#3384). The menu
+    // task adds its own speed readout when it starts.
+    if (device != nullptr) device->clearDisplayObjects();
 
     ESP_LOGD("MENU", "Drawing menu");
 
     clearPage();
-    // Reduced delay for faster startup
-    vTaskDelay(10 / portTICK_PERIOD_MS);  // Reduced from 50ms to 10ms
+    drawnMenuHeight = 0;
     createPsramTask(drawMenuTask, "drawMenuTask", 5 * configMINIMAL_STACK_SIZE,
                     NULL, 5, &menuTaskHandle, 1);
 }
@@ -463,41 +491,55 @@ void buildDeviceListMenu() {
     deviceListMenu.clear();
     
     const auto devices = getDiscoveredDevices();
-    
-    if (devices.empty()) {
-        // Add a "No devices found" placeholder
+
+    // An empty scan has no rows: drawDeviceListMenu shows a message instead.
+    for (size_t i = 0; i < devices.size(); i++) {
+        std::string displayName = devices[i].name;
+        if (displayName.empty()) {
+            displayName = "Unknown Device";
+        }
+        
+        // Add RSSI indicator
+        // displayName += " (" + std::to_string(devices[i].rssi) + " dBm)";
+        
         deviceListMenu.push_back({
             MenuItemE::DEVICE_MENU_ITEM,
-            "No devices found",
+            displayName,
             bitmap_ble_connect,
             std::nullopt,
-            Colors::textForegroundSecondary,
-            Colors::textForegroundSecondary,
-            -1
+            Colors::textForeground,
+            Colors::textUnfocused,
+            static_cast<int>(i)
         });
-    } else {
-        for (size_t i = 0; i < devices.size(); i++) {
-            std::string displayName = devices[i].name;
-            if (displayName.empty()) {
-                displayName = "Unknown Device";
-            }
-            
-            // Add RSSI indicator
-            // displayName += " (" + std::to_string(devices[i].rssi) + " dBm)";
-            
-            deviceListMenu.push_back({
-                MenuItemE::DEVICE_MENU_ITEM,
-                displayName,
-                bitmap_ble_connect,
-                std::nullopt,
-                Colors::textForeground,
-                Colors::textBackground,
-                static_cast<int>(i)
-            });
-        }
     }
-    
+
     deviceListCount = deviceListMenu.size();
+}
+
+int deviceListShownCount() { return deviceListCount; }
+
+// The empty scan result, drawn like the other message pages (title and
+// wrapped text) rather than as a list row that looks selectable.
+static void drawNoDevicesFound() {
+    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(100)) != pdTRUE) return;
+
+    tft.setFont(&FreeSansBold12pt7b);
+    tft.setTextColor(Colors::white);
+    int16_t x1, y1;
+    uint16_t width, height;
+    tft.getTextBounds(NO_DEVICES_FOUND_TITLE, 0, 0, &x1, &y1, &width, &height);
+    const int16_t titleY = Display::PageY + Display::Padding::P3 - y1;
+    tft.setCursor((Display::WIDTH - width) / 2, titleY);
+    tft.print(NO_DEVICES_FOUND_TITLE);
+
+    tft.setFont(&FreeSans9pt7b);
+    tft.setTextColor(Colors::lightGray);
+    wrapText(tft, NO_DEVICES_FOUND_DESCRIPTION,
+             {.x = Display::Padding::P2,
+              .y = titleY + height + Display::Padding::P3,
+              .rightPadding = Display::Padding::P2});
+
+    xSemaphoreGive(displayMutex);
 }
 
 void drawDeviceListTask(void *pvParameters) {
@@ -510,9 +552,10 @@ void drawDeviceListTask(void *pvParameters) {
     deviceListTaskHandle = xTaskGetCurrentTaskHandle();
     
     bool initialized = false;
-    while (!initialized) {
+    while (!initialized && !deviceListTaskExitRequested) {
         if (isInCorrectState()) {
-            rightEncoder.setBoundaries(0, deviceListCount - 1, false);
+            rightEncoder.setBoundaries(0, device_list::lastOption(deviceListCount),
+                                       false);
             rightEncoder.setAcceleration(0);
             rightEncoder.setEncoderValue(0);
             currentOption = 0;
@@ -521,6 +564,7 @@ void drawDeviceListTask(void *pvParameters) {
         vTaskDelay(1);
     }
     
+    TickType_t lastPass = xTaskGetTickCount();
     while (isInCorrectState() && !deviceListTaskExitRequested) {
         // The normal device picker is idle: no remote control is active.
         radHilProgress(true);
@@ -528,40 +572,31 @@ void drawDeviceListTask(void *pvParameters) {
         int rawEncoderValue = rightEncoder.readEncoder();
         currentOption = rawEncoderValue;
         
-        if (lastEncoderValue != currentOption) {
-            lastEncoderValue = currentOption;
-            
+        // An empty list keeps the message drawDeviceListMenu drew.
+        if (deviceListCount > 0 && lastEncoderValue != currentOption) {
             // Redraw menu with updated selection
             activeMenu = &deviceListMenu;
             activeMenuCount = deviceListCount;
-            drawMenuFrame();
+            if (drawMenuFrame()) lastEncoderValue = currentOption;
         }
+        tft.endPage();
         
-        vTaskDelay(16 / portTICK_PERIOD_MS);
+        vTaskDelayUntil(&lastPass, pdMS_TO_TICKS(16));
     }
     
     deviceListTaskHandle = NULL;
     exitPsramTask();
 }
 
+void stopDeviceListTask() {
+    stopDrawTask(deviceListTaskHandle, deviceListTaskExitRequested, 50,
+                 "drawDeviceListTask");
+    deviceListTaskExitRequested = false;
+}
+
 void drawDeviceListMenu() {
     // Stop any existing device list task
-    if (deviceListTaskHandle != NULL) {
-        deviceListTaskExitRequested = true;
-        const TickType_t waitStart = xTaskGetTickCount();
-        const TickType_t waitTimeout = pdMS_TO_TICKS(50);
-        while (deviceListTaskHandle != NULL &&
-               (xTaskGetTickCount() - waitStart) < waitTimeout) {
-            vTaskDelay(1);
-        }
-        if (deviceListTaskHandle != NULL) {
-            vTaskSuspend(deviceListTaskHandle);
-            deletePsramTask(deviceListTaskHandle);
-            deviceListTaskHandle = NULL;
-        }
-    }
-    
-    deviceListTaskExitRequested = false;
+    stopDeviceListTask();
     
     ESP_LOGD("DEVICE_LIST", "Drawing device list");
     
@@ -574,14 +609,22 @@ void drawDeviceListMenu() {
     currentOption = 0;
     
     clearPage();
-    vTaskDelay(10 / portTICK_PERIOD_MS);
+    drawnMenuHeight = 0;
 
-    // Draw button labels
+    if (deviceListCount == 0) drawNoDevicesFound();
+
+    // Draw button labels. Left (Menu) opens the main menu, Middle (Retry)
+    // searches again, Right (Select) connects to the chosen device and is
+    // only there when the list has one (rad-app#3383).
     const int16_t buttonY = Display::HEIGHT - 30;
-    TextButton selectButton(SELECT_STRING, pins::BTN_UNDER_R, Display::WIDTH - 90, buttonY);
-    selectButton.tick();
+    TextButton menuButton(MENU_STRING, pins::BTN_UNDER_L, 20, buttonY);
+    menuButton.tick();
     TextButton retryButton(RETRY_STRING, pins::BTN_UNDER_C, (Display::WIDTH - 70) / 2, buttonY);
     retryButton.tick();
+    if (device_list::offersSelect(deviceListCount)) {
+        TextButton selectButton(SELECT_STRING, pins::BTN_UNDER_R, Display::WIDTH - 90, buttonY);
+        selectButton.tick();
+    }
 
     createPsramTask(drawDeviceListTask, "drawDeviceListTask",
                     5 * configMINIMAL_STACK_SIZE, NULL, 5, &deviceListTaskHandle,

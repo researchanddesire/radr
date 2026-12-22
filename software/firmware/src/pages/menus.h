@@ -23,10 +23,15 @@ extern TaskHandle_t menuTaskHandle;
 // OSSM has an OSSM HAT.
 void selectOssmMenu();
 
+// Where `item` stands in activeMenu, 0 when it is not in it.
+int activeMenuRow(MenuItemE item);
+
 void drawMenu();
 void stopMenuTask();
 void drawMenuWithTabs();
-void drawTabBar();
 void drawDeviceListMenu();
+void stopDeviceListTask();
+// Rows on the device list now on screen (0: "No Devices Found").
+int deviceListShownCount();
 
 #endif

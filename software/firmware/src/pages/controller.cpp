@@ -1,16 +1,15 @@
 #include <Arduino.h>
 #include "utils/psramTask.h"
+#include "utils/stopDrawTask.h"
 #include "controller.h"
 #include <components/TextButton.h>
 #include <constants.h>
 #include <state/remote.h>
 #include <services/encoder.h>
 #include <services/lastInteraction.h>
-#include <components/Image.h>
 #include <devices/researchAndDesire/ossm/ossm_device.hpp>
 #include <components/LinearRailGraph.h>
 #include <pages/menus.h>
-#include <services/radPerf.h>
 
 using namespace sml;
 
@@ -24,19 +23,10 @@ void stopControllerTask()
     // Called from the controller task itself: it exits at the top of its
     // loop. Waiting here would wait on ourselves.
     if (xTaskGetCurrentTaskHandle() == controllerTaskHandle) return;
-    const TickType_t waitStart = xTaskGetTickCount();
-    while (controllerTaskHandle != nullptr &&
-           (xTaskGetTickCount() - waitStart) < pdMS_TO_TICKS(300)) {
-        vTaskDelay(1);
-    }
-    if (controllerTaskHandle != nullptr) {
-        // Task did not exit cooperatively; force it and clean up its objects.
-        TaskHandle_t stuck = controllerTaskHandle;
-        controllerTaskHandle = nullptr;
-        vTaskSuspend(stuck);
-        deletePsramTask(stuck);
+    if (stopDrawTask(controllerTaskHandle, controllerExitRequested, 300,
+                     "drawControllerTask")) {
+        // Task did not exit cooperatively; clean up its objects.
         if (device != nullptr) device->clearDisplayObjects();
-        ESP_LOGW(TAG, "Controller task force-stopped");
     }
     controllerExitRequested = false;
 }
@@ -67,16 +57,8 @@ void drawControllerTask(void *pvParameters)
     }
 
     device->clearDisplayObjects();
-    // give other tasks a chance to catch up.
-    vTaskDelay(100 / portTICK_PERIOD_MS);
-
-    // Clear only the page area, preserving top 30px for status icons
-    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-        tft.fillRect(0, Display::PageY, Display::WIDTH, Display::PageHeight + 32, ST77XX_BLACK);
-        xSemaphoreGive(displayMutex);
-    }
-
     device->drawControls();
+    bool pageShown = false;
 
     bool lastLeftShoulderState = HIGH;
     bool lastRightShoulderState = HIGH;
@@ -98,6 +80,7 @@ void drawControllerTask(void *pvParameters)
                stateMachine->is("streaming_screen"_s);
     };
 
+    TickType_t lastPass = xTaskGetTickCount();
     while (isInCorrectState() && device != nullptr && !controllerExitRequested)
     {
         currentLeftShoulderState = digitalRead(pins::BTN_L_SHOULDER);
@@ -138,19 +121,16 @@ void drawControllerTask(void *pvParameters)
         lastLeftShoulderState = currentLeftShoulderState;
         lastRightShoulderState = currentRightShoulderState;
 
-        // Test Rig builds count one frame for each pass that redrew a
-        // control. Only the draws are timed, not the pauses between controls.
-        uint32_t drawMicros = 0;
         for (auto &displayObject : device->displayObjects)
         {
             if (controllerExitRequested) break;
-            drawMicros += displayObject->tick();
-            vTaskDelay(1 / portTICK_PERIOD_MS);
+            displayObject->tick();
         }
-        if (drawMicros != 0) radPerfFrame(drawMicros);
+        if (!pageShown) tft.endPage();
+        pageShown = true;
 
-                vTaskDelay(16 / portTICK_PERIOD_MS); // ~60fps for smooth updating.
-
+        // ~60fps for smooth updating, however long this pass took
+        vTaskDelayUntil(&lastPass, pdMS_TO_TICKS(16));
     }
 
     // unique_ptr will clean up automatically when the device is destroyed or vector cleared

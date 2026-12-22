@@ -18,11 +18,11 @@
 struct DiscoveredDevice {
     NimBLEAdvertisedDevice advertisement;
     const DeviceFactory *factory = nullptr;
+    // The advertised service UUID the device was listed by.
+    NimBLEUUID service;
     std::string name;
     int rssi = 0;
 };
-
-void sendCommand(const String &command);
 
 void initBLE();
 
@@ -32,6 +32,11 @@ std::vector<DiscoveredDevice> getDiscoveredDevices();
 size_t getDiscoveredDeviceCount();
 void clearDiscoveredDevices();
 void connectToDiscoveredDevice(int index);
+// Starts a search that ends after timeoutMs: the scan is stopped and
+// onComplete (may be null) is called, on the button task. A search started
+// while another runs replaces it.
 bool startScanWithTimeout(int timeoutMs, void (*onComplete)());
+// Ends the search whose time has passed. Called from the button task's loop.
+void serviceScanTimeout();
 
 #endif

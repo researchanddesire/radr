@@ -10,7 +10,6 @@
 #include <pins.h>
 #include <services/display.h>
 #include <services/encoder.h>
-#include <services/radPerf.h>
 #include <state/remote.h>
 
 #include <atomic>
@@ -24,6 +23,7 @@
 #include "menus.h"
 #include "pages/TextPages.h"
 #include "utils/psramTask.h"
+#include "utils/stopDrawTask.h"
 
 // Defined in remote.cpp
 extern void fireStateMachineDoneEvent();
@@ -90,19 +90,8 @@ namespace ossmSettings {
         // ------------------------------------------------------------------
 
         void stopPageTask() {
-            if (pageTaskHandle == nullptr) return;
-            pageTaskExitRequested = true;
-            const TickType_t waitStart = xTaskGetTickCount();
-            while (pageTaskHandle != nullptr &&
-                   (xTaskGetTickCount() - waitStart) < pdMS_TO_TICKS(200)) {
-                vTaskDelay(1);
-            }
-            if (pageTaskHandle != nullptr) {
-                TaskHandle_t stuck = pageTaskHandle;
-                pageTaskHandle = nullptr;
-                vTaskSuspend(stuck);
-                deletePsramTask(stuck);
-            }
+            stopDrawTask(pageTaskHandle, pageTaskExitRequested, 200,
+                         "ossmSettings");
             pageTaskExitRequested = false;
         }
 
@@ -151,8 +140,6 @@ namespace ossmSettings {
 
             if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE)
                 return;
-            // Test Rig builds count and time each redraw as one frame.
-            RadPerfDraw frame;
             tft.fillRect(0, editValueY, Display::WIDTH, editAreaHeight,
                          Colors::black);
 
@@ -196,6 +183,7 @@ namespace ossmSettings {
             TextButton keepButton("Keep", pins::BTN_UNDER_R,
                                   Display::WIDTH - 90, buttonY);
             keepButton.tick();
+            bool shown = false;
 
             long lastCounts = LONG_MIN;
             while (stateMachine->is("ossm_setting_edit"_s) &&
@@ -205,6 +193,8 @@ namespace ossmSettings {
                     lastCounts = counts;
                     drawEditValue(index, fromEncoder(index, counts));
                 }
+                if (!shown) tft.endPage();
+                shown = true;
                 vTaskDelay(16 / portTICK_PERIOD_MS);
             }
             finishPageTask();
@@ -240,7 +230,6 @@ namespace ossmSettings {
         void drawConfirmStatus(const ConfirmStatus &status) {
             if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE)
                 return;
-            RadPerfDraw frame;
             tft.fillRect(0, confirmStatusY, Display::WIDTH,
                          buttonY - confirmStatusY - 2, Colors::black);
             tft.setFont();
@@ -284,6 +273,7 @@ namespace ossmSettings {
                                      Display::WIDTH - 90, buttonY);
 
             bool first = true;
+            bool shown = false;
             ConfirmStatus last{false, ""};
             while (stateMachine->is("ossm_settings_confirm"_s) &&
                    !pageTaskExitRequested) {
@@ -299,6 +289,8 @@ namespace ossmSettings {
                     drawConfirmStatus(status);
                 }
                 restartButton.tick();
+                if (!shown) tft.endPage();
+                shown = true;
                 vTaskDelay(50 / portTICK_PERIOD_MS);
             }
             finishPageTask();
@@ -334,7 +326,12 @@ namespace ossmSettings {
                     Reply failure;
                     if (!client->readSetting(kFields[index].path, read,
                                              failure)) {
-                        result = meansFirmwareTooOld(failure)
+                        // An OSSM without them leaves the list for the main
+                        // menu (the `done` transitions in state/machine.h).
+                        const MachineSettings known =
+                            machineSettingsFrom(failure);
+                        client->noteMachineSettings(known);
+                        result = known == MachineSettings::Missing
                                      ? LoadStatus::Unsupported
                                      : LoadStatus::Failed;
                         error = failure.message.empty() ? failure.code
@@ -344,6 +341,8 @@ namespace ossmSettings {
                     *field(newStored, index) = read.value;
                     *field(newActive, index) = read.active;
                 }
+                if (result == LoadStatus::Loaded)
+                    client->noteMachineSettings(MachineSettings::Served);
             }
 
             if (result == LoadStatus::Loaded) {
@@ -369,9 +368,9 @@ namespace ossmSettings {
                 return;
             }
             loadStatus = LoadStatus::Loading;
-            if (xTaskCreatePinnedToCore(loadTask, "ossmSettingsLoad",
-                                        8 * configMINIMAL_STACK_SIZE, holder,
-                                        1, nullptr, 1) != pdPASS) {
+            if (createInternalTask(loadTask, "ossmSettingsLoad",
+                                   8 * configMINIMAL_STACK_SIZE, holder, 1,
+                                   nullptr, 1) != pdPASS) {
                 delete holder;
                 loadError = "Could not start the read";
                 loadStatus = LoadStatus::Failed;
@@ -446,7 +445,6 @@ namespace ossmSettings {
             MenuItem item{MenuItemE::OSSM_SETTINGS_INFO, name, bitmap,
                           std::move(description)};
             item.color = Colors::textForegroundSecondary;
-            item.unfocusedColor = Colors::disabled;
             listMenu.push_back(item);
         }
 
@@ -466,9 +464,11 @@ namespace ossmSettings {
                     }
                     break;
                 case LoadStatus::Unsupported:
-                    addInfoItem("Update OSSM to change settings", bitmap_update,
-                                "This OSSM firmware cannot change machine "
-                                "settings from the remote.");
+                    // Shown only until the `done` transition leaves for the
+                    // main menu.
+                    addInfoItem("Settings not available", bitmap_settings,
+                                "This OSSM's machine settings cannot be "
+                                "changed from the remote.");
                     break;
                 case LoadStatus::Failed:
                     addInfoItem("Could not read settings", bitmap_restart,
@@ -530,6 +530,8 @@ namespace ossmSettings {
 
     bool hasPending() { return pendingValid && differsFromStored(pending); }
 
+    void stopPage() { stopPageTask(); }
+
     void enterEdit() {
         listSelection = rightEncoder.readEncoder();
         editingField = constrain(listMenu[listSelection].metaIndex, 0,
@@ -576,9 +578,9 @@ namespace ossmSettings {
         saveOk = false;
         auto *holder = takeClient();
         if (holder == nullptr ||
-            xTaskCreatePinnedToCore(saveTask, "ossmSettingsSave",
-                                    8 * configMINIMAL_STACK_SIZE, holder, 1,
-                                    nullptr, 1) != pdPASS) {
+            createInternalTask(saveTask, "ossmSettingsSave",
+                               8 * configMINIMAL_STACK_SIZE, holder, 1,
+                               nullptr, 1) != pdPASS) {
             delete holder;
             saveError = "Could not start saving";
             // Leave the state machine's on_entry before sending `done`.

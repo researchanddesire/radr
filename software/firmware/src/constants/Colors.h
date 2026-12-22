@@ -3,6 +3,8 @@
 
 #include <Adafruit_ST77xx.h>
 
+#include "menuPalette.h"
+
 namespace Colors {
     // black
     constexpr int black = 0x0000;
@@ -12,23 +14,24 @@ namespace Colors {
     constexpr int green = ST77XX_GREEN;
     constexpr int yellow = ST77XX_YELLOW;
 
-    // OSSM default colors for depth, sensation, stroke (RGB565 format) -
-    // Stylish muted tones
-    constexpr int depth =
-        0xE186;  // Warm Coral: RGB(224,48,104) - softer red-pink
-    constexpr int sensation =
-        0x3C9F;  // Ocean Blue: RGB(56,146,248) - muted blue
-    constexpr int stroke =
-        0x4E8A;  // Forest Green: RGB(76,208,80) - natural green
-    constexpr int speed = 0x5013;  // Royal Purple: RGB(80,20,152) - slightly
-                                   // lighter than deep royal
-    constexpr int force = 0xF504;  // Amber: RGB(240,160,32) - force limit
+    // OSSM setting colours (RGB565): the right knob's settings live in
+    // menuPalette.h so the native tests can check the lit tab's label on
+    // them (rad-app#3395).
+    constexpr int depth = MenuPalette::depth;
+    constexpr int sensation = MenuPalette::sensation;
+    constexpr int stroke = MenuPalette::stroke;
+    constexpr int speed = 0x5013;  // Royal Purple: RGB(82,0,156), the left
+                                   // knob's arc
+    constexpr int force = MenuPalette::force;
+
+    // Label of the lit setting tab on the control screens (rad-app#3395).
+    constexpr int litTabLabel = MenuPalette::litTabLabel;
 
     // very dark grey for passive/disabled coloring
-    constexpr int disabled = 0x1082;
+    constexpr int disabled = MenuPalette::inactiveTab;
 
     // bg-gray-900 rgb(17 24 39);
-    constexpr int bgGray900 = 0x10c5;
+    constexpr int bgGray900 = MenuPalette::highlight;
 
     // bg-gray-600 rgb(75 85 99);
     constexpr int bgGray600 = 0x4aac;
@@ -43,6 +46,13 @@ namespace Colors {
     constexpr int textForegroundSecondary = 0xDEFB;
 
     constexpr int textBackground = 0x4aac;
+
+    // Unselected menu items, the inactive tab's name and menu placeholders.
+    // textBackground (2.8:1 on black) and disabled (1.1:1) are too dark for
+    // text there (rad-app#3382), and so is black on a disabled fill: the
+    // control screen's inactive setting tabs, its pattern name and the Speed
+    // header over the pattern list use it as well (rad-app#3385).
+    constexpr int textUnfocused = MenuPalette::unfocusedText;
 
 }
 

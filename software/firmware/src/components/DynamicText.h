@@ -21,7 +21,10 @@ class DynamicText : public DisplayObject {
     uint16_t textWidth, textHeight;
 
   public:
-    DynamicText(const std::string &text, int16_t x, int16_t y, uint16_t color = Colors::textBackground)
+    // Drawn on the black page: the OSSM pattern name and the Speed header
+    // over the pattern list and machine settings. textBackground was 2.8:1
+    // there (rad-app#3385).
+    DynamicText(const std::string &text, int16_t x, int16_t y, uint16_t color = Colors::textUnfocused)
         : DisplayObject(x, y, text.length() * 8, 16), text(text), currentTextColor(color), lastTextColor(color) {
         lastValue = text;
     }
@@ -36,7 +39,7 @@ class DynamicText : public DisplayObject {
     }
 
     void draw() override {
-        ESP_LOGI(TAG, "Drawing DynamicText: %s", text.c_str());
+        ESP_LOGD(TAG, "Drawing DynamicText: %s", text.c_str());
         if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
             tft.setFont(&FreeSans9pt7b);
             tft.setTextColor(currentTextColor);
@@ -75,6 +78,9 @@ class DynamicText : public DisplayObject {
             tft.print(text.c_str());
 
             xSemaphoreGive(displayMutex);
+        } else {
+            drawAgain();
+            return;
         }
 
         lastValue = text;

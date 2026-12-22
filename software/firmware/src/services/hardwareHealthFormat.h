@@ -72,13 +72,16 @@ struct BootRecord {
     const char* deviceId;
     const char* imageSha256;
     int resetReason;
+    // The factory device ID from eFuse, as RAD_ID prints it: "1234-5678-9ABC",
+    // or "none", "foreign" or "unreadable" (factoryIdRecord.h). Printed last.
+    const char* factoryId;
 };
 
 // Each record starts with a newline so it never continues a partial line.
 inline size_t formatBoot(char* output, size_t capacity, const BootRecord& boot) {
     if (!jsonSafe(boot.buildSha) || !jsonSafe(boot.track) ||
         !jsonSafe(boot.variant) || !jsonSafe(boot.deviceId) ||
-        !jsonSafe(boot.imageSha256)) {
+        !jsonSafe(boot.imageSha256) || !jsonSafe(boot.factoryId)) {
         return 0;
     }
     return finish(
@@ -87,11 +90,11 @@ inline size_t formatBoot(char* output, size_t capacity, const BootRecord& boot) 
                  "{\"event\":\"boot\",\"boot_id\":%lu,\"uptime_ms\":%llu,"
                  "\"build_sha\":\"%s\",\"track\":\"%s\",\"variant\":\"%s\","
                  "\"device_id\":\"%s\",\"image_sha256\":\"%s\","
-                 "\"reset_reason\":%d}\n",
+                 "\"reset_reason\":%d,\"factory_id\":\"%s\"}\n",
                  static_cast<unsigned long>(boot.bootId),
                  static_cast<unsigned long long>(boot.uptimeMs), boot.buildSha,
                  boot.track, boot.variant, boot.deviceId, boot.imageSha256,
-                 boot.resetReason),
+                 boot.resetReason, boot.factoryId),
         capacity);
 }
 

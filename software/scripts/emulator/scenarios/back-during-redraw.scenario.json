@@ -1,0 +1,26 @@
+{
+  "schema": "rad-scenario/1",
+  "id": "back-during-redraw",
+  "name": "Back during a redraw",
+  "description": "Settings, the right dial turned quickly down and up its rows, and the left button (back) while the list is still being redrawn. The main menu must be drawn after that, and the low-battery icon after it: a menu task deleted while it held the display mutex once left the screen with half a Settings list (rad-app#3481).",
+  "limits": {"firmware_ms": 120000, "wall_s": 1500},
+  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "settings menu"], "screen_last_change_ms_at_least": 21500, "ram_free_min_at_least": 60000, "ram_largest_min_at_least": 24576},
+  "steps": [
+    {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
+      {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Main menu", "do": [
+      {"at": 1500, "turn": "right", "by": 1, "label": "right dial: down to Settings"},
+      {"at": 2500, "press": "right", "label": "right button: open Settings", "retry_until": "settings menu"}
+    ]},
+    {"after": "settings menu", "chapter": "Settings", "do": [
+      {"at": 1500, "turn": "right", "by": 5, "every_ms": 600, "label": "right dial: down the rows"},
+      {"at": 5500, "turn": "right", "by": -5, "every_ms": 300, "label": "right dial: back to the top"},
+      {"at": 8000, "press": "left", "label": "left button: back", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Main menu again", "do": [
+      {"at": 1500, "battery": 12, "label": "battery at 12 %"},
+      {"at": 5000, "end": true}
+    ]}
+  ]
+}

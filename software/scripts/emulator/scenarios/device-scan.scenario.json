@@ -1,0 +1,24 @@
+{
+  "schema": "rad-scenario/1",
+  "id": "device-scan",
+  "name": "Device scan",
+  "description": "Three device searches with nothing in range: the one at power on, a retry with the middle button on the empty list, and one started from the main menu's OSSM row. Each search starts and stops a Bluetooth scan and redraws the list.",
+  "limits": {"firmware_ms": 120000, "wall_s": 1500},
+  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu"], "ram_free_min_at_least": 124000, "ram_largest_min_at_least": 83000},
+  "steps": [
+    {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
+      {"at": 1500, "press": "middle", "label": "middle button: Retry", "retry_until": "device search"}
+    ]},
+    {"after": "device search", "chapter": "Second search"},
+    {"after": "device list", "timeout_ms": 15000, "do": [
+      {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Main menu", "do": [
+      {"at": 2000, "press": "right", "label": "right button: OSSM row, search again", "retry_until": "device search"}
+    ]},
+    {"after": "device search", "chapter": "Third search"},
+    {"after": "device list", "timeout_ms": 15000, "do": [
+      {"at": 3000, "end": true}
+    ]}
+  ]
+}

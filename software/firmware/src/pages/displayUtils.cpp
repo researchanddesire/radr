@@ -1,35 +1,41 @@
 #include "displayUtils.h"
 
+#include <esp_log.h>
+
+#include "genericPages.h"
+#include "qrCapacity.h"
+#include "qrLayout.h"
 #include "services/display.h"
 
 static const int scrollWidth = 6;
 static const int scrollHeight = Display::HEIGHT - Display::StatusbarHeight;
 
-void drawScrollBar(int currentOption, int numOptions) {
-    // Always use direct drawing to avoid memory allocation
+void paintScrollBar(int currentOption, int numOptions) {
     float scrollPercent = (float)currentOption / (numOptions);
     int scrollPosition = scrollPercent * (scrollHeight - 20);
 
-    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-        tft.fillRect(Display::WIDTH - scrollWidth, Display::StatusbarHeight,
-                     scrollWidth, scrollHeight, Colors::black);
+    tft.fillRect(Display::WIDTH - scrollWidth, Display::StatusbarHeight,
+                 scrollWidth, scrollHeight, Colors::black);
 
-        // Track
-        tft.drawFastVLine(Display::WIDTH - (scrollWidth / 2),
-                          Display::StatusbarHeight + Display::Padding::P0,
-                          scrollHeight - Display::Padding::P1,
-                          Colors::bgGray900);
+    // Track
+    tft.drawFastVLine(Display::WIDTH - (scrollWidth / 2),
+                      Display::StatusbarHeight + Display::Padding::P0,
+                      scrollHeight - Display::Padding::P1, Colors::bgGray900);
 
-        // Thumb
-        tft.fillRoundRect(Display::WIDTH - scrollWidth,
-                          Display::StatusbarHeight + scrollPosition,
-                          scrollWidth, 20, 3, Colors::white);
-        xSemaphoreGive(displayMutex);
-    }
+    // Thumb
+    tft.fillRoundRect(Display::WIDTH - scrollWidth,
+                      Display::StatusbarHeight + scrollPosition, scrollWidth,
+                      20, 3, Colors::white);
 }
 
+// Longer than any drawing step holds the display: a clear that gives up
+// leaves the old page under the new one.
+static constexpr uint32_t kClearWaitMs = 200;
+
 void clearScreen() {
-    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    leaveTextPage();
+    tft.beginPage();
+    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(kClearWaitMs)) == pdTRUE) {
         tft.fillScreen(Colors::black);
         xSemaphoreGive(displayMutex);
     }
@@ -40,7 +46,9 @@ void clearPage(bool clearStatusbar) {
         return clearScreen();
     }
 
-    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    leaveTextPage();
+    tft.beginPage();
+    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(kClearWaitMs)) == pdTRUE) {
         tft.fillRect(0, Display::PageY, Display::WIDTH, Display::PageHeight,
                      Colors::black);
         // Clear upper 30px except for a "keepout" zone for status bar
@@ -175,50 +183,47 @@ void wrapText(Adafruit_GFX &gfx, const String &text,
 
 int drawQRCode(Adafruit_GFX &gfx, const String &qrValue,
                const DrawQRCodeProps &props = DrawQRCodeProps()) {
-    // Initialize QR code (Version 7, ECC Low = 1)
     QRCode qrcode;
-    static constexpr uint8_t QR_VERSION = 7;
-    static constexpr uint8_t QR_ECC_LOW = 1;
+    static constexpr uint8_t QR_VERSION = qr_capacity::DRAWN_VERSION;
+    static constexpr uint8_t QR_ECC = qr_capacity::DRAWN_ECC;
+    static_assert(QR_ECC == ECC_MEDIUM, "library and table levels differ");
+
+    // Text too long for the symbol gets no QR code; the page still shows
+    // its text.
+    if (!qr_capacity::fits(qrValue.length(), QR_VERSION, QR_ECC)) {
+        ESP_LOGE("DISPLAY", "QR text (%u bytes) does not fit QR version %u",
+                 static_cast<unsigned>(qrValue.length()),
+                 static_cast<unsigned>(QR_VERSION));
+        return 0;
+    }
 
     // Buffer sized for the selected version
     uint8_t qrcodeData[qrcode_getBufferSize(QR_VERSION)];
 
-    qrcode_initText(&qrcode, qrcodeData, QR_VERSION, QR_ECC_LOW,
-                    qrValue.c_str());
+    if (qrcode_initText(&qrcode, qrcodeData, QR_VERSION, QR_ECC,
+                        qrValue.c_str()) != 0) {
+        ESP_LOGE("DISPLAY", "QR code could not be encoded");
+        return 0;
+    }
 
-    // Determine scale to fit within the drawable area, treating props.x as the
-    // RIGHT edge and props.y as the TOP edge. Respect maxWidth/maxHeight.
+    // Dark modules on a light square with a quiet zone on every side, the
+    // square right-aligned at props.x with its top at props.y and as large as
+    // fits props.maxWidth by props.maxHeight (qrLayout.h).
     const int16_t widthLimit = std::min<int16_t>(props.x, props.maxWidth);
     const int16_t heightLimit =
         std::min<int16_t>(gfx.height() - props.y, props.maxHeight);
-    const int16_t availableWidth = std::max<int16_t>(0, widthLimit);
-    const int16_t availableHeight = std::max<int16_t>(0, heightLimit);
-    const int16_t maxModuleScaleW =
-        availableWidth > 0 ? (availableWidth / qrcode.size) : 0;
-    const int16_t maxModuleScaleH =
-        availableHeight > 0 ? (availableHeight / qrcode.size) : 0;
-    int16_t scale = std::max<int16_t>(
-        1, std::min<int16_t>(maxModuleScaleW, maxModuleScaleH));
+    const qr_layout::Placement placement = qr_layout::place(
+        qrcode.size, props.x, props.y, widthLimit, heightLimit);
+    qr_layout::draw(
+        placement, qrcode.size,
+        [&qrcode](int16_t x, int16_t y) {
+            return qrcode_getModule(&qrcode, x, y);
+        },
+        [&gfx](int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) {
+            gfx.fillRect(x, y, w, h, color);
+        },
+        Colors::white, Colors::black);
 
-    // If there is absolutely no space, fallback to scale 1 drawing at props
-    if (scale <= 0) {
-        scale = 1;
-    }
-
-    // Right-align: position so the QR's right edge sits at props.x
-    const int16_t totalSizePx = qrcode.size * scale;
-    const int16_t xOffset = props.x - totalSizePx;
-    const int16_t yOffset = props.y;
-
-    // Draw modules
-    for (uint8_t y = 0; y < qrcode.size; y++) {
-        for (uint8_t x = 0; x < qrcode.size; x++) {
-            if (qrcode_getModule(&qrcode, x, y)) {
-                gfx.fillRect(xOffset + x * scale, yOffset + y * scale, scale,
-                             scale, Colors::white);
-            }
-        }
-    }
-
-    return totalSizePx;
+    // The room the text beside the code has to leave free on the right.
+    return gfx.width() - placement.fieldX;
 }

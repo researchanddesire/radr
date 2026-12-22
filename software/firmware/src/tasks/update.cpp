@@ -21,6 +21,12 @@
 #define FIRMWARE_TRACK "main"
 #endif
 
+// The hardware this firmware is built for, as release provenance names it.
+// Every RADR is the same board, so its releases are signed for "default".
+#ifndef FIRMWARE_HARDWARE_VARIANT
+#define FIRMWARE_HARDWARE_VARIANT "default"
+#endif
+
 // Largest free internal block the HTTPS check needs once BLE is down.
 // Measured 2026-09-08: 32,756 B largest / 127 KB free -> check succeeds.
 // Override with -D RADR_OTA_MIN_LARGEST_BLOCK.
@@ -33,6 +39,9 @@ namespace {
 constexpr const char *UPDATE_TAG = "UPDATE";
 firmware::Decision pendingDecision;
 bool decisionReady = false;
+// What the offer's verified signature vouches for. Set only by a check whose
+// offer passed provenance::stageUpdate; the installers download against it.
+firmware::SignedRelease pendingSignedRelease;
 
 std::string stableDeviceId() {
     char identifier[17] = {};
@@ -178,7 +187,6 @@ bool isUpdateAvailable() {
         return false;
     }
     firmware::provenance::observeCurrent(report, decision);
-    firmware::provenance::stageUpdate(report, decision);
     ESP_LOGI(UPDATE_TAG,
              "Resolver assigned track=%s update=%s target=%s next=%s",
              decision.assignedTrack.c_str(),
@@ -188,6 +196,19 @@ bool isUpdateAvailable() {
     if (!validateInstallPlan(decision, error)) {
         ESP_LOGE(UPDATE_TAG, "Invalid install plan: %s", error.c_str());
         updateFailureReason = "The update server sent an invalid plan.";
+        return false;
+    }
+    // Only a release whose signed provenance covers exactly this offer (its
+    // track, device type, hardware, version, build, kind, application and
+    // filesystem images) is ever installed. A refused offer is dropped and
+    // leaves pendingSignedRelease empty.
+    const firmware::UpdateRefusal refusal = firmware::provenance::stageUpdate(
+        report, decision, FIRMWARE_HARDWARE_VARIANT, pendingSignedRelease);
+    if (refusal != firmware::UpdateRefusal::NONE) {
+        ESP_LOGW(UPDATE_TAG, "Refusing firmware update release=%s version=%s: %s",
+                 decision.releaseId.c_str(), decision.nextHopVersion.c_str(),
+                 firmware::describeUpdateRefusal(refusal));
+        updateFailureReason = "The update could not be verified.";
         return false;
     }
 
@@ -205,6 +226,7 @@ void updateTask(void *pvParameters) {
     isFilesystemUpdateAvailable = false;
     isSoftwareUpdateAvailable = false;
     decisionReady = false;
+    pendingSignedRelease = firmware::SignedRelease{};
     updateFailureReason = "";
 
     const BleShutdownResult ble = shutdownBleForNetwork();
@@ -236,8 +258,9 @@ void updateFilesystemTask(void *pvParameters) {
 
     LittleFS.end();
     String error;
-    const bool installed =
-        firmware::installStreamedArtifact(*artifact, U_SPIFFS, error);
+    const bool installed = firmware::installSignedArtifact(
+        *artifact, pendingSignedRelease.filesystemSha256,
+        pendingSignedRelease.filesystemSizeBytes, U_SPIFFS, error);
     if (!LittleFS.begin()) {
         ESP_LOGE(UPDATE_TAG, "Failed to remount LittleFS after update");
     }
@@ -263,7 +286,9 @@ void updateSoftwareTask(void *pvParameters) {
     }
 
     String error;
-    if (!firmware::installStreamedArtifact(*artifact, U_FLASH, error)) {
+    if (!firmware::installSignedArtifact(
+            *artifact, pendingSignedRelease.applicationSha256,
+            pendingSignedRelease.applicationSizeBytes, U_FLASH, error)) {
         ESP_LOGE(UPDATE_TAG, "Application update failed: %s", error.c_str());
         updateFailureReason = "The application update failed to install.";
         isSoftwareUpdateAvailable = false;

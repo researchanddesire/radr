@@ -123,10 +123,42 @@ inline bool parseSettingRead(const std::string &resultJson, SettingRead &out) {
     return true;
 }
 
-/// Older OSSM firmware has no response characteristic or no geometry paths.
-inline bool meansFirmwareTooOld(const Reply &reply) {
-    return reply.code == "unknown_path" || reply.code == "timeout" ||
-           reply.code == "unsupported" || reply.code == "unavailable";
+/// What the remote knows about the OSSM's machine settings
+/// (`setting.machine.*`) on this connection.
+enum class MachineSettings : uint8_t { Unknown, Served, Missing };
+
+/// How long the connection waits for the one read that asks whether the OSSM
+/// serves its machine settings.
+constexpr uint32_t kMachineSettingsProbeMs = 1000;
+
+/// No OSSM release serves `setting.machine.*` yet (rad-app#3386). An OSSM
+/// that answers unknown_path or unsupported has none, and neither has one
+/// without RAD BLE replies (the client answers "unavailable"). A timeout, a
+/// busy client or a reply that cannot be parsed says nothing either way.
+inline bool lacksMachineSettings(const Reply &reply) {
+    return reply.code == "unknown_path" || reply.code == "unsupported" ||
+           reply.code == "unavailable";
+}
+
+/// What one `setting.read` of a machine path says about them.
+inline MachineSettings machineSettingsFrom(const Reply &reply) {
+    if (reply.ok) return MachineSettings::Served;
+    return lacksMachineSettings(reply) ? MachineSettings::Missing
+                                       : MachineSettings::Unknown;
+}
+
+/// A later read that says nothing (Unknown) keeps what an earlier one showed.
+inline MachineSettings mergeMachineSettings(MachineSettings known,
+                                            MachineSettings latest) {
+    return latest == MachineSettings::Unknown ? known : latest;
+}
+
+/// Menu on the OSSM control screens opens the machine settings list unless
+/// the OSSM is known to have none; then it goes to the main menu, as it did
+/// before the list existed.
+inline bool menuOpensMachineSettings(bool repliesAvailable,
+                                     MachineSettings known) {
+    return repliesAvailable && known != MachineSettings::Missing;
 }
 
 // ---------------------------------------------------------------------------

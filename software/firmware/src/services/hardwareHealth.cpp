@@ -9,6 +9,7 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 
+#include "factoryId.h"
 #include "hardwareHealthFormat.h"
 
 // From state/remote.cpp. Including state/remote.h here would copy its
@@ -59,7 +60,7 @@ void hardwareHealthBoot() {
                      record, sizeof(record),
                      {bootId, uptimeMs(), FIRMWARE_BUILD_SHA, FIRMWARE_TRACK,
                       variant, deviceId, imageSha256,
-                      static_cast<int>(esp_reset_reason())}));
+                      static_cast<int>(esp_reset_reason()), factoryIdText()}));
 }
 
 void hardwareHealthWifiConnected(uint32_t ipv4) {

@@ -1,18 +1,13 @@
 #ifndef DISPLAY_H
 #define DISPLAY_H
 
-#include <Adafruit_ST7789.h>
-#include "capturedDisplay.h"
+#include "frameDisplay.h"
 #include "pins.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
-// Global TFT instance
-#ifdef VERSIONDEV
-extern CapturedDisplay tft;
-#else
-extern Adafruit_ST7789 tft;
-#endif
+// Global TFT instance: draws into memory, sends what changed
+extern FrameDisplay tft;
 
 // Display semaphore for thread-safe access
 extern SemaphoreHandle_t displayMutex;
@@ -33,6 +28,5 @@ uint8_t getScreenBrightness();
 void dimScreen();
 void restoreScreenBrightness();
 void turnOffScreen();
-void drawImage(const uint16_t* imageData, uint16_t width, uint16_t height);
 
 #endif

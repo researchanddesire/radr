@@ -128,6 +128,52 @@ void test_force_limit_the_ossm_sets_on_entering_a_mode() {
     TEST_ASSERT_EQUAL(ossm_command::kForceOff, ossm_command::forceOnEntry(""));
 }
 
+void assertEntrySettings(const char *mode, int speed, int stroke, int depth,
+                         int sensation, int force) {
+    const ossm_command::EntrySettings entry = ossm_command::settingsOnEntry(mode);
+    TEST_ASSERT_EQUAL_MESSAGE(speed, entry.speed, mode);
+    TEST_ASSERT_EQUAL_MESSAGE(stroke, entry.stroke, mode);
+    TEST_ASSERT_EQUAL_MESSAGE(depth, entry.depth, mode);
+    TEST_ASSERT_EQUAL_MESSAGE(sensation, entry.sensation, mode);
+    TEST_ASSERT_EQUAL_MESSAGE(force, entry.force, mode);
+}
+
+// The values of the OSSM's reset functions (OSSM software/firmware/src/ossm/
+// state/actions.cpp). Keep in step.
+void test_settings_the_ossm_sets_on_entering_a_mode() {
+    // ossmResetSettingsStrokeEngine: speed 0, stroke 50, depth 10,
+    // sensation 50, force off.
+    assertEntrySettings("strokeEngine", 0, 50, 10, 50, 100);
+    // The same reset with session.warmUp: force starts at 30.
+    assertEntrySettings("warmUp", 0, 50, 10, 50, 30);
+    // ossmResetSettingsSimplePen: speed 0, stroke 0, depth 50, sensation 50.
+    assertEntrySettings("simplePenetration", 0, 0, 50, 50, 100);
+    // ossmResetSettingsStreaming: speed 0, stroke 50, depth 50, sensation 50.
+    assertEntrySettings("streaming", 0, 50, 50, 50, 100);
+}
+
+void test_every_mode_starts_stopped() {
+    for (const char *mode :
+         {"strokeEngine", "warmUp", "simplePenetration", "streaming", ""}) {
+        TEST_ASSERT_EQUAL_MESSAGE(0, ossm_command::settingsOnEntry(mode).speed,
+                                  mode);
+    }
+}
+
+// Test Rig 2026-12-03: the RADR showed Depth 80 from an earlier session while
+// the OSSM stroked at its entry depth of 10. With the entry settings as the
+// RADR's copy, the dial starts where the OSSM is, nothing is written on
+// entry, and the first turn of the dial is.
+void test_entry_settings_are_not_written_back_until_a_dial_turns() {
+    const ossm_command::EntrySettings entry =
+        ossm_command::settingsOnEntry("strokeEngine");
+    const float depth = entry.depth;
+    const int dial = ossm_command::wholePercent(depth);
+    TEST_ASSERT_EQUAL(10, dial);
+    TEST_ASSERT_FALSE(ossm_command::shouldWriteSetting(dial, depth, false));
+    TEST_ASSERT_TRUE(ossm_command::shouldWriteSetting(dial + 1, depth, true));
+}
+
 void test_whole_percent_rounds_the_float_setting() {
     TEST_ASSERT_EQUAL(50, ossm_command::wholePercent(50.0f));
     TEST_ASSERT_EQUAL(37, ossm_command::wholePercent(37.4f));
@@ -193,6 +239,9 @@ int main(int, char **) {
     RUN_TEST(test_go_commands_for_known_modes);
     RUN_TEST(test_go_rejects_unknown_or_malformed_modes);
     RUN_TEST(test_force_limit_the_ossm_sets_on_entering_a_mode);
+    RUN_TEST(test_settings_the_ossm_sets_on_entering_a_mode);
+    RUN_TEST(test_every_mode_starts_stopped);
+    RUN_TEST(test_entry_settings_are_not_written_back_until_a_dial_turns);
     RUN_TEST(test_whole_percent_rounds_the_float_setting);
     RUN_TEST(test_a_new_dial_value_is_always_written);
     RUN_TEST(test_the_same_dial_value_is_not_written_twice);

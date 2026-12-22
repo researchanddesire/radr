@@ -9,6 +9,7 @@
 // task: change the size here when it changes there. A size of 0 means the
 // size is not known at compile time. Tasks that are not running are skipped.
 
+#include <RadBle.h>
 #include <esp_task.h>
 #include <freertos/FreeRTOS.h>
 #include <sdkconfig.h>
@@ -56,6 +57,8 @@ inline constexpr RadPerfTask radPerfTasks[] = {
     {"VibratorTask", 3 * configMINIMAL_STACK_SIZE},  // services/vibrator.cpp
     {"BuzzerTask", 3 * configMINIMAL_STACK_SIZE},    // services/buzzer.cpp
     {"ledsTask", 5 * configMINIMAL_STACK_SIZE},      // services/leds.cpp
+    {"showFrame", 4 * configMINIMAL_STACK_SIZE},     // services/frameDisplay.cpp
+    {"rad-ble-v1", radble::DEFAULT_TASK_STACK_BYTES},  // services/rad_ble.cpp
 
     // --- Pages: one of these draws the current screen ---
     // state/actions.hpp, pages/ossmUpdate.cpp, pages/pairing.cpp
@@ -69,6 +72,8 @@ inline constexpr RadPerfTask radPerfTasks[] = {
     {"ossmSettingEdit", 6 * configMINIMAL_STACK_SIZE},
     // "ossmSettingsConfirm", pages/ossmSettings.cpp
     {"ossmSettingsCon", 6 * configMINIMAL_STACK_SIZE},
+    {"linkCode", 6 * configMINIMAL_STACK_SIZE},     // pages/linkPairing.cpp
+    {"drawPasskey", 5 * configMINIMAL_STACK_SIZE},  // pages/blePairingPage.cpp
     // "leftEncoderMonitor", services/leftEncoderMonitor.cpp
     {"leftEncoderMoni", 4 * configMINIMAL_STACK_SIZE},
 

@@ -1,6 +1,8 @@
 #include "display.h"
+
+#include "constants/Sizes.h"
 #include "esp_log.h"
-#include <vector>
+#include "screenCaptureConsole.h"
 
 static const char* TAG = "DISPLAY";
 
@@ -19,11 +21,12 @@ static const int BACKLIGHT_PWM_RESOLUTION = 8; // 8-bit resolution (0-255)
 static uint8_t currentBrightness = BRIGHTNESS_FULL;
 
 // Screen setup
-#ifdef VERSIONDEV
-CapturedDisplay tft(&SPI, pins::TFT_CS, pins::TFT_DC, pins::TFT_RST);
-#else
-Adafruit_ST7789 tft(&SPI, pins::TFT_CS, pins::TFT_DC, pins::TFT_RST);
-#endif
+FrameDisplay tft(&SPI, pins::TFT_CS, pins::TFT_DC, pins::TFT_RST);
+
+// The library opens the display at 32 MHz unless told otherwise, which the
+// ESP32-S3 rounds down to 80 / 3 = 26.7 MHz. It sets the speed again for every
+// transfer, so SPI.setFrequency() has no effect on the screen.
+static constexpr uint32_t DISPLAY_SPI_HZ = 40000000;
 
 // Create the display mutex
 SemaphoreHandle_t displayMutex = xSemaphoreCreateMutex();
@@ -41,13 +44,17 @@ bool initDisplay()
     currentBrightness = BRIGHTNESS_FULL;
 
     SPI.begin(pins::TFT_SCLK, -1, pins::TFT_MOSI, pins::TFT_CS);
-    // Increase SPI frequency for faster display updates (40MHz max for ST7789)
-    SPI.setFrequency(40000000); // 40MHz
     tft.init(240, 320); // Initialize with screen dimensions
+    tft.setSPISpeed(DISPLAY_SPI_HZ);
     tft.setRotation(1); // Landscape mode
-    #ifdef VERSIONDEV
-    tft.initCapture();
-    #endif
+    if (!tft.startBuffer({.clock = pins::TFT_SCLK,
+                          .data = pins::TFT_MOSI,
+                          .select = pins::TFT_CS,
+                          .command = pins::TFT_DC,
+                          .hz = DISPLAY_SPI_HZ,
+                          .lastRow = Display::HEIGHT - 1})) {
+        ESP_LOGW(TAG, "Drawing straight to the screen");
+    }
     tft.fillScreen(ST77XX_BLACK);
     tft.setTextColor(ST77XX_WHITE);
     tft.setTextSize(1);
@@ -79,17 +86,4 @@ void restoreScreenBrightness()
 void turnOffScreen()
 {
     setScreenBrightness(BRIGHTNESS_OFF);
-}
-
-void drawImage(const uint16_t* imageData, uint16_t width, uint16_t height) {
-    const uint8_t LINES_PER_CHUNK = 4;
-    const uint16_t BUFFER_SIZE = width * LINES_PER_CHUNK;
-    std::vector<uint16_t> buffer(BUFFER_SIZE);
-    for (uint16_t row = 0; row < height; row += LINES_PER_CHUNK) {
-        uint16_t lines = (row + LINES_PER_CHUNK > height) ? (height - row) : LINES_PER_CHUNK;
-        const int xOffset = (320 - (int)width) / 2;
-        const int yOffset = (240 - (int)height) / 2;
-        memcpy_P(buffer.data(), &imageData[row * width], BUFFER_SIZE * sizeof(uint16_t));
-        tft.drawRGBBitmap(xOffset, row + yOffset, buffer.data(), width, lines);
-    }
 }

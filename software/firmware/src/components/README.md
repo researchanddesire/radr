@@ -33,6 +33,11 @@ for (auto &displayObject : device->displayObjects) {
 }
 ```
 
+One task at a time owns `device->displayObjects`. `drawMenu()` stops the controller task and clears them before a menu
+(the pattern list, the main menu, the OSSM machine settings) starts, and the controller task draws them again when the
+control screen comes back. A menu that kept them would tick an `EncoderDial` whose knob it has taken over: the dial
+writes the knob's value into its setting on every tick (rad-app#3384).
+
 ---
 
 ## DisplayObject Lifecycle
@@ -51,7 +56,6 @@ for (auto &displayObject : device->displayObjects) {
 
 - `tick()`
   - Calls `shouldDraw()`; if true, calls `draw()` and updates internal timing/flags.
-  - Returns the microseconds the draw took, or 0 when nothing was redrawn.
 
 Key data provided by `DisplayObject`:
 

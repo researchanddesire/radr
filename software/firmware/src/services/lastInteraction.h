@@ -30,6 +30,10 @@ enum class IdleState
 extern volatile unsigned long sleepDuration;
 extern volatile unsigned long lastInteraction;
 extern volatile IdleState idleState;
+// Set while a page shows something the person reads while looking elsewhere
+// (the Bluetooth pairing code): the screen does not dim or sleep until the
+// page lets go. The page that sets it clears it on every change and on exit.
+extern volatile bool screenKeptAwake;
 
 inline void setNotIdle(String src)
 {
@@ -46,11 +50,18 @@ inline void setNotIdle(String src)
     ESP_LOGI("IDLE", "Restored from idle, called from %s", src.c_str());
 }
 
+inline void keepScreenAwake(bool keep)
+{
+    screenKeptAwake = keep;
+    if (keep) lastInteraction = millis();
+}
+
 inline void setupIdleMonitor() {
     lastInteraction = millis();
     
     auto task = [](void *pvParameters) {
         while (true) {
+            if (screenKeptAwake) lastInteraction = millis();
             unsigned long elapsed = millis() - lastInteraction;
             
             // Only act on state TRANSITIONS, not every loop
