@@ -107,62 +107,64 @@ public:
             currentState = digitalRead(buttonPin) == LOW;
         }
         
-        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-            // Clear the button area
-            tft.fillRect(x, y, width, height, ST77XX_BLACK);
-            
-            tft.setFont(&FreeSans9pt7b);
-            
-            if (!currentState) {
-                // Use filled rectangle for improved visuals 
-                //(border-only near physical screen border can cause visual artifacts)
-                tft.fillRoundRect(x, y, width, height, 5, backgroundColor);
-                tft.setTextColor(textColor);
-            } else {                
-                tft.fillRoundRect(x, y, width, height, 5, pressedBackgroundColor);
-                tft.setTextColor(pressedTextColor);
-            }
-            
-            // Calculate text position for proper centering (matching genericPages.cpp style)
-            int16_t x1, y1;
-            uint16_t textWidth, textHeight;
-            tft.getTextBounds(buttonText.c_str(), 0, 0, &x1, &y1, &textWidth, &textHeight);
-
-            if (text_fit::fitsButton(textWidth, width)) {
-                // Horizontal centering
-                int16_t textX = x + (width - textWidth) / 2;
-
-                // Vertical: centred on the part of the button that is on
-                // screen, descenders left out, so "Retry" and "Select" share
-                // a baseline and the tail of the y stays on screen.
-                int16_t textY = text_fit::buttonBaseline(
-                    y, height, Display::HEIGHT, y1, textHeight);
-
-                tft.setCursor(textX, textY);
-                tft.print(buttonText);
-            } else {
-                // Too wide: use the smaller built-in font, whose cursor is
-                // the top-left corner rather than the baseline.
-                tft.setFont();
-                tft.setTextSize(1);
-                int16_t textX = x + (width - text_fit::builtinTextWidth(buttonText.length())) / 2;
-                const text_fit::Span visible =
-                    text_fit::visibleSpan(y, height, Display::HEIGHT);
-                tft.setCursor(textX,
-                              text_fit::builtinTextTop(visible.top, visible.height));
-                tft.print(buttonText);
-                tft.setFont(&FreeSans9pt7b);
-            }
-            
-            xSemaphoreGive(displayMutex);
+        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE) {
+            drawAgain();
+            return;
         }
+        paint(currentState);
+        xSemaphoreGive(displayMutex);
         
         // Update tracking variables
         lastButtonState = currentState;
         lastText = buttonText;
         lastTextColor = textColor;
         lastBackgroundColor = backgroundColor;
-        isFirstDraw = false;
+    }
+
+    // Draws the button; for a caller that holds displayMutex.
+    void paint(bool pressed)
+    {
+        // Clear the button area
+        tft.fillRect(x, y, width, height, ST77XX_BLACK);
+
+        tft.setFont(&FreeSans9pt7b);
+
+        // Use filled rectangle for improved visuals
+        // (border-only near physical screen border can cause visual artifacts)
+        tft.fillRoundRect(x, y, width, height, 5,
+                          pressed ? pressedBackgroundColor : backgroundColor);
+        tft.setTextColor(pressed ? pressedTextColor : textColor);
+
+        // Calculate text position for proper centering (matching genericPages.cpp style)
+        int16_t x1, y1;
+        uint16_t textWidth, textHeight;
+        tft.getTextBounds(buttonText.c_str(), 0, 0, &x1, &y1, &textWidth, &textHeight);
+
+        if (text_fit::fitsButton(textWidth, width)) {
+            // Horizontal centering
+            int16_t textX = x + (width - textWidth) / 2;
+
+            // Vertical: centred on the part of the button that is on
+            // screen, descenders left out, so "Retry" and "Select" share
+            // a baseline and the tail of the y stays on screen.
+            int16_t textY = text_fit::buttonBaseline(
+                y, height, Display::HEIGHT, y1, textHeight);
+
+            tft.setCursor(textX, textY);
+            tft.print(buttonText);
+        } else {
+            // Too wide: use the smaller built-in font, whose cursor is
+            // the top-left corner rather than the baseline.
+            tft.setFont();
+            tft.setTextSize(1);
+            int16_t textX = x + (width - text_fit::builtinTextWidth(buttonText.length())) / 2;
+            const text_fit::Span visible =
+                text_fit::visibleSpan(y, height, Display::HEIGHT);
+            tft.setCursor(textX,
+                          text_fit::builtinTextTop(visible.top, visible.height));
+            tft.print(buttonText);
+            tft.setFont(&FreeSans9pt7b);
+        }
     }
 };
 

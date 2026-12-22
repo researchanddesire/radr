@@ -36,7 +36,8 @@ product, dimensions and complete-image checksum can supply missing rows; the
 combined pixels must still pass the checksum. Changed images never mix. Unrelated
 device logs are ignored and never saved. Exhausted retries fail without saving.
 
-TFT firmware mirrors drawing operations, including fast bitmap writes, in PSRAM.
+The RADR draws every page into a picture in PSRAM and sends the panel what changed
+(`services/frameDisplay.h`); a capture copies the picture the panel shows.
 OLED firmware copies its existing 1024-byte U8g2 buffer and translates its configured
 rotation into the logical UI view. The display mutex is held only while copying;
 serial transmission does not pause rendering. Development SDK logs use the

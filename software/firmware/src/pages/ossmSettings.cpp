@@ -183,6 +183,7 @@ namespace ossmSettings {
             TextButton keepButton("Keep", pins::BTN_UNDER_R,
                                   Display::WIDTH - 90, buttonY);
             keepButton.tick();
+            bool shown = false;
 
             long lastCounts = LONG_MIN;
             while (stateMachine->is("ossm_setting_edit"_s) &&
@@ -192,6 +193,8 @@ namespace ossmSettings {
                     lastCounts = counts;
                     drawEditValue(index, fromEncoder(index, counts));
                 }
+                if (!shown) tft.endPage();
+                shown = true;
                 vTaskDelay(16 / portTICK_PERIOD_MS);
             }
             finishPageTask();
@@ -270,6 +273,7 @@ namespace ossmSettings {
                                      Display::WIDTH - 90, buttonY);
 
             bool first = true;
+            bool shown = false;
             ConfirmStatus last{false, ""};
             while (stateMachine->is("ossm_settings_confirm"_s) &&
                    !pageTaskExitRequested) {
@@ -285,6 +289,8 @@ namespace ossmSettings {
                     drawConfirmStatus(status);
                 }
                 restartButton.tick();
+                if (!shown) tft.endPage();
+                shown = true;
                 vTaskDelay(50 / portTICK_PERIOD_MS);
             }
             finishPageTask();
@@ -523,6 +529,8 @@ namespace ossmSettings {
     }
 
     bool hasPending() { return pendingValid && differsFromStored(pending); }
+
+    void stopPage() { stopPageTask(); }
 
     void enterEdit() {
         listSelection = rightEncoder.readEncoder();

@@ -50,76 +50,89 @@ static SemaphoreHandle_t ledsLock() {
 }
 
 namespace {
+// Time between two steps of a fade. The LEDs were sent once a millisecond;
+// nobody sees more than this.
+constexpr uint32_t kFadeStepMs = 16;
+
+TaskHandle_t ledsTaskHandle = nullptr;
+
 struct LedsGuard {
     LedsGuard() { xSemaphoreTake(ledsLock(), portMAX_DELAY); }
     ~LedsGuard() { xSemaphoreGive(ledsLock()); }
     LedsGuard(const LedsGuard &) = delete;
     LedsGuard &operator=(const LedsGuard &) = delete;
 };
+
+// A new target for the LED task, which sleeps between two fades.
+void wakeLedsTask() {
+    if (ledsTaskHandle != nullptr) xTaskNotifyGive(ledsTaskHandle);
+}
 }  // namespace
+
+// One step of the fade towards the target. False when the LEDs are there.
+// Called with ledsLock() held.
+static bool fadeStep(LedState* state) {
+    const bool shouldDraw =
+        state->progress < 1.0 &&
+        (state->currentColor != state->targetColor ||
+         state->currentBrightness != state->targetBrightness);
+    if (!shouldDraw) return false;
+
+    if (state->duration_ms == 0) {
+        state->progress = 1.0;
+    } else {
+        state->progress =
+            constrain(static_cast<double>(millis() - state->startTime) /
+                          static_cast<double>(state->duration_ms),
+                      0.0, 1.0);
+    }
+
+    const float dir =
+        state->startColor - state->targetColor.value_or(0) <= 128 ? 1 : -1;
+
+    const double easeProgress = ease(state->progress);
+
+    state->currentColor =
+        (state->startColor) +
+        dir * easeProgress *
+            (state->targetColor.value_or(0) - state->startColor);
+
+    state->currentBrightness =
+        state->startBrightness +
+        (state->targetBrightness - state->startBrightness) * easeProgress;
+
+    if (state->progress >= 1.0) {
+        state->currentColor = state->targetColor;
+        state->currentBrightness = state->targetBrightness;
+        state->progress = 1.0;
+        state->startColor = state->targetColor.value_or(0);
+    }
+
+    const CRGB shared = CHSV(state->currentColor.value_or(0), 255,
+                             state->currentBrightness);
+    for (uint8_t i = 0; i < pins::NUM_LEDS; i++) {
+        leds[i] = individualLedStates[i].isIndividuallyControlled
+                      ? individualLedStates[i].color
+                      : shared;
+    }
+    FastLED.show();
+    return true;
+}
 
 void ledsTask(void* pvParameters) {
     auto* state = static_cast<LedState*>(pvParameters);
-    bool shouldDraw = true;
 
     while (true) {
-        shouldDraw = state->progress < 1.0 &&
-                     (state->currentColor != state->targetColor ||
-                      state->currentBrightness != state->targetBrightness);
-
-        if (!shouldDraw) {
-            vTaskDelay(250 / portTICK_PERIOD_MS);
-            continue;
-        }
-
-        if (state->duration_ms == 0) {
-            state->progress = 1.0;
-        } else {
-            state->progress =
-                constrain(static_cast<double>(millis() - state->startTime) /
-                              static_cast<double>(state->duration_ms),
-                          0.0, 1.0);
-        }
-
-        const float dir =
-            state->startColor - state->targetColor.value_or(0) <= 128 ? 1 : -1;
-
-        const double easeProgress = ease(state->progress);
-
-        state->currentColor =
-            (state->startColor) +
-            dir * easeProgress *
-                (state->targetColor.value_or(0) - state->startColor);
-
-        state->currentBrightness =
-            state->startBrightness +
-            (state->targetBrightness - state->startBrightness) * easeProgress;
-
-        if (state->progress >= 1.0) {
-            state->currentColor = state->targetColor;
-            state->currentBrightness = state->targetBrightness;
-            state->progress = 1.0;
-            state->startColor = state->targetColor.value_or(0);
-        }
-
+        bool fading;
         {
             LedsGuard guard;
-            leds[0] = individualLedStates[0].isIndividuallyControlled
-                          ? individualLedStates[0].color
-                          : CHSV(state->currentColor.value_or(0), 255,
-                                 state->currentBrightness);
-            leds[1] = individualLedStates[1].isIndividuallyControlled
-                          ? individualLedStates[1].color
-                          : CHSV(state->currentColor.value_or(0), 255,
-                                 state->currentBrightness);
-            leds[2] = individualLedStates[2].isIndividuallyControlled
-                          ? individualLedStates[2].color
-                          : CHSV(state->currentColor.value_or(0), 255,
-                                 state->currentBrightness);
-            FastLED.show();
+            fading = fadeStep(state);
         }
-
-        vTaskDelay(1);
+        if (fading) {
+            vTaskDelay(pdMS_TO_TICKS(kFadeStepMs));
+        } else {
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        }
     }
 }
 
@@ -150,34 +163,40 @@ void initFastLEDs() {
     ESP_LOGI(TAG, "FastLEDs initialization complete.");
 
     createPsramTask(ledsTask, ledsTaskName, 5 * configMINIMAL_STACK_SIZE,
-                    &ledState, tskIDLE_PRIORITY, nullptr, 1);
-
-    vTaskDelay(100);
+                    &ledState, tskIDLE_PRIORITY, &ledsTaskHandle, 1);
     setLed(LEDColors::logoBlue, 255, 1500);
 }
 
 void setLed(uint8_t color_value, const uint8_t brightness,
             const uint16_t duration_ms) {
-    if (ledState.targetColor.value_or(0) == color_value &&
-        ledState.targetBrightness == brightness) {
-        return;
-    }
+    {
+        LedsGuard guard;
+        if (ledState.targetColor.value_or(0) == color_value &&
+            ledState.targetBrightness == brightness) {
+            return;
+        }
 
-    ledState.targetColor = static_cast<double>(color_value);
-    ledState.targetBrightness = static_cast<double>(brightness);
-    ledState.duration_ms = duration_ms;
-    ledState.progress = 0.0;
-    ledState.startColor = ledState.currentColor.value_or(color_value);
-    ledState.startBrightness = ledState.currentBrightness;
-    ledState.startTime = millis();
+        ledState.targetColor = static_cast<double>(color_value);
+        ledState.targetBrightness = static_cast<double>(brightness);
+        ledState.duration_ms = duration_ms;
+        ledState.progress = 0.0;
+        ledState.startColor = ledState.currentColor.value_or(color_value);
+        ledState.startBrightness = ledState.currentBrightness;
+        ledState.startTime = millis();
+    }
+    wakeLedsTask();
 }
 
 void setLedOff() {
-    ledState.targetColor = std::nullopt;
-    ledState.targetBrightness = 0;
-    ledState.progress = 0.0;
-    ledState.startTime = millis();
-    ledState.duration_ms = 0;
+    {
+        LedsGuard guard;
+        ledState.targetColor = std::nullopt;
+        ledState.targetBrightness = 0;
+        ledState.progress = 0.0;
+        ledState.startTime = millis();
+        ledState.duration_ms = 0;
+    }
+    wakeLedsTask();
 }
 
 // Helper function to convert RGB565 to RGB888 with maximum color preservation
@@ -208,13 +227,17 @@ void setIndividualLed(uint8_t ledIndex, uint16_t rgb565Color,
 
     uint8_t r, g, b;
     rgb565ToRgb(rgb565Color, r, g, b);
-    individualLedStates[ledIndex].color = CRGB(r, g, b);
-    individualLedStates[ledIndex].color.fadeLightBy(255 - brightness);
-    individualLedStates[ledIndex].isIndividuallyControlled = true;
+    CRGB color(r, g, b);
+    color.fadeLightBy(255 - brightness);
 
-    // Update the LED immediately
     LedsGuard guard;
-    leds[ledIndex] = individualLedStates[ledIndex].color;
+    IndividualLedState &state = individualLedStates[ledIndex];
+    // The dials set their LED with every step of the knob; it is sent only
+    // when it changes.
+    if (state.isIndividuallyControlled && state.color == color) return;
+    state.color = color;
+    state.isIndividuallyControlled = true;
+    leds[ledIndex] = color;
     FastLED.show();
 }
 

@@ -67,20 +67,10 @@ static constexpr uint32_t OSSM_RESPONSE_TIMEOUT_MS = 10000;
 static constexpr uint32_t OSSM_POLL_INTERVAL_MS = 400;
 
 static void drawPairingCodeScreen(const String &pairingCode) {
+    clearPage();
     if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(200)) != pdTRUE) {
         return;
     }
-
-    // Clear page area inline (clearPage() can't be used here because it
-    // tries to re-acquire displayMutex which we already hold, and it's
-    // non-recursive — so clearPage() silently skips the clear).
-    tft.fillRect(0, Display::PageY, Display::WIDTH, Display::PageHeight,
-                 Colors::black);
-    int cornerWidth =
-        (Display::WIDTH / 2) - (Display::StatusbarWidth / 2);
-    tft.fillRect(0, 0, cornerWidth, Display::StatusbarHeight, Colors::black);
-    tft.fillRect(Display::WIDTH - cornerWidth, 0, cornerWidth,
-                 Display::StatusbarHeight, Colors::black);
 
     // Title
     tft.setFont(&FreeSansBold12pt7b);
@@ -131,6 +121,7 @@ static void drawPairingCodeScreen(const String &pairingCode) {
     // Back button (outside mutex — TextButton manages its own drawing)
     TextButton backButton("Back", pins::BTN_UNDER_L, 20, buttonY);
     backButton.tick();
+    tft.endPage();
 }
 
 void drawOssmPairingCodeFromState() {
@@ -140,12 +131,9 @@ void drawOssmPairingCodeFromState() {
 
 void drawOssmFailurePage(const TextPage &page, const char *reason) {
     const OssmObservedState observed = getOssmObservedState();
-    clearPage();
-    createPsramTask(drawPageTask, "drawPageTask", 5 * configMINIMAL_STACK_SIZE,
-                    const_cast<TextPage *>(&page), 5, NULL, 1);
-    vTaskDelay(pdMS_TO_TICKS(150));  // let the page paint before the reason
-    updateStatusText(reason != nullptr ? reason
-                                       : ossmErrorReason(observed.info.error));
+    showTextPage(page, reason != nullptr
+                           ? reason
+                           : ossmErrorReason(observed.info.error));
 }
 
 // Reads the OSSM pairing characteristic; empty on any failure.

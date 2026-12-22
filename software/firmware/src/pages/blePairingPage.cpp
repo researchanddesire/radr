@@ -73,15 +73,9 @@ const TextPage forgetFailedPage = {
 // The code drawn by drawPasskeyTask; set before the task starts.
 char passkeyText[8] = {};
 
-void showPage(const TextPage &page) {
-    clearPage();
-    createPsramTask(drawPageTask, "drawPageTask", 5 * configMINIMAL_STACK_SIZE,
-                    const_cast<TextPage *>(&page), 5, NULL, 1);
-}
-
 // Big digits under the description, after the page task has drawn it.
 void drawPasskeyTask(void *) {
-    vTaskDelay(pdMS_TO_TICKS(150));
+    waitTextPage(250);
     if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(200)) == pdTRUE) {
         tft.setFont(&FreeSansBold12pt7b);
         tft.setTextSize(2);
@@ -117,27 +111,27 @@ void drawBlePairingPage() {
     const ble_pairing::View view = blePairingView();
     switch (view.status) {
         case ble_pairing::Status::Waiting:
-            showPage(waitingPage);
+            showTextPage(waitingPage);
             return;
         case ble_pairing::Status::ShowingCode:
             ble_pairing::formatPasskey(view.passkey, passkeyText);
-            showPage(codePage);
+            showTextPage(codePage);
             createPsramTask(drawPasskeyTask, "drawPasskey",
                             5 * configMINIMAL_STACK_SIZE, nullptr, 5, NULL, 1);
             return;
         case ble_pairing::Status::Paired:
-            showPage(pairedPage);
+            showTextPage(pairedPage);
             return;
         case ble_pairing::Status::Failed:
-            showPage(failedPage);
+            showTextPage(failedPage);
             return;
         case ble_pairing::Status::Closed:
         default:
-            showPage(closedPage);
+            showTextPage(closedPage);
             return;
     }
 }
 
 void drawBleForgetResult(bool forgotten) {
-    showPage(forgotten ? forgottenPage : forgetFailedPage);
+    showTextPage(forgotten ? forgottenPage : forgetFailedPage);
 }

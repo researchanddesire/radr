@@ -29,4 +29,7 @@ namespace ossmSettings {
     void enterSaving();
     bool saveSucceeded();
 
+    // Ends the edit or confirm page's task before another page is drawn.
+    void stopPage();
+
 }  // namespace ossmSettings

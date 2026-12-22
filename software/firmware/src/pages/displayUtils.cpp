@@ -2,6 +2,7 @@
 
 #include <esp_log.h>
 
+#include "genericPages.h"
 #include "qrCapacity.h"
 #include "qrLayout.h"
 #include "services/display.h"
@@ -9,31 +10,32 @@
 static const int scrollWidth = 6;
 static const int scrollHeight = Display::HEIGHT - Display::StatusbarHeight;
 
-void drawScrollBar(int currentOption, int numOptions) {
-    // Always use direct drawing to avoid memory allocation
+void paintScrollBar(int currentOption, int numOptions) {
     float scrollPercent = (float)currentOption / (numOptions);
     int scrollPosition = scrollPercent * (scrollHeight - 20);
 
-    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-        tft.fillRect(Display::WIDTH - scrollWidth, Display::StatusbarHeight,
-                     scrollWidth, scrollHeight, Colors::black);
+    tft.fillRect(Display::WIDTH - scrollWidth, Display::StatusbarHeight,
+                 scrollWidth, scrollHeight, Colors::black);
 
-        // Track
-        tft.drawFastVLine(Display::WIDTH - (scrollWidth / 2),
-                          Display::StatusbarHeight + Display::Padding::P0,
-                          scrollHeight - Display::Padding::P1,
-                          Colors::bgGray900);
+    // Track
+    tft.drawFastVLine(Display::WIDTH - (scrollWidth / 2),
+                      Display::StatusbarHeight + Display::Padding::P0,
+                      scrollHeight - Display::Padding::P1, Colors::bgGray900);
 
-        // Thumb
-        tft.fillRoundRect(Display::WIDTH - scrollWidth,
-                          Display::StatusbarHeight + scrollPosition,
-                          scrollWidth, 20, 3, Colors::white);
-        xSemaphoreGive(displayMutex);
-    }
+    // Thumb
+    tft.fillRoundRect(Display::WIDTH - scrollWidth,
+                      Display::StatusbarHeight + scrollPosition, scrollWidth,
+                      20, 3, Colors::white);
 }
 
+// Longer than any drawing step holds the display: a clear that gives up
+// leaves the old page under the new one.
+static constexpr uint32_t kClearWaitMs = 200;
+
 void clearScreen() {
-    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    leaveTextPage();
+    tft.beginPage();
+    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(kClearWaitMs)) == pdTRUE) {
         tft.fillScreen(Colors::black);
         xSemaphoreGive(displayMutex);
     }
@@ -44,7 +46,9 @@ void clearPage(bool clearStatusbar) {
         return clearScreen();
     }
 
-    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+    leaveTextPage();
+    tft.beginPage();
+    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(kClearWaitMs)) == pdTRUE) {
         tft.fillRect(0, Display::PageY, Display::WIDTH, Display::PageHeight,
                      Colors::black);
         // Clear upper 30px except for a "keepout" zone for status bar

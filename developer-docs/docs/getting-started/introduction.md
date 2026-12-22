@@ -16,7 +16,7 @@ RADR runs on an ESP32-S3 microcontroller with custom firmware written in C++ usi
 | Framework | Arduino for ESP32 |
 | Build System | PlatformIO |
 | Language | C++ |
-| Display Library | TFT_eSPI |
+| Display Library | Adafruit GFX and ST7789, drawing into a buffer in PSRAM |
 | BLE Stack | NimBLE |
 
 ## Firmware Version
@@ -45,7 +45,7 @@ The complete firmware source is available on GitHub:
 |-----------|---------|
 | State Machine | Manages screen states and navigation flow |
 | Device Manager | Handles Bluetooth device discovery and connection |
-| Display Driver | Renders UI using TFT_eSPI with canvas buffering |
+| Display Driver | Draws the UI into a picture in PSRAM and sends what changed by DMA |
 | Input Handler | Processes encoder, button, and bumper inputs |
 | Feedback System | Controls LEDs, buzzer, and vibration |
 | Device Registry | Maps Bluetooth UUIDs to device types |

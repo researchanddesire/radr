@@ -15,6 +15,11 @@
     "stands_in_for": "RMT (the three RGB LEDs)"
   },
   {
+    "function": "PanelBus::begin",
+    "returns": 0,
+    "stands_in_for": "SPI with DMA (the panel); the firmware then sends its pictures through the display library, which gdbside/world.py records"
+  },
+  {
     "function": "esp_bt_controller_init",
     "returns": 0,
     "stands_in_for": "Bluetooth controller"
