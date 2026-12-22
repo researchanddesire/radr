@@ -40,6 +40,7 @@ item puts the RADR to sleep.
 | Device Search (`device_search`) | "Searching for nearby devices..." for 5 seconds. The RADR starts here after power on, a restart or waking from sleep. | Left (Cancel): main menu. | Device list when the 5-second scan ends. |
 | Device list (`device_list`) | Every supported device found, by its Bluetooth name. When the search found nothing, a "No Devices Found" message asks to turn the OSSM or toy on, keep it close and press Retry; there is no Select then. | Right knob: choose. Right (Select): connect, only when a device is listed. Middle (Retry): search again. Left (Menu): main menu. | Connecting. |
 | Connecting (`device_connecting`) | Connection progress lines ("Initializing connection...", "Connected! Setting up device...", ...). | Left (Cancel): device list. | The control screen for that device; the device list if it fails or the device goes away. |
+| Connection lost (`device_connecting` after a toy went out of reach) | "Trying to reach the toy again. Bring the remote closer to it." | Left (Cancel): device list. | The toy's screen at strength 0 once it is found; the device list after about 35 seconds. |
 
 Connecting to an OSSM asks it for Stroke Engine and opens the Stroke Engine control
 screen. An OSSM showing an error page is not asked, so a press cannot restart it.
@@ -110,11 +111,11 @@ again instead.
 
 ### Toy control
 
-Lovense, Domi and the other toys in the device registry share one screen.
+All Lovense toys share one screen. The RADR lists no toys of other brands.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Toy control (`device_draw_control`) | The strength, 0 to 16, in large figures over a bar, and the toy's name. | Left knob: vibration. Middle (Pause/Resume): vibration and the knob to 0; Resume waits for a turn of the knob. Hold middle: Device Stopped; Back opens the screen again at 0. Left (Menu): the main menu, while the toy runs on; every item in it stops the toy. | Device Stopped or the main menu. |
+| Toy control (`device_draw_control`) | The strength in percent, in large figures over a bar, and the toy's name. One step of the knob is 5 %, because a toy knows 20 strengths. | Left knob: vibration. Middle (Pause/Resume): vibration and the knob to 0; Resume waits for a turn of the knob. Hold middle: Device Stopped; Back opens the screen again at 0. Left (Menu): the main menu, while the toy runs on; every item in it stops the toy. | Device Stopped or the main menu. Connection lost when the toy goes out of reach, also from the menu over it; the main menu when the toy is switched off. |
 
 ## Main flows
 
@@ -163,7 +164,9 @@ app and type the code the RADR shows. Only paired phones and computers can then 
 the RADR over Bluetooth.
 
 **Playing with a toy.** Device Search, choose the toy, turn the left knob. Menu leads to
-the other pages; hold the middle button and choose Home to disconnect.
+the other pages; hold the middle button and choose Home to disconnect. When the toy goes
+out of reach, the RADR looks for it for about 35 seconds. Once it is back it stands
+still until the knob is turned.
 
 **Leaving.** Main menu: Sleep turns the remote off until a button press; Settings,
 Restart Remote restarts it.
@@ -216,8 +219,10 @@ of support requests about the remote.
 
 14. **Connecting after flashing, and toys that do not connect.** Support requests
     about the remote most often concern the first connection to an OSSM after using
-    the web flasher, and Lovense toys that do not appear or connect. Every Lovense
-    toy is still marked experimental.
+    the web flasher, and Lovense toys that do not appear or connect. Improved for toys:
+    one that advertises only its name is listed, the knob reaches full strength, and a
+    toy that went out of reach is found again. This was tested with a stand-in toy, so
+    every Lovense toy is still marked experimental.
 15. **Updates.** Requests describe updates that seem to hang or end on a red screen,
     and web flasher errors. On the RADR, a failed update says what happened and
     what to do, and restarts after 10 seconds.
