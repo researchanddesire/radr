@@ -56,6 +56,9 @@ static int menuYOffset = 0;
 static int drawnMenuHeight = 0;
 
 static constexpr int kMenuRows = 5;
+// Rows this page has room for, up to kMenuRows: the device list has buttons
+// under it and shows fewer (rad-app#3541).
+static int visibleRows = kMenuRows;
 // What each row of the list on the screen shows
 struct ShownRow {
     const MenuItem *option;
@@ -197,12 +200,14 @@ static void paintMenuFrame() {
     if (drawnMenuHeight == 0) std::fill_n(shownRows, kMenuRows, ShownRow{});
 
     // Clamp start index so items pin to top/bottom edges (no blank gaps)
-    const int rows = std::min(numOptions, kMenuRows);
+    const int rows = std::min(numOptions, visibleRows);
     int startIndex = safeCurrentOption - 2;
-    if (startIndex > numOptions - kMenuRows) startIndex = numOptions - kMenuRows;
+    if (startIndex > numOptions - visibleRows)
+        startIndex = numOptions - visibleRows;
     if (startIndex < 0) startIndex = 0;
 
-    if (numOptions > kMenuRows) paintScrollBar(safeCurrentOption, numOptions - 1);
+    if (numOptions > visibleRows)
+        paintScrollBar(safeCurrentOption, numOptions - 1);
 
     // Only the rows that look different are painted, and the one below a
     // description, which may reach into it.
@@ -477,6 +482,7 @@ void drawMenu() {
 
     clearPage();
     drawnMenuHeight = 0;
+    visibleRows = kMenuRows;
     createPsramTask(drawMenuTask, "drawMenuTask", 5 * configMINIMAL_STACK_SIZE,
                     NULL, 5, &menuTaskHandle, 1);
 }
@@ -607,7 +613,16 @@ void drawDeviceListMenu() {
     activeMenu = &deviceListMenu;
     activeMenuCount = deviceListCount;
     currentOption = 0;
-    
+
+    // The list has no tabs, whatever page was open before it, and its rows
+    // end above the buttons (rad-app#3541).
+    const int16_t buttonY = Display::HEIGHT - 30;
+    tabBarHeight = 0;
+    visibleRows = std::min(
+        kMenuRows,
+        device_list::rowsAbove(Display::StatusbarHeight + Display::Padding::P1,
+                               menuItemHeight, buttonY));
+
     clearPage();
     drawnMenuHeight = 0;
 
@@ -616,7 +631,6 @@ void drawDeviceListMenu() {
     // Draw button labels. Left (Menu) opens the main menu, Middle (Retry)
     // searches again, Right (Select) connects to the chosen device and is
     // only there when the list has one (rad-app#3383).
-    const int16_t buttonY = Display::HEIGHT - 30;
     TextButton menuButton(MENU_STRING, pins::BTN_UNDER_L, 20, buttonY);
     menuButton.tick();
     TextButton retryButton(RETRY_STRING, pins::BTN_UNDER_C, (Display::WIDTH - 70) / 2, buttonY);
