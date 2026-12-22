@@ -7,6 +7,7 @@
 #include <esp_timer.h>
 
 #include "display.h"
+#include "radPerf.h"
 #include "utils/psramTask.h"
 
 static const char *TAG_FRAME = "FRAME";
@@ -109,6 +110,7 @@ void FrameDisplay::waitForPage() {
 
 void FrameDisplay::sendChanges() {
     wakePending_.store(false, std::memory_order_relaxed);
+    const uint32_t busyBefore = stats_.busyUs;
     bool sentAny = false;
     uint32_t drawn = 0;
     bool first = true;
@@ -139,6 +141,8 @@ void FrameDisplay::sendChanges() {
         stats_.busyUs += static_cast<uint32_t>(esp_timer_get_time() - startUs);
         ++stats_.frames;
         stats_.lastShownMs = millis();
+        // Test Rig builds count the pictures of each page and time the sending.
+        radPerfFrame(stats_.busyUs - busyBefore);
     }
     shownCount_ = drawn;
 }
