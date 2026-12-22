@@ -70,6 +70,24 @@ extern const TextPage ossmPairingSuccessPage;
 extern const TextPage ossmPairingWifiPage;
 extern const TextPage ossmPairingFailedPage;
 
+// The OSSM has no Wi-Fi, and neither has this remote: nothing to share.
+extern const TextPage ossmRemoteOfflinePage;
+// After a press on Share Wi-Fi, with wifiShareText() as their text.
+extern const TextPage ossmWifiSentPage;
+extern const TextPage ossmWifiNotSentPage;
+
+// What became of a press on Share Wi-Fi.
+enum class WifiShare : uint8_t {
+    Sent,
+    AlreadyOnWifi,
+    RemoteOffline,
+    NotPaired,
+    CannotSend,
+    NoAnswer,
+};
+constexpr WifiShare kLastWifiShare = WifiShare::NoAnswer;
+const char *wifiShareText(WifiShare result);
+
 // Shown when the OSSM firmware predates BLE-triggered pairing/update
 extern const TextPage ossmUnsupportedPage;
 

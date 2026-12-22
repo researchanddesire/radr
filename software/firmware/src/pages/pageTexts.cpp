@@ -161,11 +161,55 @@ const TextPage ossmPairingSuccessPage = {
 const TextPage ossmPairingWifiPage = {
     .title = "WiFi Required",
     .description =
-        "Your OSSM needs WiFi to pair with the dashboard. Share Wi-Fi sends "
-        "this remote's WiFi name and password to it. Then try again.",
+        "Your OSSM needs Wi-Fi to pair with the dashboard. Share Wi-Fi sends "
+        "this remote's Wi-Fi name and password to it.",
     .leftButtonText = GO_BACK,
     .rightButtonText = "Share Wi-Fi",
 };
+
+const TextPage ossmRemoteOfflinePage = {
+    .title = "Wi-Fi Required",
+    .description =
+        "Your OSSM needs Wi-Fi for this, and this remote is not on Wi-Fi "
+        "either. Set up the remote's Wi-Fi first. Then it can share it with "
+        "the OSSM.",
+    .leftButtonText = GO_BACK,
+    .rightButtonText = "Wi-Fi Settings",
+};
+
+const TextPage ossmWifiSentPage = {
+    .title = "Wi-Fi Sent",
+    .leftButtonText = GO_BACK,
+    .rightButtonText = "Try Again",
+};
+
+const TextPage ossmWifiNotSentPage = {
+    .title = "Wi-Fi Not Sent",
+    .leftButtonText = GO_BACK,
+    .rightButtonText = "Try Again",
+};
+
+const char *wifiShareText(WifiShare result) {
+    switch (result) {
+        case WifiShare::Sent:
+            return "Your OSSM has the remote's Wi-Fi. Give it a few seconds "
+                   "to connect, then press Try Again.";
+        case WifiShare::AlreadyOnWifi:
+            return "Your OSSM is on Wi-Fi already. Press Try Again.";
+        case WifiShare::RemoteOffline:
+            return "This remote is no longer on Wi-Fi. Check it in Settings, "
+                   "Wi-Fi Settings.";
+        case WifiShare::NotPaired:
+            return "This OSSM is not paired with the remote. Set up Wi-Fi on "
+                   "the OSSM itself.";
+        case WifiShare::CannotSend:
+            return "This network cannot be sent to the OSSM. Set up Wi-Fi on "
+                   "the OSSM itself.";
+        case WifiShare::NoAnswer:
+            return "Your OSSM did not answer. Press Try Again.";
+    }
+    return "";
+}
 
 const TextPage ossmPairingFailedPage = {
     .title = "Pairing Failed",
@@ -205,8 +249,8 @@ const TextPage ossmUpdateNonePage = {
 const TextPage ossmUpdateWifiPage = {
     .title = "WiFi Required",
     .description =
-        "Your OSSM needs WiFi to check for updates. Share Wi-Fi sends this "
-        "remote's WiFi name and password to it. Then try again.",
+        "Your OSSM needs Wi-Fi to check for updates. Share Wi-Fi sends this "
+        "remote's Wi-Fi name and password to it.",
     .leftButtonText = GO_BACK,
     .rightButtonText = "Share Wi-Fi",
 };
@@ -359,6 +403,9 @@ const TextPage *const textPages[] = {
     &ossmPairingConnectingPage,
     &ossmPairingSuccessPage,
     &ossmPairingWifiPage,
+    &ossmRemoteOfflinePage,
+    &ossmWifiSentPage,
+    &ossmWifiNotSentPage,
     &ossmPairingFailedPage,
     &ossmUnsupportedPage,
     &ossmUpdateCheckPage,

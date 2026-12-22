@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "devices/serviceUUIDs.h"
+#include "pages/TextPages.h"
 
 static const char *TAG = "DEVICE";
 
@@ -171,7 +172,7 @@ class Device : public NimBLEClientCallbacks {
     virtual void onDisconnect() {}
     // Sends this remote's Wi-Fi network to the peripheral. Called only when
     // the person holding the remote presses Share Wi-Fi.
-    virtual void shareWiFi() {}
+    virtual WifiShare shareWiFi() { return WifiShare::NoAnswer; }
     // True when this remote may send its Wi-Fi password to the peripheral now:
     // only over a link encrypted with a key from code pairing.
     virtual bool canShareWiFi() const { return false; }

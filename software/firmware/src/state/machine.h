@@ -278,7 +278,8 @@ struct ossm_remote_state {
             "ossm_pairing"_s + event<ossm_state_event>[ossmPairingDone<>] = "ossm_pairing_success"_s,
             "ossm_pairing"_s + event<ossm_state_event>[ossmPairingFailed<>] / drawOssmPairingFailed = "ossm_pairing_failed"_s,
             "ossm_pairing"_s + event<ossm_state_event>[ossmPairingCodeReady<>] / drawOssmPairingCode = "ossm_pairing_code"_s,
-            "ossm_pairing"_s + event<ossm_no_wifi_event>[canShareDeviceWifi] = "ossm_pairing_wifi"_s,
+            "ossm_pairing"_s + event<ossm_no_wifi_event>[canShareDeviceWifi && isOnline<ossm_no_wifi_event>] = "ossm_pairing_wifi"_s,
+            "ossm_pairing"_s + event<ossm_no_wifi_event>[canShareDeviceWifi] = "ossm_remote_offline"_s,
             "ossm_pairing"_s + event<ossm_no_wifi_event> = "ossm_wifi_on_ossm"_s,
             "ossm_pairing"_s + event<ossm_unsupported_event> = "ossm_unsupported"_s,
             "ossm_pairing"_s + event<task_failed_event> / drawOssmPairingOutOfMemory = "ossm_pairing_failed"_s,
@@ -301,8 +302,19 @@ struct ossm_remote_state {
 
             "ossm_pairing_wifi"_s + on_entry<_> / drawPage(ossmPairingWifiPage),
             "ossm_pairing_wifi"_s + event<left_button_pressed> = "main_menu"_s,
-            "ossm_pairing_wifi"_s + event<right_button_pressed>[pressedByHand && canShareDeviceWifi] / shareOssmWifi = "main_menu"_s,
+            "ossm_pairing_wifi"_s + event<right_button_pressed>[pressedByHand && canShareDeviceWifi] / shareOssmWifi = "ossm_pairing_shared"_s,
             "ossm_pairing_wifi"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+
+            // The result of Share Wi-Fi; Try Again starts pairing again.
+            "ossm_pairing_shared"_s + event<left_button_pressed> = "main_menu"_s,
+            "ossm_pairing_shared"_s + event<right_button_pressed> = "ossm_pairing"_s,
+            "ossm_pairing_shared"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+
+            // Neither the OSSM nor this remote has Wi-Fi.
+            "ossm_remote_offline"_s + on_entry<_> / drawPage(ossmRemoteOfflinePage),
+            "ossm_remote_offline"_s + event<left_button_pressed> = "main_menu"_s,
+            "ossm_remote_offline"_s + event<right_button_pressed>[pressedByHand] = "wmConfig"_s,
+            "ossm_remote_offline"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             // The OSSM needs Wi-Fi but is not paired with the remote by code
             // (older, open firmware): it never gets the remote's password.
@@ -323,7 +335,8 @@ struct ossm_remote_state {
             "ossm_update_check"_s + event<ossm_state_event>[ossmInState<>("update.available")] / drawOssmUpdateAvailable = "ossm_update_available"_s,
             "ossm_update_check"_s + event<ossm_state_event>[ossmInState<>("update.installing")] = "ossm_update_updating"_s,
             "ossm_update_check"_s + event<ossm_state_event>[ossmInState<>("update.failed")] / drawOssmUpdateFailed = "ossm_update_failed"_s,
-            "ossm_update_check"_s + event<ossm_no_wifi_event>[canShareDeviceWifi] = "ossm_update_wifi"_s,
+            "ossm_update_check"_s + event<ossm_no_wifi_event>[canShareDeviceWifi && isOnline<ossm_no_wifi_event>] = "ossm_update_wifi"_s,
+            "ossm_update_check"_s + event<ossm_no_wifi_event>[canShareDeviceWifi] = "ossm_remote_offline"_s,
             "ossm_update_check"_s + event<ossm_no_wifi_event> = "ossm_wifi_on_ossm"_s,
             "ossm_update_check"_s + event<ossm_unsupported_event> = "ossm_unsupported"_s,
             "ossm_update_check"_s + event<task_failed_event> / drawOssmUpdateOutOfMemory = "ossm_update_failed"_s,
@@ -355,8 +368,13 @@ struct ossm_remote_state {
 
             "ossm_update_wifi"_s + on_entry<_> / drawPage(ossmUpdateWifiPage),
             "ossm_update_wifi"_s + event<left_button_pressed> = "main_menu"_s,
-            "ossm_update_wifi"_s + event<right_button_pressed>[pressedByHand && canShareDeviceWifi] / shareOssmWifi = "main_menu"_s,
+            "ossm_update_wifi"_s + event<right_button_pressed>[pressedByHand && canShareDeviceWifi] / shareOssmWifi = "ossm_update_shared"_s,
             "ossm_update_wifi"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+
+            // The result of Share Wi-Fi; Try Again checks for updates again.
+            "ossm_update_shared"_s + event<left_button_pressed> = "main_menu"_s,
+            "ossm_update_shared"_s + event<right_button_pressed> = "ossm_update_check"_s,
+            "ossm_update_shared"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             "restart"_s + on_entry<_> / espRestart,
             "restart"_s = X,

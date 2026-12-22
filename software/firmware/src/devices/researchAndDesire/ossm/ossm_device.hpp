@@ -862,7 +862,7 @@ class OSSM : public Device {
         }
     }
 
-    void shareWiFi() override { shareWiFiCredentials(); }
+    WifiShare shareWiFi() override { return shareWiFiCredentials(); }
 
     // Enable persistent encoder monitoring for safety-critical speed control
     bool needsPersistentLeftEncoderMonitoring() const override { return true; }
@@ -1036,36 +1036,36 @@ class OSSM : public Device {
     // Writes this remote's Wi-Fi name and password to the OSSM's pairing
     // characteristic. Runs only from the Share Wi-Fi button (shareWiFi), and
     // only for a Paired OSSM on a code-paired link (canShareWiFi);
-    // the OSSM then joins the network and the user starts Pairing or
-    // Update again.
-    void shareWiFiCredentials() {
+    // the OSSM then joins the network and the page that shows the result
+    // offers to try again.
+    WifiShare shareWiFiCredentials() {
         // The password goes only over a link encrypted with a key from code
         // pairing; an open OSSM sets up its Wi-Fi itself.
         if (!canShareWiFi()) {
             ESP_LOGW(TAG, "Not sharing Wi-Fi: this OSSM is not paired with "
                           "the remote");
-            return;
+            return WifiShare::NotPaired;
         }
         if (WiFi.status() != WL_CONNECTED) {
             ESP_LOGW(TAG, "Not sharing Wi-Fi: this remote is not connected");
-            return;
+            return WifiShare::RemoteOffline;
         }
 
         // "MAC;chip;wifiConnected;md5;version[;efuseMacHex]"
         const std::string pairingInfo = readString("pairing");
         if (pairingInfo.empty()) {
             ESP_LOGW(TAG, "Could not read pairing characteristic");
-            return;
+            return WifiShare::NoAnswer;
         }
         if (pairingInfoHasWifi(pairingInfo)) {
             ESP_LOGI(TAG, "OSSM already has Wi-Fi, not sharing");
-            return;
+            return WifiShare::AlreadyOnWifi;
         }
 
         wifi_config_t conf;
         if (esp_wifi_get_config(WIFI_IF_STA, &conf) != ESP_OK) {
             ESP_LOGW(TAG, "Failed to get Wi-Fi config");
-            return;
+            return WifiShare::CannotSend;
         }
         // Neither field is terminated when it is full (a 32-byte name, a
         // 64-digit key).
@@ -1080,14 +1080,15 @@ class OSSM : public Device {
             ossm_wifi_share::pairingWrite(ssid, password);
         if (value.empty()) {
             ESP_LOGW(TAG, "This remote's Wi-Fi network cannot be sent to the OSSM");
-            return;
+            return WifiShare::CannotSend;
         }
 
-        if (send("pairing", value)) {
-            ESP_LOGI(TAG, "Wi-Fi shared with OSSM");
-        } else {
+        if (!send("pairing", value)) {
             ESP_LOGW(TAG, "Failed to write Wi-Fi credentials to OSSM");
+            return WifiShare::NoAnswer;
         }
+        ESP_LOGI(TAG, "Wi-Fi shared with OSSM");
+        return WifiShare::Sent;
     }
 
     void drawSimplePenetrationControls() {

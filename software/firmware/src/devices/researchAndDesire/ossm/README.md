@@ -113,8 +113,8 @@ neither: the remote then reads `hat` as `false` and `force` as `100`
 - **Purpose**: Device identity and Wi-Fi credential sharing
 - **Read**: `MAC;chipModel;wifiConnected;md5;version;efuseMacHex`
 - **Write**: `9;SSID;PASSWORD` shares Wi-Fi credentials with the OSSM. The RADR writes it
-  only when the user presses Share Wi-Fi on a WiFi Required page (`shareWiFi`), never on
-  connecting, and never logs the value. It writes it only to an OSSM that reports
+  only when the user presses Share Wi-Fi on a Wi-Fi Required page (`shareWiFi`), never on
+  connecting, and never logs the value. The next page says whether it went (`WifiShare`). It writes it only to an OSSM that reports
   `"security":"paired"` in its Protocol Info, over a link encrypted with a key from code
   pairing (`canShareWiFi`, `ossm_link::maySendWifiPassword`, native test
   `test/test_ossm_link_security`). An OSSM on older, open firmware never gets it.

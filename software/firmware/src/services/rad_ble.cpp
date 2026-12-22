@@ -224,6 +224,8 @@ bool returnToMainMenu() {
             state == "ossm_update_updating" ||
             state == "ossm_update_none" || state == "ossm_update_failed" ||
             state == "ossm_update_wifi" || state == "ossm_wifi_on_ossm" ||
+            state == "ossm_pairing_shared" || state == "ossm_update_shared" ||
+            state == "ossm_remote_offline" ||
             state == "ossm_link_pair" || state == "ossm_link_connecting" ||
             state == "ossm_link_checking" ||
             state == "wmConfig" || state == "update.wifi") {

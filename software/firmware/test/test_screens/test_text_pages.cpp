@@ -75,6 +75,24 @@ void test_update_failed_says_what_to_do_next() {
     TEST_ASSERT_EQUAL_STRING("Restart", updateFailedPage.rightButtonText);
 }
 
+// rad-app#3539: a press on Share Wi-Fi says what became of it, and the page
+// offers to go on with the pairing or the update check.
+void test_share_wifi_says_what_happened() {
+    for (int index = 0; index <= static_cast<int>(kLastWifiShare); ++index) {
+        const WifiShare result = static_cast<WifiShare>(index);
+        const TextPage &page = result == WifiShare::Sent ? ossmWifiSentPage
+                                                         : ossmWifiNotSentPage;
+        const std::string name = "wifi-share-" + std::to_string(index);
+        TEST_ASSERT_NOT_EQUAL_MESSAGE('\0', wifiShareText(result)[0],
+                                      name.c_str());
+        Screen screen;
+        ui::textPage(screen, page, wifiShareText(result));
+        screen.save(name.c_str());
+        assertClean(screen, name);
+        TEST_ASSERT_EQUAL_STRING("Try Again", page.rightButtonText);
+    }
+}
+
 // A text found out while the page shows takes the place of the description,
 // without a trace of it.
 void test_a_status_replaces_the_text_before_it() {
