@@ -4,8 +4,10 @@ What the remote's pages share. There are two kinds of page.
 
 ## Pages of `src/ui`: use these for anything new
 
-The menus, the text pages and the screen over a running device are drawn by
-`src/ui`. Such a page has two parts:
+The menus, the text pages, the dashboard's pairing code and the screen over a
+running device are drawn by `src/ui`. A page that shows for a moment and never
+changes is a function (`ui/textPage.h`, `ui/pairingPage.h`). One that follows a
+knob or a device has two parts:
 
 - a **look**, a plain struct with everything the page shows
   (`ui/playLook.h`, `ui/menuPage.h`). The caller fills it in from the device
@@ -37,8 +39,7 @@ Add a new page there. `python3 software/scripts/screens.py` saves the pictures.
 
 ## Pages that draw themselves
 
-The code entry (`pages/linkPairing.cpp`), the dashboard's pairing code
-(`pages/pairing.cpp`) and the pages of a machine setting
+The code entry (`pages/linkPairing.cpp`) and the pages of a machine setting
 (`pages/ossmSettings.cpp`) draw straight to `tft` and have two components from
 this folder:
 

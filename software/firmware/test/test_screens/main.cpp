@@ -42,6 +42,9 @@ int main(int, char **) {
     RUN_TEST(test_a_toy_shows_its_strength);
     RUN_TEST(test_long_names_and_full_values_fit);
     RUN_TEST(test_the_playing_screen_follows_its_device);
+    RUN_TEST(test_the_pairing_code_is_there_to_scan_and_to_type);
+    RUN_TEST(test_a_long_pairing_code_is_never_cut);
+    RUN_TEST(test_the_dots_walk_while_the_remote_waits);
     RUN_TEST(test_footer_labels_fit_and_keep_apart);
     RUN_TEST(test_footer_middle_label_is_centred);
     return UNITY_END();

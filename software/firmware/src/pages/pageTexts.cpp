@@ -153,7 +153,7 @@ const TextPage bleConsentPage = {
 // Pairing the OSSM with the dashboard ---------------------------------------
 
 const TextPage ossmPairingConnectingPage = {
-    .title = "OSSM Pairing",
+    .title = OSSM_PAIRING_TITLE,
     .description = "Connecting to the RAD Dashboard...",
     .leftButtonText = GO_BACK,
 };

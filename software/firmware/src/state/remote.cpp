@@ -72,6 +72,11 @@ void fireStateMachineOssmStateEvent() {
     }
 }
 
+bool isOssmPairingCodeShown() {
+    using namespace sml;
+    return stateMachine != nullptr && stateMachine->is("ossm_pairing_code"_s);
+}
+
 void fireStateMachineOssmNoWifiEvent() {
     if (stateMachine) {
         stateMachine->process_event(ossm_no_wifi_event{});

@@ -40,6 +40,11 @@ void test_a_toy_shows_its_strength();
 void test_long_names_and_full_values_fit();
 void test_the_playing_screen_follows_its_device();
 
+// test_pairing_page.cpp
+void test_the_pairing_code_is_there_to_scan_and_to_type();
+void test_a_long_pairing_code_is_never_cut();
+void test_the_dots_walk_while_the_remote_waits();
+
 // test_footer.cpp
 void test_footer_labels_fit_and_keep_apart();
 void test_footer_middle_label_is_centred();

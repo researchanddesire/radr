@@ -6,23 +6,22 @@
 #include <cstring>
 
 #include "constants/Colors.h"
-#include "pages/qrCapacity.h"
-#include "pages/qrLayout.h"
 
 namespace ui {
 
 int qrCode(Adafruit_GFX &gfx, const char *value, const QrBox &box) {
-    static constexpr uint8_t kVersion = qr_capacity::DRAWN_VERSION;
-    static constexpr uint8_t kEcc = qr_capacity::DRAWN_ECC;
-    static_assert(kEcc == ECC_MEDIUM, "library and table levels differ");
+    static_assert(qr_capacity::Low == ECC_LOW &&
+                      qr_capacity::Medium == ECC_MEDIUM,
+                  "library and table levels differ");
 
-    // Text too long for the symbol gets no QR code; the page still shows
-    // its text.
-    if (!qr_capacity::fits(strlen(value), kVersion, kEcc)) return 0;
+    // Text too long for the largest symbol gets no QR code; the page still
+    // shows its text.
+    const uint8_t version = qr_capacity::versionFor(strlen(value), box.ecc);
+    if (version == 0) return 0;
 
     QRCode symbol;
-    uint8_t modules[qrcode_getBufferSize(kVersion)];
-    if (qrcode_initText(&symbol, modules, kVersion, kEcc, value) != 0) {
+    uint8_t modules[qrcode_getBufferSize(version)];
+    if (qrcode_initText(&symbol, modules, version, box.ecc, value) != 0) {
         return 0;
     }
 
@@ -30,7 +29,7 @@ int qrCode(Adafruit_GFX &gfx, const char *value, const QrBox &box) {
     // (qrLayout.h).
     const qr_layout::Placement placement = qr_layout::place(
         symbol.size, box.x, box.y, std::min(box.x, box.maxWidth),
-        std::min(gfx.height() - box.y, box.maxHeight));
+        std::min(gfx.height() - box.y, box.maxHeight), box.quietZone);
     qr_layout::draw(
         placement, symbol.size,
         [&symbol](int16_t x, int16_t y) {

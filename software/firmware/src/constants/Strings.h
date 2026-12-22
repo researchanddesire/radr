@@ -53,6 +53,8 @@ static const char WARM_UP_NAME[] PROGMEM = "Warm Up Mode";
 static const char SIMPLE_PENETRATION_NAME[] PROGMEM = "Simple Penetration";
 static const char STREAMING_NAME[] PROGMEM = "Streaming";
 static const char OSSM_PAIRING_NAME[] PROGMEM = "Pair with Dashboard";
+// Beside the QR code there is room for no more.
+static const char OSSM_PAIRING_TITLE[] PROGMEM = "Pair OSSM";
 static const char OSSM_UPDATE_NAME[] PROGMEM = "Update OSSM";
 static const char OSSM_RESTART_NAME[] PROGMEM = "Restart OSSM";
 static const char MACHINE_SETUP_NAME[] PROGMEM = "Machine Setup";
