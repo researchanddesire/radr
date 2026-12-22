@@ -30,34 +30,39 @@ class EncoderDial : public DisplayObject {
     int maxValue = 100;
     int *focusedIndex = nullptr;
     String offAtMax;
-    std::map<String, int> lastParameterValues;
+    // The values on the dial, in the order of `parameters`. Empty: the whole
+    // dial has to be drawn.
+    std::vector<int> drawnValues;
     int lastFocusedIndex = -1;
-    bool isFirstDraw =
-        true;  // Track if this is the first draw to avoid unnecessary clearing
 
     // LED mapping settings
     bool mapToLeftLed = false;
     bool mapToRightLed = false;
 
-    void drawArcDirect(int arcRadius, int centerX, int centerY, int fillSteps,
-                       int steps, int circleRadius, bool isFocused,
-                       uint16_t activeColor) {
-        int startAngle = 0;
-        int endAngle = 270;
+    // The value a parameter is drawn with.
+    int shownValue(const float *value) const {
+        if (value == nullptr) return 0;
+        return constrain((int)roundf(*value), minValue, maxValue);
+    }
 
-        for (int i = steps - 1; i >= 0; i--) {
-            float angle = (startAngle + (i * (endAngle - startAngle) / steps)) *
-                          PI / 180.0;
-            int x = centerX + arcRadius * cos(angle + 3 * PI / 4);
-            int y = centerY + arcRadius * sin(angle + 3 * PI / 4);
-            if (i < fillSteps || i == 0) {
-                tft.fillCircle(x, y, circleRadius,
-                               isFocused ? activeColor : ST77XX_WHITE);
-            } else {
-                tft.fillCircle(x, y, circleRadius, 0x7BEF);  // Dark gray color
-            }
+    // 100 dots over three quarters of a circle. Single precision: the ESP32
+    // computes a double sine in software, about 20 times slower, and an arc
+    // takes 200 of them.
+    void drawArc(int radius, int centerX, int centerY, int filledDots,
+                 uint16_t arcColor) {
+        for (int i = DOTS - 1; i >= 0; i--) {
+            const float angle =
+                (float)(i * 270 / DOTS + 135) * (float)DEG_TO_RAD;
+            const int dotX = (int)((float)centerX + (float)radius * cosf(angle));
+            const int dotY = (int)((float)centerY + (float)radius * sinf(angle));
+            tft.fillCircle(dotX, dotY, DOT_RADIUS,
+                           i < filledDots || i == 0 ? arcColor
+                                                    : (uint16_t)0x7BEF);
         }
     }
+
+    static constexpr int DOTS = 100;
+    static constexpr int DOT_RADIUS = 2;
 
     AiEsp32RotaryEncoder &encoder;
 
@@ -104,6 +109,7 @@ class EncoderDial : public DisplayObject {
     void setParameters(const std::map<String, float *> &newParams) {
         if (newParams != parameters) {
             parameters = newParams;
+            drawnValues.clear();
             isDirty = true;
         }
     }
@@ -137,175 +143,116 @@ class EncoderDial : public DisplayObject {
             return true;
         }
 
-        if (lastParameterValues.size() != parameters.size()) {
+        if (drawnValues.size() != parameters.size()) {
             return true;
         }
 
+        size_t index = 0;
         for (const auto &param : parameters) {
-            auto currentValue = 0;
-            if (param.second != nullptr) {
-                currentValue = *(param.second);
-            }
-            auto it = lastParameterValues.find(param.first);
-            if (it == lastParameterValues.end() || it->second != currentValue) {
-                return true;
-            }
+            if (drawnValues[index++] != shownValue(param.second)) return true;
         }
 
         return false;
     }
 
     void draw() override {
-        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-            // Only clear entire area on first draw or focus change
-            if (isFirstDraw || lastFocusedIndex != *focusedIndex) {
-                tft.fillRect(x, y, width, height, ST77XX_BLACK);
-                isFirstDraw = false;
-            } else {
-                // For parameter value updates, we'll redraw over existing arcs
-                // This reduces flicker significantly
-            }
-
-            int steps = 100;
-            int circleRadius = 2;
-            int maxArcRadius = width / 2 - circleRadius;
-            int arcSpacing =
-                maxArcRadius / (parameters.size() + 1);  // Space between arcs
-
-            int centerX = x + width / 2;
-            int centerY = y + height / 2;
-
-            // Draw arcs for each parameter
-            int arcIndex = 0;
-            for (const auto &param : parameters) {
-                int currentRadius = maxArcRadius - (arcIndex * arcSpacing);
-                int paramValue = 0;
-                if (param.second != nullptr) {
-                    paramValue = constrain((int)roundf(*(param.second)),
-                                           minValue, maxValue);
-                }
-                int range = maxValue - minValue;
-                int fillSteps =
-                    range > 0 ? (int)lround(
-                                    ((double)(paramValue - minValue) * steps) /
-                                    (double)range)
-                              : steps;
-                uint16_t arcColor =
-                    (arcIndex < (int)colors.size()) ? colors[arcIndex] : color;
-
-                // Only redraw arc if value changed or if it's focused parameter
-                // or first draw
-                auto lastValueIt = lastParameterValues.find(param.first);
-                bool valueChanged = (lastValueIt == lastParameterValues.end() ||
-                                     lastValueIt->second != paramValue);
-                bool isFocused = (arcIndex == *focusedIndex);
-
-                // For single parameter encoders, always consider the parameter
-                // as focused
-                if (parameters.size() == 1) {
-                    isFocused = true;
-                }
-
-                if (valueChanged || isFocused || isFirstDraw ||
-                    lastFocusedIndex != *focusedIndex) {
-                    drawArcDirect(currentRadius, centerX, centerY, fillSteps,
-                                  steps, circleRadius, isFocused, arcColor);
-                }
-
-                arcIndex++;
-            }
-
-            // Update LEDs if LED mapping is enabled
-            updateLeds();
-
-            // Draw focused parameter label and value with maximum width
-            // clearing
-            tft.setTextColor(ST77XX_WHITE);
-
-            // Find the focused parameter
-            auto it = parameters.begin();
-            std::advance(it, *focusedIndex);
-            if (it != parameters.end()) {
-                // Get current and previous text bounds for clearing
-                String label = it->first;
-                int displayValue = 0;
-                if (it->second != nullptr) {
-                    displayValue = constrain((int)roundf(*(it->second)),
-                                             minValue, maxValue);
-                }
-                String percentStr =
-                    (displayValue >= maxValue && label == offAtMax)
-                        ? String("Off")
-                        : String(displayValue);
-
-                // Measure label text bounds with classic font
-                tft.setFont(NULL);
-                int16_t x1, y1;
-                uint16_t w, h;
-                tft.getTextBounds(label.c_str(), 0, 0, &x1, &y1, &w, &h);
-                int16_t labelCursorX = centerX - (x1 + (int16_t)(w / 2));
-                int16_t labelBaselineY =
-                    y + height - 10;  // slight margin from bottom
-
-                // Clear only the exact label area (with small padding)
-                tft.fillRect(labelCursorX + x1 - 2, labelBaselineY + y1 - 1,
-                             w + 4, h + 2, ST77XX_BLACK);
-
-                // Draw parameter name
-                tft.setCursor(labelCursorX, labelBaselineY);
-                tft.print(label);
-
-                // Calculate maximum possible text width to prevent artifacts
-                tft.setFont(&FreeSansBold9pt7b);  // Use smaller 9pt font
-
-                // Get bounds for maximum possible value to determine clearing
-                // area
-                String maxValueStr = String(maxValue);
-                int16_t maxX1, maxY1;
-                uint16_t maxW, maxH;
-                tft.getTextBounds(maxValueStr.c_str(), 0, 0, &maxX1, &maxY1,
-                                  &maxW, &maxH);
-
-                // Center the clearing area based on maximum width
-                int16_t maxValueCursorX =
-                    centerX - (maxX1 + (int16_t)(maxW / 2));
-                int16_t valueBaselineY =
-                    centerY - (maxY1 + (int16_t)(maxH / 2));
-
-                // Clear area large enough for maximum possible text width (with
-                // padding)
-                tft.fillRect(maxValueCursorX + maxX1 - 3,
-                             valueBaselineY + maxY1 - 2, maxW + 6, maxH + 4,
-                             ST77XX_BLACK);
-
-                // Now get actual text positioning for current value
-                tft.getTextBounds(percentStr.c_str(), 0, 0, &x1, &y1, &w, &h);
-                int16_t valueCursorX = centerX - (x1 + (int16_t)(w / 2));
-
-                // Draw value at proper centered position
-                tft.setCursor(valueCursorX, valueBaselineY);
-                tft.print(percentStr);
-
-                // Restore default font
-                tft.setFont(NULL);
-            }
-
-            xSemaphoreGive(displayMutex);
+        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE) {
+            drawAgain();
+            return;
         }
 
-        lastParameterValues.clear();
+        const bool drawAll = isFirstDraw || lastFocusedIndex != *focusedIndex ||
+                             drawnValues.size() != parameters.size();
+        if (drawAll) {
+            tft.fillRect(x, y, width, height, ST77XX_BLACK);
+            drawnValues.assign(parameters.size(), minValue - 1);
+        }
+
+        const int maxArcRadius = width / 2 - DOT_RADIUS;
+        const int arcSpacing =
+            maxArcRadius / (parameters.size() + 1);  // Space between arcs
+        const int range = maxValue - minValue;
+        const int centerX = x + width / 2;
+        const int centerY = y + height / 2;
+
+        // An arc for each parameter, drawn again when its value changed, and
+        // always for the one the knob turns (its color may have changed).
+        int arcIndex = 0;
         for (const auto &param : parameters) {
-            int value = 0;
-            if (param.second != nullptr) {
-                value =
-                    constrain((int)roundf(*(param.second)), minValue, maxValue);
+            const int value = shownValue(param.second);
+            // With a single parameter it always has the focus.
+            const bool isFocused =
+                arcIndex == *focusedIndex || parameters.size() == 1;
+
+            if (isFocused || drawnValues[arcIndex] != value) {
+                const int filledDots =
+                    range > 0 ? (int)lroundf((float)((value - minValue) * DOTS) /
+                                             (float)range)
+                              : DOTS;
+                const uint16_t arcColor =
+                    arcIndex < (int)colors.size() ? colors[arcIndex] : color;
+                drawArc(maxArcRadius - arcIndex * arcSpacing, centerX, centerY,
+                        filledDots, isFocused ? arcColor : ST77XX_WHITE);
+                drawnValues[arcIndex] = value;
             }
-            lastParameterValues[param.first] = value;
+
+            arcIndex++;
         }
+
+        auto focused = parameters.begin();
+        std::advance(focused, *focusedIndex);
+        if (focused != parameters.end()) {
+            drawLabelAndValue(focused->first, shownValue(focused->second),
+                              centerX, centerY);
+        }
+        xSemaphoreGive(displayMutex);
+
         lastFocusedIndex = *focusedIndex;
+        // After the display is free: sending to the LEDs waits for them.
+        updateLeds();
     }
 
   private:
+    // The name of the parameter the knob turns, and its value in the middle.
+    void drawLabelAndValue(const String &label, int value, int centerX,
+                           int centerY) {
+        tft.setTextColor(ST77XX_WHITE);
+
+        // Label, in the classic font, slightly above the bottom
+        tft.setFont(NULL);
+        int16_t x1, y1;
+        uint16_t w, h;
+        tft.getTextBounds(label.c_str(), 0, 0, &x1, &y1, &w, &h);
+        const int16_t labelX = centerX - (x1 + (int16_t)(w / 2));
+        const int16_t labelY = y + height - 10;
+        tft.fillRect(labelX + x1 - 2, labelY + y1 - 1, w + 4, h + 2,
+                     ST77XX_BLACK);
+        tft.setCursor(labelX, labelY);
+        tft.print(label);
+
+        // The value's area is cleared for the widest one, so nothing of the
+        // last value stays beside a narrower one.
+        tft.setFont(&FreeSansBold9pt7b);
+        char text[12];
+        snprintf(text, sizeof(text), "%d", maxValue);
+        tft.getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+        const int16_t widestX = centerX - (x1 + (int16_t)(w / 2));
+        const int16_t baseline = centerY - (y1 + (int16_t)(h / 2));
+        tft.fillRect(widestX + x1 - 3, baseline + y1 - 2, w + 6, h + 4,
+                     ST77XX_BLACK);
+
+        if (value >= maxValue && label == offAtMax) {
+            strlcpy(text, "Off", sizeof(text));
+        } else {
+            snprintf(text, sizeof(text), "%d", value);
+        }
+        tft.getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+        tft.setCursor(centerX - (x1 + (int16_t)(w / 2)), baseline);
+        tft.print(text);
+
+        tft.setFont(NULL);
+    }
+
     void updateLeds() {
         if (!mapToLeftLed && !mapToRightLed) return;
 

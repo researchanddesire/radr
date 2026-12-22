@@ -56,7 +56,10 @@ class ForceGauge : public DisplayObject {
     void draw() override {
         const int current = load ? load->load() : -1;
         if (current < 0) return;  // nothing to show yet (also the first tick)
-        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE) return;
+        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE) {
+            drawAgain();
+            return;
+        }
 
         const int currentLimitValue = currentLimit();
         const int inner = width - 2;

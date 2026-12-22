@@ -171,6 +171,9 @@ class LinearRailGraph : public DisplayObject {
             }
 
             xSemaphoreGive(displayMutex);
+        } else {
+            drawAgain();
+            return;
         }
 
         // Update cached values

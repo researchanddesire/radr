@@ -39,7 +39,7 @@ class DynamicText : public DisplayObject {
     }
 
     void draw() override {
-        ESP_LOGI(TAG, "Drawing DynamicText: %s", text.c_str());
+        ESP_LOGD(TAG, "Drawing DynamicText: %s", text.c_str());
         if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
             tft.setFont(&FreeSans9pt7b);
             tft.setTextColor(currentTextColor);
@@ -78,6 +78,9 @@ class DynamicText : public DisplayObject {
             tft.print(text.c_str());
 
             xSemaphoreGive(displayMutex);
+        } else {
+            drawAgain();
+            return;
         }
 
         lastValue = text;

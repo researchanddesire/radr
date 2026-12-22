@@ -300,7 +300,7 @@ uses is replaced from the debugger:
 | Shoulder buttons | `digitalRead()` calls in `drawMenuTask` and `drawControllerTask` are answered: high, low while pressed |
 | Dials | detents are added to each encoder's count (4 counts a detent) |
 | Battery gauge (MAX17048, I2C) | a register model behind `i2cWrite`, `i2cRead` and `i2cWriteReadNonStop`: voltage, state of charge, version. Other addresses do not answer |
-| Screen (ST7789 on SPI) | the driver's `setAddrWindow`, `writePixels`, `writeColor`, `writePixel` and `drawPixel` fill a 320x240 picture instead of the bus |
+| Screen (ST7789 on SPI) | the driver's `setAddrWindow`, `writePixels`, `writeColor`, `writePixel` and `drawPixel` fill a 320x240 picture instead of the bus. `PanelBus::begin` answers that there is no DMA, so the firmware sends its pictures through that driver |
 | Backlight, buzzer (LEDC) | the Arduino `ledc*` calls return success; the backlight duty is recorded |
 | Status LEDs | `CFastLED::show` returns at once |
 | Bluetooth controller | `esp_bt_controller_init/enable` succeed and a stand-in answers the host's HCI commands (`gdbside/fake_hci.py`): NimBLE starts, advertises and scans, and no advertisement ever arrives |

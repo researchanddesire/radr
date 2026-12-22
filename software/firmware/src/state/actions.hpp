@@ -55,31 +55,17 @@ void fireStateMachineNoDeviceEvent();
 
 namespace actions {
 
-    inline auto clearPage = [](bool clearStatusbar = false) {
-        // small delay to ensure tasks are finished
-        vTaskDelay(50 / portTICK_PERIOD_MS);
-        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-            if (clearStatusbar) {
-                tft.fillRect(0, 0, Display::WIDTH, Display::HEIGHT,
-                             Colors::black);
-            } else {
-                tft.fillRect(0, Display::StatusbarHeight, Display::WIDTH,
-                             Display::PageHeight + 32, Colors::black);
-                // Also clear top left and top right corners to remove buttons
-                tft.fillRect(0, 0, 75, Display::StatusbarHeight, Colors::black);
-                tft.fillRect(Display::WIDTH - 75, 0, 75,
-                             Display::StatusbarHeight, Colors::black);
-            }
-            xSemaphoreGive(displayMutex);
-        }
-    };
-
-    inline auto clearScreen = []() {
-        // small delay to ensure tasks are finished
-        if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-            tft.fillScreen(Colors::black);
-            xSemaphoreGive(displayMutex);
-        }
+    // The tasks that drew the page being left. Each one ends by itself once
+    // the state has changed; this waits for it, so it never draws over the
+    // next page.
+    inline auto stopPageTasks = []() {
+        stopMenuTask();
+        stopDeviceListTask();
+        stopControllerTask();
+        // Nothing ticks the control screen's objects on another page.
+        if (device != nullptr) device->clearDisplayObjects();
+        ossmSettings::stopPage();
+        linkCode::leave();
     };
 
     inline auto disconnectImpl = [](bool quiet) {
@@ -126,6 +112,7 @@ namespace actions {
     // closes the window. A code or a result wakes the screen, and the screen
     // stays bright while a code is shown (ble_pairing::wakesScreen).
     inline auto openBlePairing = []() {
+        stopPageTasks();
         openBlePairingWindow();
         drawBlePairingPage();
     };
@@ -145,10 +132,8 @@ namespace actions {
         // Capture reference to static const object - safe since it lives in
         // flash memory
         return [&page]() {
-            clearPage();
-            createPsramTask(drawPageTask, "drawPageTask",
-                            5 * configMINIMAL_STACK_SIZE,
-                            const_cast<TextPage *>(&page), 5, NULL, 1);
+            stopPageTasks();
+            showTextPage(page);
         };
     };
 
@@ -266,6 +251,10 @@ namespace actions {
 
     inline auto drawMainMenu = []() {
         stopOssmFollow();  // any OSSM pairing/update follow loop ends here
+        // First, so the menu being left cannot draw or select a row of the
+        // one that opens.
+        stopPageTasks();
+        const bool fromSettings = activeMenu == &settingsMenu;
         // Release all individual LED controls back to global control
         releaseAllIndividualLeds();
         setLed(LEDColors::idle, 50,
@@ -281,7 +270,8 @@ namespace actions {
             activeMenu = &mainMenu;
             activeMenuCount = numMainMenu;
         }
-        currentOption = 0;
+        // Back from Settings, the dial stands on Settings again.
+        currentOption = fromSettings ? activeMenuRow(MenuItemE::SETTINGS) : 0;
         clearPage();
         drawMenuWithTabs();
     };
@@ -384,11 +374,8 @@ namespace actions {
     // --- Self-update outcome pages. BLE is down by now, so every exit is a
     // restart: on a button, or after 10 s on its own.
     inline auto drawUpdateFailed = []() {
-        clearPage();
-        createPsramTask(drawPageTask, "drawPageTask", 5 * configMINIMAL_STACK_SIZE,
-                        const_cast<TextPage *>(&updateFailedPage), 5, NULL, 1);
-        vTaskDelay(pdMS_TO_TICKS(150));
-        updateStatusText(updateFailureReason);
+        stopPageTasks();
+        showTextPage(updateFailedPage, updateFailureReason);
     };
 
     inline TimerHandle_t autoRestartTimer = nullptr;
@@ -473,10 +460,10 @@ namespace actions {
     };
 
     inline auto drawSettingsMenu = []() {
+        stopPageTasks();
         tabBarHeight = 0;
         activeMenu = &settingsMenu;
         activeMenuCount = numSettingsMenu;
-        clearPage();
         drawMenu();
     };
 
@@ -502,9 +489,8 @@ namespace actions {
         prepareSetupPortal();
         page.description = String(lead) + setupPortalPassword();
         page.qrValue = setupPortalQrValue();
-        clearPage();
-        createPsramTask(drawPageTask, "drawPageTask",
-                        5 * configMINIMAL_STACK_SIZE, &page, 5, NULL, 1);
+        stopPageTasks();
+        showTextPage(page);
     }
 
     inline auto drawWifiSetupPage = []() {
@@ -516,11 +502,6 @@ namespace actions {
     };
 
     inline auto startWiFiPortal = []() {
-        // Give a second for any pending MQTT messages to be sent before
-        // disconnecting WiFi Otherwise we lose this state_change message until
-        // the device comes back online.
-        vTaskDelay(1000 / portTICK_PERIOD_MS);
-
         // disconnect from the network
         WiFi.disconnect(true);
 

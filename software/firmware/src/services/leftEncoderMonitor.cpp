@@ -9,6 +9,11 @@
 extern Device *device;
 
 static TaskHandle_t leftEncoderTaskHandle = nullptr;
+static volatile bool monitorExitRequested = false;
+
+// Longer than a write to a device that is there; one to a device that is gone
+// fails sooner.
+static constexpr uint32_t kMonitorExitWaitMs = 1000;
 
 void leftEncoderMonitorTask(void *pvParameters) {
     leftEncoder.setEncoderValue(0);
@@ -29,7 +34,7 @@ void leftEncoderMonitorTask(void *pvParameters) {
         return inControl || inMenu || inSimplePenetration || inSettings;
     };
 
-    while (isInDeviceStates()) {
+    while (isInDeviceStates() && !monitorExitRequested) {
         int currentLeftEncoderValue = leftEncoder.readEncoder();
 
         if (currentLeftEncoderValue != lastLeftEncoderValue ||
@@ -57,20 +62,32 @@ void leftEncoderMonitorTask(void *pvParameters) {
 }
 
 void startLeftEncoderMonitoring() {
-    // Kill existing task if it exists
-    if (leftEncoderTaskHandle != nullptr) {
-        deletePsramTask(leftEncoderTaskHandle);
-        leftEncoderTaskHandle = nullptr;
-    }
+    stopLeftEncoderMonitoring();
+    monitorExitRequested = false;
 
     createPsramTask(leftEncoderMonitorTask, "leftEncoderMonitor",
                     4 * configMINIMAL_STACK_SIZE, nullptr, 5,
                     &leftEncoderTaskHandle, 1);
 }
 
+// Lets the task finish the step it is in. It writes the speed over Bluetooth:
+// deleted in the middle of that, it would take the Bluetooth host's lock with
+// it, and nothing could use Bluetooth until the remote restarts.
 void stopLeftEncoderMonitoring() {
-    if (leftEncoderTaskHandle != nullptr) {
-        deletePsramTask(leftEncoderTaskHandle);
-        leftEncoderTaskHandle = nullptr;
+    if (leftEncoderTaskHandle == nullptr) return;
+    monitorExitRequested = true;
+    // Called from the task itself: it leaves after this step.
+    if (xTaskGetCurrentTaskHandle() == leftEncoderTaskHandle) return;
+
+    const uint32_t start = millis();
+    while (leftEncoderTaskHandle != nullptr) {
+        if (millis() - start >= kMonitorExitWaitMs) {
+            ESP_LOGE("LeftEncoderMonitor", "Did not stop in %u ms; removed",
+                     static_cast<unsigned>(kMonitorExitWaitMs));
+            deletePsramTask(leftEncoderTaskHandle);
+            leftEncoderTaskHandle = nullptr;
+            return;
+        }
+        vTaskDelay(1);
     }
 }
