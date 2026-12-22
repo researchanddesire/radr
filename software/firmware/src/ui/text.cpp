@@ -1,5 +1,7 @@
 #include "text.h"
 
+#include <algorithm>
+#include <climits>
 #include <cstring>
 
 namespace ui {
@@ -8,16 +10,30 @@ namespace {
 // Rows of the built-in font's letters above its last one.
 constexpr int kBuiltinAscent = 6;
 
-struct Bounds {
-    int left;  // of the ink, from the cursor
-    int width;
+// The built-in font's letters stand on a 6-pixel grid.
+constexpr int kBuiltinAdvance = 6;
+
+struct Ink {
+    int left = 0;  // first column, from the cursor
+    int width = 0;
 };
 
-Bounds measure(Adafruit_GFX &gfx, const char *text) {
-    int16_t x, y;
-    uint16_t width, height;
-    gfx.getTextBounds(text, 0, 0, &x, &y, &width, &height);
-    return {x, width};
+Ink measure(const GFXfont *font, const char *text) {
+    if (font == nullptr) {
+        return {0, static_cast<int>(strlen(text)) * kBuiltinAdvance};
+    }
+    int cursor = 0;
+    int left = INT_MAX;
+    int right = INT_MIN;
+    for (; *text != '\0'; ++text) {
+        const uint8_t c = static_cast<uint8_t>(*text);
+        if (c < font->first || c > font->last) continue;
+        const GFXglyph &glyph = font->glyph[c - font->first];
+        left = std::min(left, cursor + glyph.xOffset);
+        right = std::max(right, cursor + glyph.xOffset + glyph.width);
+        cursor += glyph.xAdvance;
+    }
+    return right > left ? Ink{left, right - left} : Ink{};
 }
 
 // A line too wide for the screen is cut at the edge: the library would go on
@@ -34,18 +50,18 @@ bool endsWord(char c) { return c == '\0' || c == ' ' || c == '\n'; }
 
 // The longest start of `text` that fits `width`: whole words when the first
 // one fits, else as many letters as do. Copied to `line`; returns its length.
-size_t takeLine(Adafruit_GFX &gfx, const char *text, int width, char *line) {
+size_t takeLine(const GFXfont *font, const char *text, int width, char *line) {
     size_t words = 0;    // up to the last word that fits
     size_t letters = 0;  // up to the last letter that fits, first word only
     for (size_t i = 0; i <= kMaxLine; ++i) {
         const char c = text[i];
         line[i] = '\0';
         if (endsWord(c)) {
-            if (i > 0 && measure(gfx, line).width > width) break;
+            if (i > 0 && measure(font, line).width > width) break;
             words = i;
             if (c != ' ') break;
         } else if (words == 0) {
-            if (i > 0 && measure(gfx, line).width <= width) letters = i;
+            if (i > 0 && measure(font, line).width <= width) letters = i;
         }
         line[i] = c;
     }
@@ -56,9 +72,8 @@ size_t takeLine(Adafruit_GFX &gfx, const char *text, int width, char *line) {
 
 }  // namespace
 
-int textWidth(Adafruit_GFX &gfx, const GFXfont *font, const char *text) {
-    gfx.setFont(font);
-    return measure(gfx, text).width;
+int textWidth(const GFXfont *font, const char *text) {
+    return measure(font, text).width;
 }
 
 void text(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color, int x, int y,
@@ -66,7 +81,7 @@ void text(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color, int x, int y,
     gfx.setFont(font);
     gfx.setTextColor(color);
     if (align != Align::Left) {
-        const Bounds ink = measure(gfx, text);
+        const Ink ink = measure(font, text);
         x -= ink.left + (align == Align::Center ? ink.width / 2 : ink.width);
     }
     printAt(gfx, font, x, y, text);
@@ -76,7 +91,7 @@ void textWithin(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color, int x,
                 int y, int width, const char *text) {
     gfx.setFont(font);
     gfx.setTextColor(color);
-    if (measure(gfx, text).width <= width) {
+    if (measure(font, text).width <= width) {
         printAt(gfx, font, x, y, text);
         return;
     }
@@ -86,7 +101,7 @@ void textWithin(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color, int x,
     memcpy(line, text, length);
     do {
         memcpy(line + length, kDots, sizeof(kDots));
-    } while (measure(gfx, line).width > width && length-- > 0);
+    } while (measure(font, line).width > width && length-- > 0);
     printAt(gfx, font, x, y, line);
 }
 
@@ -97,7 +112,7 @@ int wrappedText(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color,
     char line[kMaxLine + 1];
     int lines = 0;
     while (*text != '\0' && lines < box.maxLines) {
-        const size_t length = takeLine(gfx, text, box.width, line);
+        const size_t length = takeLine(font, text, box.width, line);
         printAt(gfx, font, box.x, box.y + lines * box.lineHeight, line);
         ++lines;
         // An empty line comes from \n; a line of nothing at all would never

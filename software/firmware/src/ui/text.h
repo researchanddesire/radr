@@ -25,8 +25,9 @@ enum class Align : uint8_t { Left, Center, Right };
 // The most characters the helpers below print on one line.
 constexpr int kMaxLine = 63;
 
-// Width of the text's ink.
-int textWidth(Adafruit_GFX &gfx, const GFXfont *font, const char *text);
+// Width of the text's ink, from the font alone: it needs no display, so no
+// displayMutex either.
+int textWidth(const GFXfont *font, const char *text);
 
 // One line. `x` is its left edge, its middle or one past its right edge.
 void text(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color, int x, int y,

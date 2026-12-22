@@ -19,6 +19,7 @@
 #include "deviceListView.h"
 #include "menuTabView.h"
 #include "services/display.h"
+#include "ui/footer.h"
 #include "ui/text.h"
 
 TaskHandle_t menuTaskHandle = NULL;
@@ -616,12 +617,11 @@ void drawDeviceListMenu() {
 
     // The list has no tabs, whatever page was open before it, and its rows
     // end above the buttons (rad-app#3541).
-    const int16_t buttonY = Display::HEIGHT - 30;
     tabBarHeight = 0;
     visibleRows = std::min(
         kMenuRows,
         device_list::rowsAbove(Display::StatusbarHeight + Display::Padding::P1,
-                               menuItemHeight, buttonY));
+                               menuItemHeight, ui::kFooterTop));
 
     clearPage();
     drawnMenuHeight = 0;
@@ -631,12 +631,14 @@ void drawDeviceListMenu() {
     // Draw button labels. Left (Menu) opens the main menu, Middle (Retry)
     // searches again, Right (Select) connects to the chosen device and is
     // only there when the list has one (rad-app#3383).
-    TextButton menuButton(MENU_STRING, pins::BTN_UNDER_L, 20, buttonY);
+    const ui::FooterBoxes boxes =
+        ui::footerBoxes({MENU_STRING, RETRY_STRING, SELECT_STRING});
+    TextButton menuButton(MENU_STRING, pins::BTN_UNDER_L, boxes.left);
     menuButton.tick();
-    TextButton retryButton(RETRY_STRING, pins::BTN_UNDER_C, (Display::WIDTH - 70) / 2, buttonY);
+    TextButton retryButton(RETRY_STRING, pins::BTN_UNDER_C, boxes.middle);
     retryButton.tick();
     if (device_list::offersSelect(deviceListCount)) {
-        TextButton selectButton(SELECT_STRING, pins::BTN_UNDER_R, Display::WIDTH - 90, buttonY);
+        TextButton selectButton(SELECT_STRING, pins::BTN_UNDER_R, boxes.right);
         selectButton.tick();
     }
 

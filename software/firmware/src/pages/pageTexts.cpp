@@ -98,7 +98,6 @@ const TextPage streamingStopPage = {
     .description = STREAMING_STOP_DESCRIPTION,
     .leftButtonText = "Menu",
     .rightButtonText = RESUME_STRING,
-    .rightButtonWidth = 90,  // "Resume" needs more than 70 px
 };
 
 const TextPage bleConsentPage = {

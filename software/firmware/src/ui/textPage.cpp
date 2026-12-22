@@ -3,33 +3,20 @@
 #include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
 
-#include "button.h"
 #include "constants/Colors.h"
 #include "constants/Sizes.h"
+#include "footer.h"
 #include "qrCode.h"
 #include "text.h"
 
 namespace ui {
 namespace {
 
-// Position buttons at the very bottom of the screen with no bottom padding:
-// 30px from bottom (exactly button height, no padding)
-constexpr int kButtonY = Display::HEIGHT - 30;
-constexpr int kButtonHeight = 35;
-constexpr int kButtonWidth = 70;
 constexpr int kMargin = Display::Padding::P2;
 
 // The status takes the rows between the title and the buttons.
 constexpr int kStatusY = Display::PageY + 55;
 constexpr int kStatusHeight = Display::HEIGHT - kStatusY - 40;
-
-// Drawn at rest: a button still held from the page before would stay white
-// for as long as the page shows.
-void pageButton(Adafruit_GFX &gfx, const char *label, int x, int width) {
-    if (label[0] == '\0') return;
-    button(gfx, {x, kButtonY, width, kButtonHeight}, label,
-           Colors::textBackground, Colors::buttonLabel);
-}
 
 }  // namespace
 
@@ -63,7 +50,7 @@ void textPage(Adafruit_GFX &gfx, const TextPage &page, const char *status) {
         const int top = firstLine - Display::Padding::P2;
         codeWidth = qrCode(
             gfx, page.qrValue,
-            {.y = top, .maxHeight = kButtonY - Display::Padding::P1 - top});
+            {.y = top, .maxHeight = kFooterTop - Display::Padding::P1 - top});
     }
 
     wrappedText(gfx, &FreeSans9pt7b, Colors::lightGray,
@@ -75,12 +62,9 @@ void textPage(Adafruit_GFX &gfx, const TextPage &page, const char *status) {
 
     if (status[0] != '\0') textPageStatus(gfx, status);
 
-    pageButton(gfx, page.leftButtonText, 20, kButtonWidth);
-    // Middle button, centred like the control screens' Pause
-    pageButton(gfx, page.middleButtonText, Display::WIDTH / 2 - 60, 120);
-    pageButton(gfx, page.rightButtonText,
-               Display::WIDTH - 20 - page.rightButtonWidth,
-               page.rightButtonWidth);
+    footer(gfx, {.left = page.leftButtonText,
+                 .middle = page.middleButtonText,
+                 .right = page.rightButtonText});
 }
 
 }  // namespace ui

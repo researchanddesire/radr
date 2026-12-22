@@ -2,6 +2,7 @@
 
 #include <Fonts/FreeSans9pt7b.h>
 
+#include <algorithm>
 #include <cstring>
 
 #include "constants/Colors.h"
@@ -17,17 +18,19 @@ void button(Adafruit_GFX &gfx, const Rect &box, const char *label,
     // (border-only near physical screen border can cause visual artifacts)
     gfx.fillRoundRect(box.x, box.y, box.w, box.h, 5, fill);
 
+    const int left = std::max(box.x, 0);
+    const int width = std::min(box.x + box.w, int(gfx.width())) - left;
+
     gfx.setFont(&FreeSans9pt7b);
     gfx.setTextColor(labelColor);
     int16_t x1, y1;
     uint16_t textWidth, textHeight;
     gfx.getTextBounds(label, 0, 0, &x1, &y1, &textWidth, &textHeight);
 
-    if (text_fit::fitsButton(textWidth, box.w)) {
-        // Vertical: centred on the part of the button that is on screen,
-        // descenders left out, so "Retry" and "Select" share a baseline and
-        // the tail of the y stays on screen.
-        gfx.setCursor(box.x + (box.w - textWidth) / 2,
+    if (text_fit::fitsButton(textWidth, width)) {
+        // Vertical: descenders left out, so "Retry" and "Select" share a
+        // baseline and the tail of the y stays on screen.
+        gfx.setCursor(left + (width - textWidth) / 2 - x1,
                       text_fit::buttonBaseline(box.y, box.h, gfx.height(), y1,
                                                textHeight));
         gfx.print(label);
@@ -40,9 +43,8 @@ void button(Adafruit_GFX &gfx, const Rect &box, const char *label,
     gfx.setTextSize(1);
     const text_fit::Span visible =
         text_fit::visibleSpan(box.y, box.h, gfx.height());
-    gfx.setCursor(
-        box.x + (box.w - text_fit::builtinTextWidth(strlen(label))) / 2,
-        text_fit::builtinTextTop(visible.top, visible.height));
+    gfx.setCursor(left + (width - text_fit::builtinTextWidth(strlen(label))) / 2,
+                  text_fit::builtinTextTop(visible.top, visible.height));
     gfx.print(label);
 }
 

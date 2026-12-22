@@ -30,6 +30,17 @@ void test_every_text_page_fits_the_screen() {
     }
 }
 
+// rad-app#3540: "Share Wi-Fi" fell back to the built-in font, a third of the
+// height of "Back" beside it.
+void test_no_button_label_falls_back_to_the_small_font() {
+    for (int index = 0; index < textPageCount; ++index) {
+        Screen screen;
+        ui::textPage(screen, *textPages[index], "");
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("", screen.smallText().c_str(),
+                                         pageName(index).c_str());
+    }
+}
+
 // The longest text ends above the buttons, which start at row 210.
 void test_text_ends_above_the_buttons() {
     for (int index = 0; index < textPageCount; ++index) {

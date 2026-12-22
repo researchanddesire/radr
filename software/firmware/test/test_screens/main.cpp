@@ -13,6 +13,9 @@ void tearDown() {}
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_every_text_page_fits_the_screen);
+    RUN_TEST(test_no_button_label_falls_back_to_the_small_font);
     RUN_TEST(test_text_ends_above_the_buttons);
+    RUN_TEST(test_footer_labels_fit_and_keep_apart);
+    RUN_TEST(test_footer_middle_label_is_centred);
     return UNITY_END();
 }

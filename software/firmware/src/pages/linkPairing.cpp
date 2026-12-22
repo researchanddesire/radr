@@ -15,6 +15,7 @@
 #include "genericPages.h"
 #include "menus.h"
 #include "services/linkPairing.h"
+#include "ui/footer.h"
 #include "utils/passkeyEntry.h"
 #include "utils/psramTask.h"
 #include "utils/stopDrawTask.h"
@@ -30,7 +31,6 @@ PasskeyEntry entry;
 TaskHandle_t pageTaskHandle = nullptr;
 volatile bool pageTaskExitRequested = false;
 
-constexpr int16_t kButtonY = Display::HEIGHT - 30;
 constexpr int16_t kBoxWidth = 36;
 constexpr int16_t kBoxHeight = 46;
 constexpr int16_t kBoxGap = 8;
@@ -112,9 +112,10 @@ void codeTask(void *) {
     clearPage();
     drawHeader();
 
-    TextButton backButton(CANCEL_STRING, pins::BTN_UNDER_L, 20, kButtonY);
-    TextButton nextButton("Next", pins::BTN_UNDER_R, Display::WIDTH - 90,
-                          kButtonY);
+    const ui::FooterBoxes boxes =
+        ui::footerBoxes({.left = CANCEL_STRING, .right = "Next"});
+    TextButton backButton(CANCEL_STRING, pins::BTN_UNDER_L, boxes.left);
+    TextButton nextButton("Next", pins::BTN_UNDER_R, boxes.right);
 
     bool drawn = false;
     bool pageShown = false;

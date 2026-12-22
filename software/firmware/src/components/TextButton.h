@@ -47,6 +47,12 @@ public:
         lastBackgroundColor = backgroundColor;
     }
 
+    // In one of the boxes of ui::footerBoxes().
+    TextButton(const String &text, uint8_t pin, const ui::Rect &box)
+        : TextButton(text, pin, box.x, box.y, box.w, box.h)
+    {
+    }
+
     // Methods to dynamically change button appearance
     void setText(const String &text) {
         buttonText = text;

@@ -22,6 +22,7 @@
 #include "displayUtils.h"
 #include "menus.h"
 #include "pages/TextPages.h"
+#include "ui/footer.h"
 #include "ui/text.h"
 #include "utils/psramTask.h"
 #include "utils/stopDrawTask.h"
@@ -59,7 +60,6 @@ namespace ossmSettings {
         TaskHandle_t pageTaskHandle = nullptr;
         volatile bool pageTaskExitRequested = false;
 
-        const int16_t buttonY = Display::HEIGHT - 30;
 
         OSSM *currentOssm() {
             if (device == nullptr || !device->hasMachineSettings())
@@ -127,7 +127,7 @@ namespace ossmSettings {
         // ------------------------------------------------------------------
 
         const int16_t editValueY = Display::PageY + 60;
-        const int16_t editAreaHeight = buttonY - editValueY - 4;
+        const int16_t editAreaHeight = ui::kFooterTop - editValueY - 4;
 
         void drawEditValue(int index, float value) {
             MachineConfig candidate = pendingValid ? pending : stored;
@@ -174,11 +174,12 @@ namespace ossmSettings {
                 drawTitle(spec.label);
                 xSemaphoreGive(displayMutex);
             }
-            TextButton cancelButton(CANCEL_STRING, pins::BTN_UNDER_L, 20,
-                                    buttonY);
+            const ui::FooterBoxes boxes =
+                ui::footerBoxes({.left = CANCEL_STRING, .right = "Keep"});
+            TextButton cancelButton(CANCEL_STRING, pins::BTN_UNDER_L,
+                                    boxes.left);
             cancelButton.tick();
-            TextButton keepButton("Keep", pins::BTN_UNDER_R,
-                                  Display::WIDTH - 90, buttonY);
+            TextButton keepButton("Keep", pins::BTN_UNDER_R, boxes.right);
             keepButton.tick();
             bool shown = false;
 
@@ -228,7 +229,7 @@ namespace ossmSettings {
             if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE)
                 return;
             tft.fillRect(0, confirmStatusY, Display::WIDTH,
-                         buttonY - confirmStatusY - 2, Colors::black);
+                         ui::kFooterTop - confirmStatusY - 2, Colors::black);
             const bool isProblem = !status.canRestart || !saveError.empty();
             ui::wrappedText(tft, nullptr,
                             isProblem ? Colors::red : Colors::lightGray,
@@ -261,14 +262,15 @@ namespace ossmSettings {
                 xSemaphoreGive(displayMutex);
             }
 
-            TextButton cancelButton(CANCEL_STRING, pins::BTN_UNDER_L, 20,
-                                    buttonY);
+            const ui::FooterBoxes boxes =
+                ui::footerBoxes({CANCEL_STRING, "Edit", "Restart"});
+            TextButton cancelButton(CANCEL_STRING, pins::BTN_UNDER_L,
+                                    boxes.left);
             cancelButton.tick();
-            TextButton editButton("Edit", pins::BTN_UNDER_C,
-                                  (Display::WIDTH - 70) / 2, buttonY);
+            TextButton editButton("Edit", pins::BTN_UNDER_C, boxes.middle);
             editButton.tick();
             TextButton restartButton("Restart", pins::BTN_UNDER_R,
-                                     Display::WIDTH - 90, buttonY);
+                                     boxes.right);
 
             bool first = true;
             bool shown = false;

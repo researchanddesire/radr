@@ -13,6 +13,7 @@
 #include <services/display.h>
 
 #include "devices/researchAndDesire/ossm/ossm_state.h"
+#include "ui/footer.h"
 #include "ui/qrCode.h"
 #include "ui/text.h"
 // Defined in remote.cpp; keeps the state-machine headers (and their
@@ -57,13 +58,12 @@ static void drawPairingCodeScreen(const String &pairingCode) {
 
     // QR code (right-aligned, next to text): its light square starts level
     // with the top of the first line of text and ends above the Back button.
-    const int16_t buttonY = Display::HEIGHT - 30;
     String qrUrl = String(RAD_SERVER) + "?ossm=" + pairingCode;
     const int16_t qrTop = descY - Display::Padding::P2;
     const int qrCodeWidth = ui::qrCode(
         tft, qrUrl.c_str(),
         {.y = qrTop,
-         .maxHeight = buttonY - Display::Padding::P1 - qrTop});
+         .maxHeight = ui::kFooterTop - Display::Padding::P1 - qrTop});
 
     ui::wrappedText(tft, &FreeSans9pt7b, Colors::lightGray,
                     {.x = textMargin,
@@ -85,7 +85,8 @@ static void drawPairingCodeScreen(const String &pairingCode) {
     xSemaphoreGive(displayMutex);
 
     // Back button (outside mutex — TextButton manages its own drawing)
-    TextButton backButton("Back", pins::BTN_UNDER_L, 20, buttonY);
+    TextButton backButton(GO_BACK, pins::BTN_UNDER_L,
+                          ui::footerBoxes({.left = GO_BACK}).left);
     backButton.tick();
     tft.endPage();
 }
