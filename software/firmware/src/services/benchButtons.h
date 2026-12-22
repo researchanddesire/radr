@@ -17,8 +17,9 @@ namespace benchButtons {
 //   bench-press hold          holds the middle button (its long press: Device
 //                             Stopped on the Stroke Engine and toy screens)
 //   bench-pick <address>      turns the dial to that device on the device list
-//   bench-look                prints what the screen over a running device
-//                             shows, and what the OSSM says it is set to
+//   bench-look                prints the item the dial is on in a list, what
+//                             the screen over a running device shows, and what
+//                             the OSSM says it is set to
 //   bench-link                prints the state, the last link check, whether
 //                             the connected device may get the Wi-Fi password,
 //                             and the bond count

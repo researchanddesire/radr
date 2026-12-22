@@ -13,6 +13,7 @@
 #include <cstring>
 #include <strings.h>
 
+#include "pages/menus.h"
 #include "services/coms.h"
 #include "services/encoder.h"
 #include "services/lastInteraction.h"
@@ -92,34 +93,39 @@ void link() {
                   share, bonded, NimBLEDevice::getNumBonds());
 }
 
-// The same settings twice: as the remote shows them, and as the OSSM reports
-// them over Bluetooth. Only its state and its settings are printed, not the
+// Of the OSSM's report only its state and its settings are printed, not the
 // pairing code or the session that come with them.
-void look() {
-    Device* current = device;
-    if (current == nullptr || !current->isConnected) {
-        Serial.println("RADR_BENCH look none");
-        return;
-    }
-    JsonDocument seen;
-    seen["state"] = stateName();
-    const ui::PlayLook shown = current->playLook();
+void lookAt(Device& current, JsonDocument& seen) {
+    const ui::PlayLook shown = current.playLook();
     seen["knob"] = shown.knob.percent;
     seen["paused"] = shown.paused;
-    seen["still"] = current->isStill();
+    seen["still"] = current.isStill();
     for (int i = 0; i < shown.settingCount; ++i) {
         const ui::PlaySetting& setting = shown.settings[i];
         seen["settings"][setting.name] = setting.value;
         if (i == shown.focused) seen["dial"] = setting.name;
     }
     JsonDocument reported;
-    if (deserializeJson(reported, current->readRawState()) ==
-        DeserializationError::Ok) {
-        for (const char* key : {"state", "speed", "stroke", "depth",
-                                "sensation", "pattern", "force"}) {
-            if (!reported[key].isNull()) seen["ossm"][key] = reported[key];
-        }
+    if (deserializeJson(reported, current.readRawState()) !=
+        DeserializationError::Ok)
+        return;
+    for (const char* key : {"state", "speed", "stroke", "depth", "sensation",
+                            "pattern", "force"}) {
+        if (!reported[key].isNull()) seen["ossm"][key] = reported[key];
     }
+}
+
+// What the right button would do in a list, and the settings of a connected
+// device twice: as the remote shows them, and as the OSSM reports them over
+// Bluetooth.
+void look() {
+    JsonDocument seen;
+    seen["state"] = stateName();
+    const int row = selectedRow();
+    if (row < static_cast<int>(activeMenu->size()))
+        seen["item"] = (*activeMenu)[row].name;
+    Device* current = device;
+    if (current != nullptr && current->isConnected) lookAt(*current, seen);
     Serial.print("RADR_BENCH look ");
     serializeJson(seen, Serial);
     Serial.println();
