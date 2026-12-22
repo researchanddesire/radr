@@ -13,6 +13,7 @@
 #include "devices/buttplugio/drivenProtocols.h"
 #include "devices/buttplugio/nameMatch.h"
 #include "devices/lovense/lovenseReply.h"
+#include "devices/lovense/stopVibration.h"
 
 using buttplug::matchesNamePattern;
 
@@ -321,6 +322,98 @@ void test_lovense_replies_are_cut_to_a_fixed_size() {
         "P", lovense::identifierFromReply(small.text, small.length).c_str());
 }
 
+namespace {
+
+// A toy's control screen: the dial, the strength kept for the screen, and
+// what was sent to the toy. pass() is one pass of the control screen's task
+// (pages/controller.cpp and EncoderDial).
+struct ToyScreen {
+    int count = 0;
+    float strength = 0;
+    int lastSent = -1;
+    std::vector<int> toy;
+
+    void setEncoderValue(int value) { count = value; }
+    void turn(int clicks) {
+        count += clicks;
+        if (count < 0) count = 0;
+        if (count > 16) count = 16;
+    }
+    void send(int value) { toy.push_back(value); }
+    void pass() {
+        if (count != lastSent) {
+            send(count);
+            lastSent = count;
+        }
+        strength = static_cast<float>(count);
+    }
+    // The control screen opens: drawControls() and a new task.
+    void open() {
+        setEncoderValue(static_cast<int>(strength));
+        lastSent = -1;
+        pass();
+    }
+    template <typename Wait>
+    void stop(Wait wait) {
+        lovense::stopVibration(
+            *this, strength, [this](int value) { send(value); }, wait);
+    }
+};
+
+}  // namespace
+
+void test_toy_stop_puts_the_dial_at_zero() {
+    ToyScreen screen;
+    screen.open();
+    screen.turn(10);
+    screen.pass();
+    TEST_ASSERT_EQUAL(10, screen.toy.back());
+
+    screen.toy.clear();
+    screen.stop([&screen]() { screen.pass(); });
+    screen.pass();
+    TEST_ASSERT_EQUAL(0, screen.count);
+    TEST_ASSERT_EQUAL_FLOAT(0, screen.strength);
+    for (const int sent : screen.toy) TEST_ASSERT_EQUAL(0, sent);
+    TEST_ASSERT_TRUE(screen.toy.size() >= 2);
+
+    // The next clicks start from 0, not from the strength before STOP.
+    screen.toy.clear();
+    screen.turn(-1);
+    screen.pass();
+    TEST_ASSERT_TRUE(screen.toy.empty());
+    screen.turn(1);
+    screen.pass();
+    TEST_ASSERT_EQUAL(1, screen.toy.back());
+}
+
+void test_toy_screen_opened_after_stop_sends_only_zero() {
+    ToyScreen screen;
+    screen.open();
+    screen.turn(16);
+    screen.pass();
+    screen.toy.clear();
+    screen.stop([]() {});
+    screen.open();
+    TEST_ASSERT_EQUAL(0, screen.count);
+    for (const int sent : screen.toy) TEST_ASSERT_EQUAL(0, sent);
+}
+
+void test_toy_stop_drops_a_click_made_while_it_stops() {
+    ToyScreen screen;
+    screen.open();
+    screen.turn(8);
+    screen.pass();
+    screen.stop([&screen]() {
+        screen.turn(3);
+        screen.pass();
+    });
+    screen.pass();
+    TEST_ASSERT_EQUAL(0, screen.count);
+    TEST_ASSERT_EQUAL_FLOAT(0, screen.strength);
+    TEST_ASSERT_EQUAL(0, screen.toy.back());
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_wildcard_matching);
@@ -334,5 +427,8 @@ int main(int, char **) {
     RUN_TEST(test_generic_services_are_listed_only_with_a_lovense_name);
     RUN_TEST(test_lovense_device_type_reply);
     RUN_TEST(test_lovense_replies_are_cut_to_a_fixed_size);
+    RUN_TEST(test_toy_stop_puts_the_dial_at_zero);
+    RUN_TEST(test_toy_screen_opened_after_stop_sends_only_zero);
+    RUN_TEST(test_toy_stop_drops_a_click_made_while_it_stops);
     return UNITY_END();
 }

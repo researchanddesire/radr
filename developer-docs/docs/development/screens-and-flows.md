@@ -110,7 +110,7 @@ Lovense, Domi and the other toys in the device registry share one screen.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Toy control (`device_draw_control`) | A Vibrate dial, 0 to 16. | Left knob: vibration. Middle (STOP): vibration to 0. Hold middle: Device Stopped. No other button does anything. | Device Stopped. |
+| Toy control (`device_draw_control`) | A Vibrate dial, 0 to 16. | Left knob: vibration. Middle (STOP): vibration and the dial to 0. Hold middle: Device Stopped; Back opens the screen again at 0. No other button does anything. | Device Stopped. |
 
 ## Main flows
 

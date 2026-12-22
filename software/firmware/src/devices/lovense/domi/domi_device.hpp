@@ -8,6 +8,8 @@
 #include <constants/Sizes.h>
 
 #include "../../device.h"
+#include "../stopVibration.h"
+#include "services/encoder.h"
 
 #define DOMI_CHARACTERISTIC_UUID_COMMAND "57300002-0023-4BD4-BBD5-A6920E4C5653"
 #define DOMI_CHARACTERISTIC_UUID_RESPONSE "57300003-0023-4BD4-BBD5-A6920E4C5653"
@@ -73,9 +75,10 @@ class Domi2 : public Device {
     void onLeftEncoderChange(int value) override { setVibrate(value); }
 
     void onPause() override {
-        setVibrate(0);
-        vTaskDelay(250 / portTICK_PERIOD_MS);
-        setVibrate(0);
+        lovense::stopVibration(
+            leftEncoder, vibrateIntensity,
+            [this](int intensity) { setVibrate(intensity); },
+            []() { vTaskDelay(250 / portTICK_PERIOD_MS); });
     }
 };
 
