@@ -37,7 +37,7 @@ void test_streaming_has_the_force_limit_only();
 void test_a_pause_shows_over_the_speed();
 void test_the_middle_button_says_whether_the_device_moves();
 void test_a_toy_shows_its_strength();
-void test_a_long_name_of_a_toy_fits();
+void test_every_name_of_a_toy_fits();
 void test_long_names_and_full_values_fit();
 void test_the_playing_screen_follows_its_device();
 

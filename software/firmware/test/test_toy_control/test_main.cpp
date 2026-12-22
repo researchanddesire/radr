@@ -4,19 +4,20 @@
 
 #include <algorithm>
 #include <cstring>
-#include <fstream>
 #include <string>
 #include <vector>
 
 #include "devices/linkEnd.h"
 #include "devices/lovense/protocolFile.h"
 #include "devices/lovense/strength.h"
+#include "lovenseFile.h"
 
 // How a toy is driven (devices/lovense): what it is told when the knob turns
 // and when the person stops it, which of its services takes the commands, and
 // what it is called.
 
 using lovense::Strength;
+using lovense_file::shipped;
 
 void setUp() {}
 void tearDown() {}
@@ -75,25 +76,6 @@ Toy toyAt(int strength) {
     TEST_ASSERT_EQUAL(strength, toy.last());
     toy.heard.clear();
     return toy;
-}
-
-// data/ of this PlatformIO project: the tests run from the project directory;
-// the path next to this file is the fallback.
-bool readShipped(JsonDocument &doc) {
-    const std::string relative = "data/protocols/lovense.json";
-    std::ifstream file(relative);
-    if (!file.good()) {
-        std::string here = __FILE__;
-        here = here.substr(0, here.find_last_of("/\\"));
-        file.open(here + "/../../" + relative);
-    }
-    return deserializeJson(doc, file) == DeserializationError::Ok;
-}
-
-const JsonDocument &shipped() {
-    static JsonDocument doc;
-    if (doc.isNull()) TEST_ASSERT_TRUE(readShipped(doc));
-    return doc;
 }
 
 JsonObjectConst shippedServices() {

@@ -4,6 +4,7 @@
 
 #include "devices/researchAndDesire/ossm/ossm_play_look.h"
 #include "pages/controlView.h"
+#include "toyNames.h"
 #include "ui/playPage.h"
 
 // The screen over a running device as the remote draws it (ui/playPage.h), for
@@ -194,12 +195,21 @@ void test_a_toy_shows_its_strength() {
     assertWrote(paused, {"Paused", "0", "%", "Lovense Domi", "Resume"});
 }
 
-// A toy says what model it is; the longest of their names, at full strength.
-void test_a_long_name_of_a_toy_fits() {
-    FakeToy toy{.percent = 100, .name = "Lovense Mini Sex Machine"};
+// A toy says what model it is, in full for every name in the protocol file.
+void test_every_name_of_a_toy_fits() {
+    std::string longest;
+    for (const std::string &name : toyNames()) {
+        TEST_ASSERT_FALSE(name.empty());
+        const FakeToy toy{.percent = 100, .name = name.c_str()};
+        Screen screen;
+        ui::PlayPage().paint(screen, control_screen::toyLook(toy));
+        assertWrote(screen, {"Vibrate", "100", "%", name.c_str()});
+        assertClean(screen, name);
+        if (name.size() > longest.size()) longest = name;
+    }
+    FakeToy toy{.percent = 100, .name = longest.c_str()};
     Screen screen;
     draw(screen, control_screen::toyLook(toy), "play-toy-long-name");
-    assertWrote(screen, {"Vibrate", "100", "%", "Lovense Mini Sex Machine"});
 
     // One that a file of the future brings.
     toy.name = "Lovense Toy With A Name Of 31 C";
