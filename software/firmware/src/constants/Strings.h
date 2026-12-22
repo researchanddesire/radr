@@ -20,6 +20,7 @@ static const char DEVICE_STOP_DESCRIPTION[] PROGMEM =
 
 // The Streaming screen's Stop and the page it opens (rad-app#3392).
 static const char STREAMING_STOP_BUTTON[] PROGMEM = "Stop";
+static const char STREAMING_NOTE[] PROGMEM = "Another app moves your OSSM.";
 static const char STREAMING_STOP_TITLE[] PROGMEM = "Streaming Stopped";
 static const char STREAMING_STOP_DESCRIPTION[] PROGMEM =
     "Your OSSM stopped and went back to its menu. It is still connected.";
@@ -34,6 +35,7 @@ static const char CANCEL_STRING[] PROGMEM = "Cancel";
 static const char RETRY_STRING[] PROGMEM = "Retry";
 static const char SELECT_STRING[] PROGMEM = "Select";
 static const char MENU_STRING[] PROGMEM = "Menu";
+static const char PATTERNS_STRING[] PROGMEM = "Patterns";
 
 // MENUS
 

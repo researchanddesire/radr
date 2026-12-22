@@ -22,11 +22,39 @@ int widthFor(const char *label, int least) {
     return std::max(least, textWidth(&FreeSans9pt7b, label) + 2 * kPadding);
 }
 
+struct Paint {
+    uint16_t fill;
+    uint16_t label;
+};
+
+Paint paintFor(Tone tone, bool pressed) {
+    if (pressed) return {Colors::white, Colors::black};
+    switch (tone) {
+        case Tone::Stop:
+            return {Colors::stopFill, Colors::stopLabel};
+        case Tone::Go:
+            return {Colors::resumeFill, Colors::resumeLabel};
+        case Tone::Plain:
+            break;
+    }
+    return {Colors::textBackground, Colors::buttonLabel};
+}
+
 void drawLabel(Adafruit_GFX &gfx, const Rect &box, const char *label,
-               bool pressed) {
+               const Paint &paint) {
     if (label[0] == '\0') return;
-    button(gfx, box, label, pressed ? Colors::white : Colors::textBackground,
-           pressed ? Colors::black : Colors::buttonLabel);
+    button(gfx, box, label, paint.fill, paint.label);
+}
+
+void drawFooter(Adafruit_GFX &gfx, const Footer &labels,
+                const Pressed &pressed) {
+    const FooterBoxes boxes = footerBoxes(labels);
+    drawLabel(gfx, boxes.left, labels.left,
+              paintFor(Tone::Plain, pressed.left));
+    drawLabel(gfx, boxes.middle, labels.middle,
+              paintFor(labels.middleTone, pressed.middle));
+    drawLabel(gfx, boxes.right, labels.right,
+              paintFor(Tone::Plain, pressed.right));
 }
 
 }  // namespace
@@ -49,11 +77,22 @@ FooterBoxes footerBoxes(const Footer &labels) {
             {rightEdge, kFooterTop, right + kOverhang, kHeight}};
 }
 
-void footer(Adafruit_GFX &gfx, const Footer &labels, const Pressed &pressed) {
-    const FooterBoxes boxes = footerBoxes(labels);
-    drawLabel(gfx, boxes.left, labels.left, pressed.left);
-    drawLabel(gfx, boxes.middle, labels.middle, pressed.middle);
-    drawLabel(gfx, boxes.right, labels.right, pressed.right);
+void footer(Adafruit_GFX &gfx, const Footer &labels) {
+    drawFooter(gfx, labels, {});
+}
+
+void FooterBar::paint(Adafruit_GFX &gfx, const Footer &labels,
+                      const Pressed &pressed) {
+    if (shows(labels, pressed)) return;
+    // A new label can have a box of another width.
+    if (!empty_ && !(labels == labels_)) {
+        gfx.fillRect(0, kFooterTop, Display::WIDTH,
+                     Display::HEIGHT - kFooterTop, Colors::black);
+    }
+    drawFooter(gfx, labels, pressed);
+    labels_ = labels;
+    pressed_ = pressed;
+    empty_ = false;
 }
 
 }  // namespace ui

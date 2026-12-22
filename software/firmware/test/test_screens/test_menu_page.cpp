@@ -25,6 +25,9 @@ struct FakeDevice {
 
     bool isStreaming() const { return mode == OSSM_STREAMING; }
     bool hasSpeedKnob() const { return !isStreaming(); }
+    bool isStill() const {
+        return !isStreaming() && (isPaused || speed <= 0);
+    }
     bool isPlaying(const MenuItem &item) const {
         return item.id == DEVICE_MENU_ITEM ? item.metaIndex == pattern
                                            : item.id == mode;

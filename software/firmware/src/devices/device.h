@@ -9,7 +9,6 @@
 #include <freertos/semphr.h>
 
 #include <atomic>
-#include <components/DisplayObject.h>
 #include <functional>
 #include <memory>
 #include <structs/Menus.h>
@@ -20,6 +19,7 @@
 #include "devices/serviceUUIDs.h"
 #include "pages/TextPages.h"
 #include "pages/mainMenuView.h"
+#include "ui/playLook.h"
 
 static const char *TAG = "DEVICE";
 
@@ -71,11 +71,6 @@ struct NotifyGate {
     }
 };
 
-struct DeviceDisplayObject {
-    std::string name;
-    DisplayObject *displayObject;
-};
-
 class Device : public NimBLEClientCallbacks {
   public:
     // What secureLink() found about the link (see connectSteps()).
@@ -102,7 +97,6 @@ class Device : public NimBLEClientCallbacks {
     std::vector<MenuItem> settingsMenu;
 
     std::unordered_map<std::string, DeviceCharacteristics> characteristics;
-    std::vector<std::unique_ptr<DisplayObject>> displayObjects;
 
     explicit Device(const NimBLEAdvertisedDevice *advertisedDevice);
 
@@ -240,32 +234,19 @@ class Device : public NimBLEClientCallbacks {
     virtual const char *getLeftEncoderParameterName() const { return "Value"; }
     virtual const char *getLeftEncoderUnit() const { return ""; }
 
-    virtual void drawControls() {}
+    // The screen over the running device (pages/controller.h). It opens: the
+    // right knob gets its range, and the middle light shows a pause.
+    virtual void openControls() {}
+    // What the screen shows now. Asked for with every pass of its task, so it
+    // only reads values; its texts must outlive the screen.
+    virtual ui::PlayLook playLook() const { return {}; }
     virtual void drawDeviceMenu();
 
     virtual void pullValue() {}
     virtual void pushValue() {}
 
     virtual NimBLEUUID getServiceUUID() = 0;
-    virtual const char *getName() = 0;
-
-    // Clears every display object. Devices that keep raw pointers to display
-    // objects drop them in onDisplayObjectsCleared() first.
-    void clearDisplayObjects() {
-        onDisplayObjectsCleared();
-        displayObjects.clear();
-    }
-    virtual void onDisplayObjectsCleared() {}
-
-    // Display object helpers
-    template <typename TDisplayObject, typename... TArgs>
-    TDisplayObject *draw(TArgs &&...args) {
-        auto uniquePtr =
-            std::make_unique<TDisplayObject>(std::forward<TArgs>(args)...);
-        TDisplayObject *rawPtr = uniquePtr.get();
-        displayObjects.emplace_back(std::move(uniquePtr));
-        return rawPtr;
-    }
+    virtual const char *getName() const = 0;
 
   protected:
     static void connectionTask(void *pvParameter);

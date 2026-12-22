@@ -16,11 +16,11 @@ USB (see [Display Capture](screen-capture.md)).
 | Control | Where | What it does |
 | --- | --- | --- |
 | Left knob | Left side | Speed on the OSSM control screens, vibration on toy screens. It keeps doing that in the main menu and the pattern list while they lie over a running device, and does nothing in the other menus. |
-| Right knob | Right side | Moves the selection in menus and lists. On the OSSM control screens it changes the setting whose tab is lit. |
+| Right knob | Right side | Moves the selection in menus and lists. On the OSSM control screens it changes the highlighted setting. |
 | Left button | Under the screen, left | Back, Cancel or Menu, as labelled. |
 | Middle button | Under the screen, centre | Pause and Resume on every screen and menu above a device that may be running (Stop while the OSSM streams); holding it there stops the device. Retry on the device list, Edit on the settings confirmation. |
 | Right button | Under the screen, right | Select, OK, Patterns, as labelled. |
-| Bumpers (`<<` `>>`) | Top edge | Jump between the OSSM and Remote sections of the main menu, whose names they then show, and step through the right knob's settings on the OSSM control screens. |
+| Bumpers (`<<` `>>`) | Top edge | Jump between the OSSM and Remote sections of the main menu, whose names they then show. On the OSSM control screens they move the highlight to the previous or next setting. |
 
 Every button under the screen that does something has a label, and a button without a
 label does nothing. The native test `test_button_labels` compares the transition table
@@ -77,11 +77,11 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Stroke Engine and Warm Up Mode (`device_draw_control`) | Speed dial (left), a dial for the lit setting (right), tabs Depth, Force (OSSM HAT only), Sensation and Stroke (the lit one filled with its setting's colour and labelled in black, the others dark grey), the stroke bar, the pattern name. With an OSSM HAT, a force gauge between the dials: a bar that fills with the OSSM's live force, with a tick at the force limit. Warm Up Mode is Stroke Engine with the force limit starting low: its name reads "Warm Up: " before the pattern, and it opens with the Force tab lit and the right knob on the force limit, as on the OSSM's own screen. Stroke Engine opens on Depth. | Left knob: speed. Right knob: the lit setting. Bumpers: next or previous setting. Middle (Pause/Resume): pause or resume. Hold middle: stop. Right (Patterns): pattern list. Left (Menu): the main menu, at any speed. | Patterns, Device Stopped or the main menu. |
+| Stroke Engine and Warm Up Mode (`device_draw_control`) | On the left the speed in large figures over a bar ("Paused" in red over it while paused), then the mode and the pattern. On the right a row for every setting of the right knob: Depth, Stroke, Sensation and, with an OSSM HAT, Force Limit, each with its value and a bar in its colour. The highlighted row is the one the knob turns. The bar of the Force Limit fills with the OSSM's live force and has a tick at the limit; 100 shows as "Off". Across the bottom the part of the rail the OSSM moves over. Warm Up Mode is Stroke Engine with the force limit starting low: it opens with the highlight on Force Limit, as on the OSSM's own screen. Stroke Engine opens on Depth. | Left knob: speed. Right knob: the highlighted setting. Bumpers: previous or next setting. Middle (Pause, red while the OSSM may move; Resume, green): pause or resume. Hold middle: stop. Right (Patterns, when the OSSM sent its list): pattern list. Left (Menu): the main menu, at any speed. | Patterns, Device Stopped or the main menu. |
 | Patterns (`device_menu`) | The OSSM's patterns with their descriptions, read from the OSSM on connect. It opens on the pattern that plays, which is marked. | Right (Select): choose the pattern. Left (Back): back. Left knob: speed. Middle (Pause/Resume). Hold middle: stop. | Stroke Engine or Device Stopped. |
-| Device Stopped (`device_stop`, `simple_penetration_stop`) | "Your device has stopped, and its settings are reset. Back opens its controls again. Home disconnects it." | Left (Back): back to the control screen. Right (Home): disconnects and opens the main menu. | Control screen or main menu. |
-| Simple Penetration (`simple_penetration_control`) | Speed dial, Stroke dial (plus Force and the force gauge with an OSSM HAT), the stroke bar, "Simple Penetration" over it (red "Paused" while paused), never a pattern name. | Left knob: speed. Right knob: stroke. Middle (Pause/Resume). Hold middle: stop. Left (Menu): the main menu, at any speed. No pattern list. | Device Stopped or the main menu. |
-| Streaming (`streaming_screen`) | With an OSSM HAT: "Streaming", a Force Limit dial and the force gauge under it. Without: "Streaming", the OSSM follows positions sent by another app. The remote cannot see whether positions arrive. | Right knob: force limit (OSSM HAT). Middle (Stop), pressed or held: stops the OSSM. Left (Menu): the main menu; the app goes on driving the OSSM. | Streaming Stopped or the main menu. |
+| Device Stopped (`device_stop`, `simple_penetration_stop`) | "Your device has stopped. Back opens its controls again. Home disconnects it." | Left (Back): back to the control screen. Right (Home): disconnects and opens the main menu. | Control screen or main menu. |
+| Simple Penetration (`simple_penetration_control`) | Speed on the left and Stroke on the right, both in large figures; with an OSSM HAT, Stroke and Force Limit as rows. "Simple Penetration", never a pattern name. The rail: the OSSM strokes from its start to the stroke. | Left knob: speed. Right knob: stroke. Middle (Pause/Resume). Hold middle: stop. Left (Menu): the main menu, at any speed. No pattern list. | Device Stopped or the main menu. |
+| Streaming (`streaming_screen`) | With an OSSM HAT: "Streaming", "Another app moves your OSSM." and the Force Limit in large figures over its bar. Without: a text page that says the same. The remote cannot see whether positions arrive. | Right knob: force limit (OSSM HAT). Middle (Stop), pressed or held: stops the OSSM. Left (Menu): the main menu; the app goes on driving the OSSM. | Streaming Stopped or the main menu. |
 | Streaming Stopped (`streaming_stop`) | "Your OSSM stopped and went back to its menu. It is still connected." The OSSM is sent to its menu (`go:menu`), which ends the stream and switches its motor off; an OSSM that is homing ends in its menu by itself. | Right (Resume): streaming again, from speed 0. Left (Menu): main menu. | Streaming or the main menu. |
 | Machine Setup (`ossm_settings`) | Steps/rev, Pulley teeth, Belt pitch, Max RPM and Max stroke read from the OSSM ("Loading..." or "Could not read settings" while they cannot be shown). In the main menu only on an OSSM that serves `setting.machine.*`: the remote asks when it connects, and again on a return to play while the answer is unknown. No OSSM release does yet. The OSSM stands still under this page and the two after it, and the left knob does nothing there. | Right (Select) on a value: edit it. Right (Retry) when they could not be read. Left (Back): the menu it was opened from, or the confirmation when changes are waiting. | Main menu, edit, confirmation. |
 | Edit a value (`ossm_setting_edit`) | One value on the right knob, with what it was. | Right (Keep), Left (Cancel). | Machine settings, or the confirmation when changes are waiting. |
@@ -114,7 +114,7 @@ Lovense, Domi and the other toys in the device registry share one screen.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Toy control (`device_draw_control`) | A Vibrate dial, 0 to 16. | Left knob: vibration. Middle (Pause/Resume): vibration and the dial to 0; Resume waits for a turn of the knob. Hold middle: Device Stopped; Back opens the screen again at 0. Left (Menu): the main menu, while the toy runs on; every item in it stops the toy. | Device Stopped or the main menu. |
+| Toy control (`device_draw_control`) | The strength, 0 to 16, in large figures over a bar, and the toy's name. | Left knob: vibration. Middle (Pause/Resume): vibration and the knob to 0; Resume waits for a turn of the knob. Hold middle: Device Stopped; Back opens the screen again at 0. Left (Menu): the main menu, while the toy runs on; every item in it stops the toy. | Device Stopped or the main menu. |
 
 ## Main flows
 
@@ -205,10 +205,11 @@ of support requests about the remote.
 
 11. **Simple Penetration had no hold-to-stop.** Fixed: holding the middle button stops
     it, as on Stroke Engine. It has no pattern list, because it plays no patterns.
-12. **The stroke bar draws stroke as a share of depth** ([#103](https://github.com/researchanddesire/Open-Source-Wireless-Remote_RADR/issues/103)),
-    which is not where the OSSM actually moves.
-13. **Turning a knob can send the same setting several times** ([#134](https://github.com/researchanddesire/Open-Source-Wireless-Remote_RADR/issues/134)):
-    the settings are floats and the knob values whole numbers.
+12. **The stroke bar drew stroke as a share of depth** ([#103](https://github.com/researchanddesire/Open-Source-Wireless-Remote_RADR/issues/103)),
+    and Simple Penetration from the far end of the rail. Fixed: it shows where the OSSM
+    moves.
+13. **Turning a knob could send the same setting several times** ([#134](https://github.com/researchanddesire/Open-Source-Wireless-Remote_RADR/issues/134)).
+    Fixed: a new whole percent is sent once.
 
 **Connecting, updating and power**
 

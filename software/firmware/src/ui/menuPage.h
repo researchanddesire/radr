@@ -1,23 +1,10 @@
 #pragma once
 
-#include "constants/Sizes.h"
-#include "footerLabels.h"
+#include "footer.h"
+#include "knobValue.h"
 #include "menuList.h"
-#include "text.h"
 
 namespace ui {
-
-// The labels of the shoulder buttons, in the top corners. Like the ones under
-// the screen they hang off it, which squares them off with its edge.
-constexpr Rect kLeftShoulder = {-5, -5, 69, 33};
-constexpr Rect kRightShoulder = {Display::WIDTH - 70, -5, 75, 33};
-
-// What the left knob drives while a menu covers the device's own screen.
-struct KnobValue {
-    const char *name = "";  // "" for no knob
-    int value = 0;
-    const char *unit = "";
-};
 
 // Everything a menu page shows.
 struct MenuLook {
@@ -27,6 +14,7 @@ struct MenuLook {
     const char *leftShoulder = "";
     const char *rightShoulder = "";
     bool inRightSection = false;
+    // The device's own knob, which goes on while a menu covers its screen.
     KnobValue knob;
     Footer footer;
     Pressed pressed;
@@ -42,6 +30,7 @@ class MenuPage {
 
   private:
     MenuList list_;
+    FooterBar footer_;
     MenuLook drawn_;
     bool empty_ = true;
 };

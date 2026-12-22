@@ -17,7 +17,7 @@ class Domi2 : public VibratorDevice {
     }
 
     NimBLEUUID getServiceUUID() override { return NimBLEUUID(DOMI_SERVICE_ID); }
-    const char *getName() override { return "Domi 2"; }
+    const char *getName() const override { return "Domi 2"; }
 
     bool setVibrate(int intensity) override {
         intensity = constrain(intensity, 0, kMaxStrength);

@@ -171,6 +171,21 @@ constexpr const char *middleLabel(Middle middle) {
     return "";
 }
 
+// The colour of the middle button: green starts the device again, red stops
+// one that may move.
+constexpr ui::Tone middleTone(Middle middle, bool still) {
+    if (middle == Middle::Resume) return ui::Tone::Go;
+    return still ? ui::Tone::Plain : ui::Tone::Stop;
+}
+
+// What the middle button does to `under`, a device like the one in
+// devices/device.h.
+template <typename Under>
+Middle middleOver(const Under &under) {
+    if (under.isStreaming()) return Middle::Stop;
+    return under.isPaused ? Middle::Resume : Middle::Pause;
+}
+
 // Shown on the middle button when Machine Setup is picked while the OSSM
 // moves: what to do first.
 constexpr const char *standStillFirst(Middle middle) {

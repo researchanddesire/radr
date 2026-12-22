@@ -120,7 +120,7 @@ class LovenseDevice : public VibratorDevice, public ButtplugIoProtocol {
         return send("tx", "PowerOff;");
     }
 
-    const char *getName() override { return "Lovense"; }
+    const char *getName() const override { return "Lovense"; }
 
   private:
     // Replies from the toy's "rx" characteristic (lovense::Reply), written

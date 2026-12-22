@@ -32,7 +32,6 @@ Device::~Device() {
     // device is gone; the gate makes them no-ops from here on.
     notifyGate->close();
 
-    displayObjects.clear();
     characteristics.clear();
     menu.clear();
 

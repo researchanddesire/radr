@@ -28,6 +28,18 @@ void test_pattern_list();
 void test_lists_that_lie_over_nothing();
 void test_a_menu_page_follows_its_device();
 
+// test_play_page.cpp
+void test_stroke_engine_shows_every_setting();
+void test_a_force_limit_of_100_is_off();
+void test_warm_up_mode_names_itself();
+void test_simple_penetration_has_speed_and_stroke();
+void test_streaming_has_the_force_limit_only();
+void test_a_pause_shows_over_the_speed();
+void test_the_middle_button_says_whether_the_device_moves();
+void test_a_toy_shows_its_strength();
+void test_long_names_and_full_values_fit();
+void test_the_playing_screen_follows_its_device();
+
 // test_footer.cpp
 void test_footer_labels_fit_and_keep_apart();
 void test_footer_middle_label_is_centred();

@@ -45,7 +45,8 @@ struct TextBox {
     int maxLines = 8;
 };
 
-// Breaks the text between words, and at every \n. Returns the lines drawn.
+// Breaks the text between words, and at every \n. The last line ends in "..."
+// when there is more text than lines. Returns the lines drawn.
 int wrappedText(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color,
                 const TextBox &box, const char *text);
 

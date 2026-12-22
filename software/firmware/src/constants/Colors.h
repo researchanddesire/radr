@@ -13,22 +13,18 @@ namespace Colors {
     constexpr int green = 0x07E0;
     constexpr int yellow = 0xFFE0;
 
-    // OSSM setting colours (RGB565): the right knob's settings live in
-    // menuPalette.h so the native tests can check the lit tab's label on
-    // them (rad-app#3395).
+    // OSSM setting colours (RGB565). The right knob's settings live in
+    // menuPalette.h, where the native tests check how readable they are.
     constexpr int depth = MenuPalette::depth;
     constexpr int sensation = MenuPalette::sensation;
     constexpr int stroke = MenuPalette::stroke;
     constexpr int speed = 0x5013;  // Royal Purple: RGB(82,0,156), the left
-                                   // knob's arc: a fill, never text
+                                   // knob's light: never text
     constexpr int speedText = MenuPalette::speedText;
     constexpr int force = MenuPalette::force;
 
-    // Label of the lit setting tab on the control screens (rad-app#3395).
-    constexpr int litTabLabel = MenuPalette::litTabLabel;
-
     // very dark grey for passive/disabled coloring
-    constexpr int disabled = MenuPalette::inactiveTab;
+    constexpr int disabled = MenuPalette::disabledFill;
 
     // bg-gray-900 rgb(17 24 39);
     constexpr int bgGray900 = MenuPalette::highlight;
@@ -49,16 +45,17 @@ namespace Colors {
     constexpr int textBackground = MenuPalette::buttonFill;
     constexpr int buttonLabel = MenuPalette::buttonLabel;
 
-    // The Resume button while paused (rad-app#3550).
+    // Pause and Stop while the device may move, and Resume while it is paused
+    // (rad-app#3550).
+    constexpr int stopFill = MenuPalette::stopFill;
+    constexpr int stopLabel = MenuPalette::stopLabel;
     constexpr int resumeFill = MenuPalette::resumeFill;
     constexpr int resumeLabel = MenuPalette::resumeLabel;
 
-    // Unselected menu items, the inactive tab's name and menu placeholders.
-    // textBackground (2.8:1 on black) and disabled (1.1:1) are too dark for
-    // text there (rad-app#3382), and so is black on a disabled fill: the
-    // control screen's inactive setting tabs, its pattern name and the Speed
-    // header over the pattern list use it as well (rad-app#3385), and so do
-    // buttons that cannot be used yet (rad-app#3550).
+    // Unselected menu items, and the label of a button that cannot be used
+    // yet. textBackground (2.8:1 on black) and disabled (1.1:1) are too dark
+    // for text there (rad-app#3382), and so is black on a disabled fill
+    // (rad-app#3550).
     constexpr int textUnfocused = MenuPalette::unfocusedText;
 
 }

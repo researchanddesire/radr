@@ -61,8 +61,6 @@ namespace actions {
     inline auto stopPageTasks = []() {
         stopMenuTask();
         stopControllerTask();
-        // Nothing ticks the control screen's objects on another page.
-        if (device != nullptr) device->clearDisplayObjects();
         ossmSettings::stopPage();
         linkCode::leave();
     };

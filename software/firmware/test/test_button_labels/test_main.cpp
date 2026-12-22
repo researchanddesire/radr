@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "constants/Strings.h"
+#include "pages/controlView.h"
 #include "pages/mainMenuView.h"
 #include "pages/pageTexts.cpp"
 #include "ui/footerLabels.h"
@@ -93,11 +94,24 @@ ui::Footer labels(const TextPage &page) {
 }
 
 using main_menu::footer;
+using main_menu::Middle;
 using main_menu::Page;
 
-// The labels of every page that a state shows. The control screens and the
-// pages that draw their own buttons are written out here; test_screens draws
-// the menus and the text pages.
+// The labels of a control screen, moving, at rest and paused.
+std::vector<ui::Footer> controls(bool hasPatterns) {
+    return {control_screen::footer(Middle::Pause, false, hasPatterns),
+            control_screen::footer(Middle::Pause, true, hasPatterns),
+            control_screen::footer(Middle::Resume, true, hasPatterns)};
+}
+
+std::vector<ui::Footer> operator+(std::vector<ui::Footer> all,
+                                  const std::vector<ui::Footer> &more) {
+    all.insert(all.end(), more.begin(), more.end());
+    return all;
+}
+
+// The labels of every page that a state shows. The pages that draw their own
+// buttons are written out here; test_screens draws the rest.
 const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
     static const std::map<std::string, std::vector<ui::Footer>> shown = {
         {"init", {}},
@@ -116,9 +130,9 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
 
         {"main_menu", {footer(Page::Main), footer(Page::Connected)}},
         {"play_menu",
-         {footer(Page::Playing, main_menu::Middle::Pause),
-          footer(Page::Playing, main_menu::Middle::Resume),
-          footer(Page::Playing, main_menu::Middle::Stop)}},
+         {footer(Page::Playing, Middle::Pause),
+          footer(Page::Playing, Middle::Resume),
+          footer(Page::Playing, Middle::Stop)}},
         {"settings_menu", {footer(Page::Settings)}},
         {"ble_pairing",
          {labels(blePairingWaitingPage), labels(blePairingCodePage),
@@ -138,16 +152,15 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         {"update.wifi", {{GO_BACK, "", ""}}},
         {"wmConfig", {{GO_BACK, "", ""}, labels(wifiConnectedPage)}},
 
-        // An OSSM, then a toy, which has no patterns.
-        {"device_draw_control",
-         {{MENU_STRING, PAUSE_STRING, "Patterns"},
-          {MENU_STRING, PAUSE_STRING, ""}}},
+        // An OSSM; then one that sent no patterns, or a toy.
+        {"device_draw_control", controls(true) + controls(false)},
         {"device_menu", {footer(Page::Patterns)}},
         {"device_stop", {labels(deviceStopPage)}},
-        {"simple_penetration_control", {{MENU_STRING, PAUSE_STRING, ""}}},
+        {"simple_penetration_control", controls(false)},
         {"simple_penetration_stop", {labels(deviceStopPage)}},
         {"streaming_screen",
-         {labels(streamingPage), {MENU_STRING, STREAMING_STOP_BUTTON, ""}}},
+         {labels(streamingPage),
+          control_screen::footer(Middle::Stop, false, false)}},
         {"streaming_stop", {labels(streamingStopPage)}},
 
         {"ossm_settings",

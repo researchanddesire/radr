@@ -32,6 +32,16 @@ int main(int, char **) {
     RUN_TEST(test_pattern_list);
     RUN_TEST(test_lists_that_lie_over_nothing);
     RUN_TEST(test_a_menu_page_follows_its_device);
+    RUN_TEST(test_stroke_engine_shows_every_setting);
+    RUN_TEST(test_a_force_limit_of_100_is_off);
+    RUN_TEST(test_warm_up_mode_names_itself);
+    RUN_TEST(test_simple_penetration_has_speed_and_stroke);
+    RUN_TEST(test_streaming_has_the_force_limit_only);
+    RUN_TEST(test_a_pause_shows_over_the_speed);
+    RUN_TEST(test_the_middle_button_says_whether_the_device_moves);
+    RUN_TEST(test_a_toy_shows_its_strength);
+    RUN_TEST(test_long_names_and_full_values_fit);
+    RUN_TEST(test_the_playing_screen_follows_its_device);
     RUN_TEST(test_footer_labels_fit_and_keep_apart);
     RUN_TEST(test_footer_middle_label_is_centred);
     return UNITY_END();

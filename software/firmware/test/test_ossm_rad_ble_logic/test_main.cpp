@@ -3,7 +3,6 @@
 #include <cstring>
 #include <string>
 
-#include "control_footer_layout.h"
 #include "ossm_rad_ble_logic.h"
 #include "text_fit_logic.h"
 
@@ -235,33 +234,6 @@ void test_plan_writes_rejects_invalid_target() {
     target.maxStrokeMm = 40;
     std::array<int, kFieldCount> order{};
     TEST_ASSERT_EQUAL(-1, planWrites(stored, target, order));
-}
-
-// "Pause First" in FreeSans9pt7b: 90 px of ink that starts 1 px right of the
-// cursor (getTextBounds).
-constexpr int kPauseFirstWidth = 90;
-constexpr int kPauseFirstInk = 1;
-
-void test_pause_first_fits_the_menu_button() {
-    // rad-app#3550: on a 90 px button it fell back to the tiny built-in font.
-    TEST_ASSERT_FALSE(text_fit::fitsButton(kPauseFirstWidth, 90));
-    TEST_ASSERT_TRUE(
-        text_fit::fitsButton(kPauseFirstWidth, control_footer::kSideWidth));
-    // Part of the button is off the screen, but none of the label is.
-    const int textX = control_footer::kLeftX +
-                      (control_footer::kSideWidth - kPauseFirstWidth) / 2;
-    TEST_ASSERT_GREATER_OR_EQUAL(2, textX + kPauseFirstInk);
-}
-
-void test_control_footer_buttons_keep_apart() {
-    const int leftEnd = control_footer::kLeftX + control_footer::kSideWidth;
-    const int middleEnd =
-        control_footer::kMiddleX + control_footer::kMiddleWidth;
-    TEST_ASSERT_GREATER_OR_EQUAL(6, control_footer::kMiddleX - leftEnd);
-    TEST_ASSERT_EQUAL(control_footer::kMiddleX - leftEnd,
-                      control_footer::kRightX - middleEnd);
-    // "Resume" is the middle button's longest label.
-    TEST_ASSERT_TRUE(text_fit::fitsButton(65, control_footer::kMiddleWidth));
 }
 
 void test_a_label_too_wide_falls_back_to_builtin_font() {
@@ -522,8 +494,6 @@ int main(int, char **) {
     RUN_TEST(test_plan_writes_skips_unchanged_fields);
     RUN_TEST(test_plan_writes_orders_dependent_fields);
     RUN_TEST(test_plan_writes_rejects_invalid_target);
-    RUN_TEST(test_pause_first_fits_the_menu_button);
-    RUN_TEST(test_control_footer_buttons_keep_apart);
     RUN_TEST(test_a_label_too_wide_falls_back_to_builtin_font);
     RUN_TEST(test_short_labels_keep_button_font);
     RUN_TEST(test_builtin_text_is_vertically_centred);

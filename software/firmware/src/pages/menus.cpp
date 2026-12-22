@@ -215,10 +215,6 @@ void openMenu(Page page, const Items &items, int option, const char *select) {
     // device as a setting. It ends before the knob counts the rows of a list.
     stopControllerTask();
     closeMenu();
-    // It leaves the control screen's objects to the next owner. A menu must
-    // not keep them: a dial ticked here would read the knob and draw over the
-    // list (rad-app#3384).
-    if (device != nullptr) device->clearDisplayObjects();
 
     activePage = page;
     activeMenu = &items;

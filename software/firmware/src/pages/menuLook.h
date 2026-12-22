@@ -20,9 +20,7 @@ struct PageView {
 
     // What the middle button does to the device under the page.
     Middle middle() const {
-        if (under == nullptr) return Middle::Pause;
-        if (under->isStreaming()) return Middle::Stop;
-        return under->isPaused ? Middle::Resume : Middle::Pause;
+        return under == nullptr ? Middle::Pause : middleOver(*under);
     }
 
     ui::MenuRow row(int index) const {
@@ -64,6 +62,9 @@ struct PageView {
                          .unit = under->getLeftEncoderUnit()};
         }
         look.footer = footer(page, middle(), select);
+        if (under != nullptr) {
+            look.footer.middleTone = middleTone(middle(), under->isStill());
+        }
         if (standStillAsked) look.footer.middle = standStillFirst(middle());
         look.pressed = pressed;
         return look;

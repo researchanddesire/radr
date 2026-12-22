@@ -5,28 +5,23 @@
 
 #include <ArduinoJson.h>
 #include <algorithm>
-#include <components/DynamicText.h>
-#include <components/EncoderDial.h>
-#include <components/ForceGauge.h>
 #include <components/Icons.h>
-#include <components/LinearRailGraph.h>
-#include <components/TextButton.h>
 #include <constants/Colors.h>
 #include <constants/Strings.h>
 #include <esp_wifi.h>
 #include <memory>
+#include <pages/controller.h>
 #include <pages/genericPages.h>
-#include <pages/mainMenuView.h>
 #include <services/leds.h>
 #include <services/leftEncoderMonitor.h>
 #include <structs/SettingPercents.h>
 
 #include "../../device.h"
-#include "control_footer_layout.h"
 #include "force_gauge_logic.h"
 #include "ossm_command_logic.h"
 #include "ossm_link_pairing.h"
 #include "ossm_mode_follow_logic.h"
+#include "ossm_play_look.h"
 #include "ossm_rad_ble.h"
 #include "ossm_screen_label_logic.h"
 #include "ossm_state.h"
@@ -50,20 +45,11 @@
 #define OSSM_CHARACTERISTIC_UUID_PATTERN_DESCRIPTION \
     "522b443a-4f53-534d-3010-420badbabe69"
 
-static_assert(control_footer::kScreenWidth == Display::WIDTH,
-              "the control screens' footer is laid out for this screen");
-
 class OSSM : public Device {
   public:
     SettingPercents settings;
+    // The setting the right knob turns, as an index into rightSettings().
     int rightFocusedIndex = 0;
-    int leftFocusedIndex = 0;
-    // What the control screen shows over its stroke bar (DynamicText keeps
-    // a reference): the pattern, a mode name or "Paused".
-    std::string patternName = DEFAULT_OSSM_PATTERN_NAME;
-    // The pattern the OSSM plays, as its pattern list names it. Stroke
-    // Engine and Warm Up Mode show it through playLabel().
-    std::string playingPattern = DEFAULT_OSSM_PATTERN_NAME;
     bool isFirstConnect = true;
 
     // WarmUp is Stroke Engine entered with go:warmUp: same controls and OSSM
@@ -83,41 +69,9 @@ class OSSM : public Device {
     // The OSSM's live force reading for the force gauge, 0-100 on the Force
     // Limit's scale; negative until the OSSM sends one (it needs an OSSM HAT
     // and firmware with the gauge). Written by the BLE notification
-    // callback, read by ForceGauge.
+    // callback, read by playLook().
     std::shared_ptr<std::atomic<int>> forceLoad =
         std::make_shared<std::atomic<int>>(-1);
-
-    // The settings the right dial can adjust. EncoderDial orders its
-    // parameters by name, so this is also the order of the tabs and of
-    // rightFocusedIndex: Depth, Force Limit, Sens., Stroke. rightSettings()
-    // gives the ones on the current control screen.
-    using RightSetting = ossm_screen_label::RightSetting;
-    struct RightSettingInfo {
-        const char *dialLabel;
-        const char *tabLabel;
-        uint16_t color;
-        float SettingPercents::*value;
-    };
-    static constexpr RightSettingInfo RIGHT_SETTINGS[] = {
-        {"Depth", "Depth", Colors::depth, &SettingPercents::depth},
-        {"Force Limit", "Force", Colors::force, &SettingPercents::force},
-        {"Sens.", "Sensation", Colors::sensation, &SettingPercents::sensation},
-        {"Stroke", "Stroke", Colors::stroke, &SettingPercents::stroke},
-    };
-
-    // Reference to the pattern name display component for color control
-    DynamicText *patternNameDisplay = nullptr;
-
-    // Reference to the pause button for dynamic text/color changes
-    TextButton *pauseStopButton = nullptr;
-
-    // References to the tab buttons for dynamic styling, in rightSettings()
-    // order (null on a screen without tabs)
-    TextButton *rightTabs[4] = {};
-
-    // References to encoder dials for dynamic arc coloring
-    EncoderDial *leftEncoderDial = nullptr;
-    EncoderDial *rightEncoderDial = nullptr;
 
     // RAD BLE client for the machine settings pages
     std::shared_ptr<OssmRadBle> radBle = std::make_shared<OssmRadBle>();
@@ -157,7 +111,7 @@ class OSSM : public Device {
 
     ~OSSM() override { radBle->detach(); }
 
-    const char *getName() override { return "OSSM"; }
+    const char *getName() const override { return "OSSM"; }
 
     // onConnect() only talks BLE (state, patterns, pairing, Wi-Fi config
     // from RAM), so the connection task can use a PSRAM stack.
@@ -206,69 +160,28 @@ class OSSM : public Device {
             info.getSecKeySize());
     }
 
-    void drawControls() override {
-        if (streaming) {
-            drawStreamingControls();
-            return;
-        }
-        if (operationMode == OssmMode::SimplePenetration) {
-            drawSimplePenetrationControls();
-            return;
-        }
+    void openControls() override {
         rightEncoder.setBoundaries(0, 100);
         rightEncoder.setAcceleration(50);
-
         RightSetting shown[4];
         if (rightFocusedIndex >= rightSettings(shown)) rightFocusedIndex = 0;
-
         syncRightEncoder();
-
-        drawRightTabs();
-
-        // Bottom bumpers - positioned with margin to prevent border cutoff
-        draw<TextButton>(MENU_STRING, pins::BTN_UNDER_L, control_footer::kLeftX,
-                         Display::HEIGHT - 30, control_footer::kSideWidth);
-        draw<TextButton>("Patterns", pins::BTN_UNDER_R, control_footer::kRightX,
-                         Display::HEIGHT - 30, control_footer::kSideWidth);
-
-        pauseStopButton = draw<TextButton>(
-            "Pause", pins::BTN_UNDER_C, control_footer::kMiddleX,
-            Display::HEIGHT - 30, control_footer::kMiddleWidth);
-
-        draw<LinearRailGraph>(&this->settings.stroke, &this->settings.depth, -1,
-                              Display::PageHeight - 30, Display::WIDTH - 20,
-                              20);
-
-        patternNameDisplay =
-            draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
-
-        drawForceGauge();
-
-        // Create a left encoder dial with Speed parameter
-        std::map<String, float *> leftParams = {
-            {"Speed", &this->settings.speed}};
-        leftEncoderDial = draw<EncoderDial>(EncoderDial::Props{
-            .encoder = &leftEncoder,
-            .parameters = leftParams,
-            .focusedIndex = &this->leftFocusedIndex,
-            .x = 0 + 5,
-            .y = (int16_t)(Display::PageY +
-                           35),      // Both dials aligned 10px lower
-            .mapToLeftLed = true,  // Map to left LED
-            .writer = knob::Writer::Device});  // setSpeed
-
-        // Set the left encoder dial color to purple (always active since it
-        // only has one parameter)
-        if (leftEncoderDial) {
-            std::vector<uint16_t> leftColors = {
-                Colors::speed};  // Purple for Speed
-            leftEncoderDial->setParameterColors(leftColors);
-        }
-
-        // Create a right encoder dial with all parameters, its colors
-        // matching the tabs
-        drawRightDial((int16_t)(DISPLAY_WIDTH - 90 - 5));
         showPauseState();  // a pause lasts while the menu is open
+    }
+
+    ui::PlayLook playLook() const override {
+        return ossm_play::look(
+            {.settings = settings,
+             .streaming = streaming,
+             .simplePenetration = isInSimplePenetrationMode(),
+             .warmUp = operationMode == OssmMode::WarmUp,
+             .hasHat = hasHat,
+             .paused = isPaused,
+             .still = isStill(),
+             .pattern = playedPattern(),
+             .hasPatterns = !menu.empty(),
+             .focused = rightFocusedIndex,
+             .forceLoad = forceLoad->load()});
     }
 
     // Takes the settings the OSSM is using from its state characteristic.
@@ -354,8 +267,6 @@ class OSSM : public Device {
                     menuItem.metaIndex = idx;
                     this->menu.push_back(menuItem);
                 }
-
-                updatePatternNameFromState();
             });
 
             setMiddleLed(Colors::white, 50);
@@ -467,27 +378,13 @@ class OSSM : public Device {
         showPauseState();
     }
 
-    // The middle light, the name over the stroke bar and the middle button.
-    // The menus over the running OSSM have only the light.
+    // The middle light: red while paused, on the control screens and in the
+    // menus over them.
     void showPauseState() {
         if (isPaused) {
             setMiddleLed(Colors::red, 255);
-            patternName = "Paused";
         } else {
             setMiddleLed(Colors::white, 50);
-            updatePatternNameFromState();
-        }
-
-        if (displayObjects.empty()) return;
-        if (patternNameDisplay) {
-            patternNameDisplay->setColor(isPaused ? Colors::red
-                                                  : Colors::textUnfocused);
-        }
-        if (pauseStopButton) {
-            pauseStopButton->setText(isPaused ? RESUME_STRING : PAUSE_STRING);
-            pauseStopButton->setColors(
-                isPaused ? Colors::resumeFill : Colors::textBackground,
-                isPaused ? Colors::resumeLabel : Colors::buttonLabel);
         }
     }
 
@@ -583,8 +480,10 @@ class OSSM : public Device {
         requestMode("warmUp");
     }
 
+    // The right knob starts on Stroke, also when there is a force limit.
     void enterSimplePenetrationMode() override {
         operationMode = OssmMode::SimplePenetration;
+        rightFocusedIndex = 0;
         requestMode("simplePenetration");
     }
 
@@ -636,14 +535,6 @@ class OSSM : public Device {
                                                     radBle->machineSettings());
     }
 
-    void onDisplayObjectsCleared() override {
-        patternNameDisplay = nullptr;
-        pauseStopButton = nullptr;
-        for (TextButton *&tab : rightTabs) tab = nullptr;
-        leftEncoderDial = nullptr;
-        rightEncoderDial = nullptr;
-    }
-
     bool readControlSetting(const String &name, float &value) const override {
         if (name == "speed") value = settings.speed;
         else if (name == "stroke") value = settings.stroke;
@@ -676,7 +567,7 @@ class OSSM : public Device {
         } else {
             return false;
         }
-        if (!displayObjects.empty()) syncRightEncoder();
+        if (isControlScreenOpen()) syncRightEncoder();
         return sent;
     }
 
@@ -686,12 +577,13 @@ class OSSM : public Device {
     }
 
     // Helper functions.
-    // Each setter reads and clears its dial's moved flag on every call, and
+    // Each setter reads and clears its knob's moved flag on every call, and
     // sends only what ossm_command::shouldWriteSetting allows: a new whole
-    // percent, or the same one turned against the dial's end stop (radr#134).
-    // `settings` holds what the OSSM was last sent, or reported itself, so on
-    // the control screens only the setters write it from a dial
-    // (knob::Writer::Device).
+    // percent, or the same one turned against the knob's end stop (radr#134).
+    // `settings` holds what the OSSM was last sent, or reported itself. Only
+    // the setters write it from a knob, and the control screen only shows it:
+    // when the screen wrote it too and came first, the new value looked sent
+    // and never was (rad-app#3554).
     bool setSpeed(int speed) {
         if (!ossm_command::shouldWriteSetting(speed, settings.speed,
                                               hasLeftEncoderChanged(true))) {
@@ -752,27 +644,34 @@ class OSSM : public Device {
     // metaIndex of `menu`. False for one that is not in its pattern list.
     bool setPattern(int pattern) {
         if (pattern == static_cast<int>(settings.pattern)) return true;
-        const auto item = std::find_if(
-            menu.begin(), menu.end(), [pattern](const MenuItem &candidate) {
-                return candidate.metaIndex == pattern;
-            });
-        if (item == menu.end()) {
+        if (nameOfPattern(pattern) == nullptr) {
             ESP_LOGW(TAG, "No pattern %d", pattern);
             return false;
         }
         settings.pattern = static_cast<StrokePatterns>(pattern);
-        playingPattern = item->name;
-        if (!isPaused) {
-            patternName = playLabel();
-            if (patternNameDisplay) {
-                patternNameDisplay->setColor(Colors::textForeground);
-            }
-        }
         return send("command", ossm_command::set(ossm_command::Setting::Pattern,
                                                  pattern));
     }
 
-    // The settings on the right dial of the current control screen, in
+    // A pattern's name in the OSSM's list, null when it is not there.
+    const char *nameOfPattern(int pattern) const {
+        for (const MenuItem &item : menu) {
+            if (item.metaIndex == pattern) return item.name.c_str();
+        }
+        return nullptr;
+    }
+
+    // The pattern the OSSM plays. Without its list (an OSSM that did not
+    // answer) only the first one has a name.
+    const char *playedPattern() const {
+        const int pattern = static_cast<int>(settings.pattern);
+        if (const char *name = nameOfPattern(pattern)) return name;
+        return pattern == 0 ? DEFAULT_OSSM_PATTERN_NAME : EMPTY_STRING;
+    }
+
+    using RightSetting = ossm_screen_label::RightSetting;
+
+    // The settings of the right knob on the current control screen, in
     // RightSetting order; returns how many (at least one). See
     // ossm_screen_label::rightSettings.
     int rightSettings(RightSetting shown[4]) const {
@@ -781,29 +680,25 @@ class OSSM : public Device {
             shown);
     }
 
-    // The setting the right dial is on.
+    // The setting the right knob turns.
     RightSetting focusedRightSetting() const {
         RightSetting shown[4];
         const int count = rightSettings(shown);
         return shown[constrain(rightFocusedIndex, 0, count - 1)];
     }
 
-    static const RightSettingInfo &rightInfo(RightSetting setting) {
-        return RIGHT_SETTINGS[static_cast<uint8_t>(setting)];
-    }
-
-    // The dials take the whole percent the setters compare with, so a
+    // The knob takes the whole percent the setters compare with, so a
     // setting read from the OSSM as a fraction is not written back on entry.
     void syncRightEncoder() {
         rightEncoder.setEncoderValue(ossm_command::wholePercent(
-            settings.*rightInfo(focusedRightSetting()).value));
+            settings.*ossm_play::rightInfo(focusedRightSetting()).value));
     };
 
     void onLeftBumperClick() override { stepRightSetting(-1); }
 
     void onRightBumperClick() override { stepRightSetting(1); }
 
-    // Moves the right dial to the previous (-1) or next (1) setting.
+    // Moves the right knob to the previous (-1) or next (1) setting.
     void stepRightSetting(int step) {
         RightSetting shown[4];
         const int count = rightSettings(shown);
@@ -811,8 +706,6 @@ class OSSM : public Device {
         rightFocusedIndex =
             (rightFocusedIndex + count + step) % count;  // Safe wrap
         syncRightEncoder();
-        updateTabAppearance();
-        updateEncoderDialColors();
     }
 
     void onRightEncoderChange(int value) override {
@@ -1118,106 +1011,6 @@ class OSSM : public Device {
         return WifiShare::Sent;
     }
 
-    void drawSimplePenetrationControls() {
-        rightEncoder.setBoundaries(0, 100);
-        rightEncoder.setAcceleration(50);
-
-        // Bottom buttons — Menu (left), Pause/Resume (center)
-        draw<TextButton>(MENU_STRING, pins::BTN_UNDER_L, control_footer::kLeftX,
-                         Display::HEIGHT - 30, control_footer::kSideWidth);
-        pauseStopButton = draw<TextButton>(
-            "Pause", pins::BTN_UNDER_C, control_footer::kMiddleX,
-            Display::HEIGHT - 30, control_footer::kMiddleWidth);
-
-        // LinearRailGraph — stroke visualization (depth fixed at 100 for full
-        // range)
-        settings.depth = 100;
-        draw<LinearRailGraph>(&this->settings.stroke, &this->settings.depth, -1,
-                              Display::PageHeight - 30, Display::WIDTH - 20,
-                              20);
-
-        // Mode label (must use member variable — DynamicText stores a
-        // reference), set by showPauseState below.
-        patternNameDisplay =
-            draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
-
-        drawForceGauge();
-
-        // Left encoder dial — Speed (purple)
-        std::map<String, float *> leftParams = {
-            {"Speed", &this->settings.speed}};
-        leftEncoderDial = draw<EncoderDial>(
-            EncoderDial::Props{.encoder = &leftEncoder,
-                               .parameters = leftParams,
-                               .focusedIndex = &this->leftFocusedIndex,
-                               .x = 0 + 5,
-                               .y = (int16_t)(Display::PageY + 35),
-                               .mapToLeftLed = true,
-                               .writer = knob::Writer::Device});  // setSpeed
-
-        if (leftEncoderDial) {
-            std::vector<uint16_t> leftColors = {Colors::speed};
-            leftEncoderDial->setParameterColors(leftColors);
-        }
-
-        // Right encoder dial — Stroke (green), which stays the focused one.
-        // An OSSM with an OSSM HAT adds Force Limit, and tabs to reach it.
-        RightSetting shown[4];
-        const int count = rightSettings(shown);
-        rightFocusedIndex = count - 1;
-        syncRightEncoder();
-        if (count > 1) drawRightTabs();
-        drawRightDial((int16_t)(DISPLAY_WIDTH - 90 - 5));
-
-        showPauseState();
-    }
-
-    // Streaming has nothing to adjust on the remote except the force limit,
-    // so this screen exists only for an OSSM with an OSSM HAT (drawStreaming
-    // in state/actions.hpp shows the text page otherwise).
-    void drawStreamingControls() {
-        rightEncoder.setBoundaries(0, 100);
-        rightEncoder.setAcceleration(50);
-
-        rightFocusedIndex = 0;
-        syncRightEncoder();
-
-        draw<TextButton>(MENU_STRING, pins::BTN_UNDER_L, control_footer::kLeftX,
-                         Display::HEIGHT - 30, control_footer::kSideWidth);
-
-        // Stop: the middle button, pressed or held, stops the OSSM
-        // (streaming_stop, rad-app#3392).
-        draw<TextButton>(STREAMING_STOP_BUTTON, pins::BTN_UNDER_C,
-                         control_footer::kMiddleX, Display::HEIGHT - 30,
-                         control_footer::kMiddleWidth);
-
-        // Mode label (must use member variable — DynamicText stores a
-        // reference). The remote cannot see whether positions arrive, so it
-        // names the mode only.
-        patternName = ossm_screen_label::kStreaming;
-        patternNameDisplay =
-            draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
-
-        // Where the other screens show the stroke on the rail.
-        if (hasHat) {
-            draw<ForceGauge>(forceLoad, &this->settings.force, (int16_t)10,
-                             (int16_t)(Display::PageHeight - 19),
-                             (int16_t)(Display::WIDTH - 20), (int16_t)14);
-        }
-
-        drawRightDial(-1);  // centered: there is no speed dial beside it
-    }
-
-    // The force gauge between the two dials, one pixel per percent. Only an
-    // OSSM with an OSSM HAT has a force reading.
-    void drawForceGauge() {
-        if (!hasHat) return;
-        draw<ForceGauge>(forceLoad, &this->settings.force,
-                         (int16_t)(DISPLAY_WIDTH / 2 - 51),
-                         (int16_t)(Display::PageY + 74), (int16_t)102,
-                         (int16_t)14);
-    }
-
     // Asks the OSSM for its status notifications, which carry the live force
     // reading ("forceLoad") when it has an OSSM HAT. Not asked of an OSSM
     // without one, so nothing changes on that link. OSSM firmware from
@@ -1273,125 +1066,6 @@ class OSSM : public Device {
             forceLoad->load() < 0) {
             forceLoad->store(force_gauge::clampPercent(value));
         }
-    }
-
-    // One tab per right dial setting across the top of the page, and the
-    // shoulder buttons that move between them.
-    void drawRightTabs() {
-        const int16_t tabY =
-            Display::StatusbarHeight;  // Position near top without padding
-        const int16_t tabHeight = 24;
-        RightSetting shown[4];
-        const int count = rightSettings(shown);
-        const int16_t tabWidth = DISPLAY_WIDTH / count;
-
-        for (int i = 0; i < count; i++) {
-            const char *label = rightInfo(shown[i]).tabLabel;
-            // Four tabs are too narrow for "Sensation" in the tab font.
-            if (count > 3 && shown[i] == RightSetting::Sensation) {
-                label = rightInfo(shown[i]).dialLabel;
-            }
-            rightTabs[i] = draw<TextButton>(label, TEXT_BUTTON_NO_PIN, i * tabWidth, tabY,
-                                            tabWidth, tabHeight);
-        }
-
-        // Update tab appearance based on current focus
-        updateTabAppearance();
-
-        // Top bumpers - positioned intentionally with negative margin to square
-        // off with screen edge
-        draw<TextButton>("<<", pins::BTN_L_SHOULDER, -5, -5);
-        draw<TextButton>(">>", pins::BTN_R_SHOULDER, DISPLAY_WIDTH - 65, -5);
-    }
-
-    // The right encoder dial with every setting of this screen, the focused
-    // arc in its tab color. x = -1 centers it.
-    void drawRightDial(int16_t x) {
-        RightSetting shown[4];
-        const int count = rightSettings(shown);
-        std::map<String, float *> rightParams;
-        for (int i = 0; i < count; i++) {
-            const RightSettingInfo &setting = rightInfo(shown[i]);
-            rightParams[setting.dialLabel] = &(settings.*setting.value);
-        }
-        rightEncoderDial = draw<EncoderDial>(EncoderDial::Props{
-            .encoder = &rightEncoder,
-            .parameters = rightParams,
-            .focusedIndex = &this->rightFocusedIndex,
-            .x = x,
-            .y = (int16_t)(Display::PageY +
-                           35),  // Both dials aligned 10px lower
-            .mapToRightLed = true,  // Map to right LED
-            .offAtMax = rightInfo(RightSetting::Force).dialLabel,
-            .writer = knob::Writer::Device});  // onRightEncoderChange
-        updateEncoderDialColors();
-    }
-
-    void updatePatternNameFromState() {
-        // Simple Penetration and Streaming name their mode: the pattern the
-        // OSSM keeps for Stroke Engine is not what they play (rad-app#3391).
-        if (const char *mode = ossm_screen_label::modeName(
-                streaming, operationMode == OssmMode::SimplePenetration)) {
-            patternName = mode;
-            return;
-        }
-
-        // Find the pattern name that corresponds to the current pattern from
-        // BLE state
-        for (const auto &menuItem : menu) {
-            if (menuItem.metaIndex == static_cast<int>(settings.pattern)) {
-                playingPattern = menuItem.name;
-                patternName = playLabel();
-                return;
-            }
-        }
-
-        // If no match found, keep the last pattern known (Warm Up Mode still
-        // names itself)
-        ESP_LOGW(TAG, "Could not find pattern name for pattern index: %d",
-                 static_cast<int>(settings.pattern));
-        patternName = playLabel();
-    }
-
-    // The name Stroke Engine and Warm Up Mode show for playingPattern.
-    std::string playLabel() const {
-        return ossm_screen_label::playLabel(operationMode == OssmMode::WarmUp,
-                                            playingPattern);
-    }
-
-    void updateTabAppearance() {
-        RightSetting shown[4];
-        const int count = rightSettings(shown);
-        for (int i = 0; i < count; i++) {
-            if (!rightTabs[i]) continue;
-            if (i == rightFocusedIndex) {
-                // Active: the setting's color with a black label (white
-                // on it was 2.0:1 to 4.3:1, rad-app#3395)
-                rightTabs[i]->setColors(rightInfo(shown[i]).color,
-                                        Colors::litTabLabel);
-            } else {
-                // Inactive: a dark tab with a readable label (black on it
-                // was 1.1:1, rad-app#3385)
-                rightTabs[i]->setColors(Colors::disabled,
-                                        Colors::textUnfocused);
-            }
-        }
-    }
-
-    void updateEncoderDialColors() {
-        if (!rightEncoderDial) return;
-
-        // All arcs default to white; the active parameter's arc takes the
-        // color of its tab
-        RightSetting shown[4];
-        const int count = rightSettings(shown);
-        std::vector<uint16_t> arcColors(count, ST77XX_WHITE);
-        if (rightFocusedIndex >= 0 && rightFocusedIndex < count) {
-            arcColors[rightFocusedIndex] =
-                rightInfo(shown[rightFocusedIndex]).color;
-        }
-
-        rightEncoderDial->setParameterColors(arcColors);
     }
 };
 

@@ -14,13 +14,13 @@
 #include <cstring>
 #include <memory>
 
-#include "components/EncoderDial.h"
-#include "components/LinearRailGraph.h"
 #include "constants/Sizes.h"
+#include "pages/controlView.h"
 #include "pages/displayUtils.h"
 #include "services/benchButtons.h"
 #include "services/display.h"
 #include "services/encoder.h"
+#include "ui/playPage.h"
 
 namespace benchMeasure {
 namespace {
@@ -179,30 +179,33 @@ void fullScreens() {
         1e6f * kScreens / (esp_timer_get_time() - startUs));
 }
 
-// The objects of the Stroke Engine screen, turned without a device.
-void dials() {
+// The Stroke Engine screen while the speed goes up, without a device.
+void playPage() {
     constexpr int kSteps = 60;
-    float speed = 0, stroke = 40, depth = 60, sensation = 50;
-    int single = 0, focused = 0;
-    EncoderDial left(EncoderDial::Props{.encoder = &leftEncoder,
-                                        .parameters = {{"Speed", &speed}},
-                                        .focusedIndex = &single,
-                                        .x = 0,
-                                        .y = Display::PageY + 35});
-    EncoderDial right(EncoderDial::Props{.encoder = &leftEncoder,
-                                         .parameters = {{"Depth", &depth},
-                                                        {"Sens", &sensation},
-                                                        {"Stroke", &stroke}},
-                                         .focusedIndex = &focused,
-                                         .x = Display::WIDTH - 90,
-                                         .y = Display::PageY + 35});
-    LinearRailGraph rail(&stroke, &depth);
-    DisplayObject* objects[] = {&left, &right, &rail};
+    ui::PlayLook look;
+    look.knob = {.name = "Speed", .value = 20, .unit = "%"};
+    look.mode = "STROKE ENGINE";
+    look.name = "Simple Stroke";
+    look.settings = {{{.name = "Depth", .value = 60, .color = Colors::depth},
+                      {.name = "Stroke", .value = 40, .color = Colors::stroke},
+                      {.name = "Sensation",
+                       .value = 50,
+                       .color = Colors::sensation}}};
+    look.settingCount = 3;
+    look.rail = {.shown = true, .stroke = 40, .depth = 60};
+    look.footer =
+        control_screen::footer(main_menu::Middle::Pause, false, true);
 
-    const long home = leftEncoder.readEncoder();
+    ui::PlayPage page;
+    const auto draw = [&page, &look] {
+        const int64_t start = esp_timer_get_time();
+        xSemaphoreTake(displayMutex, portMAX_DELAY);
+        page.paint(tft, look);
+        xSemaphoreGive(displayMutex);
+        return esp_timer_get_time() - start;
+    };
     clearPage();
-    leftEncoder.setEncoderValue(20);
-    for (DisplayObject* object : objects) object->tick();
+    draw();
     tft.endPage();
     waitPanel();
 
@@ -210,10 +213,8 @@ void dials() {
     const int64_t startUs = esp_timer_get_time();
     int64_t drawUs = 0, worstUs = 0;
     for (int i = 0; i < kSteps; ++i) {
-        leftEncoder.setEncoderValue(21 + i);
-        const int64_t drawStart = esp_timer_get_time();
-        for (DisplayObject* object : objects) object->tick();
-        const int64_t took = esp_timer_get_time() - drawStart;
+        ++look.knob.value;
+        const int64_t took = draw();
         drawUs += took;
         worstUs = std::max(worstUs, took);
         waitPanel();
@@ -227,7 +228,6 @@ void dials() {
         1e6f * kSteps / (esp_timer_get_time() - startUs),
         1.0f * (end.windows - start.windows) / kSteps,
         1.0f * (end.pixels - start.pixels) / kSteps);
-    leftEncoder.setEncoderValue(home);
 }
 
 const char* argument(const char* text, const char* name) {
@@ -253,7 +253,7 @@ bool command(const char* text) {
         page(button);
     } else if (argument(text, "bench-draw")) {
         fullScreens();
-        dials();
+        playPage();
     } else {
         return false;
     }

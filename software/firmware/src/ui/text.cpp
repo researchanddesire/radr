@@ -70,7 +70,8 @@ size_t takeLine(const GFXfont *font, const char *text, int width, char *line) {
     return length;
 }
 
-// Breaks `text` into lines and gives each one to `use`; returns how many.
+// Breaks `text` into lines and gives each one to `use`, with whether text is
+// left that has no line; returns how many.
 template <typename Use>
 int eachLine(const GFXfont *font, const TextBox &box, const char *text,
              Use use) {
@@ -78,15 +79,30 @@ int eachLine(const GFXfont *font, const TextBox &box, const char *text,
     int lines = 0;
     while (*text != '\0' && lines < box.maxLines) {
         const size_t length = takeLine(font, text, box.width, line);
-        use(lines, line);
-        ++lines;
         // An empty line comes from \n; a line of nothing at all would never
         // end the loop.
-        if (length == 0 && *text != '\n' && *text != ' ') break;
+        const bool stuck = length == 0 && *text != '\n' && *text != ' ';
         text += length;
         if (*text == '\n' || *text == ' ') ++text;
+        ++lines;
+        const bool last = stuck || lines == box.maxLines;
+        use(lines - 1, line, last && *text != '\0');
+        if (stuck) break;
     }
     return lines;
+}
+
+// The longest start of `text` that fits `width` with "..." after it.
+void printCut(Adafruit_GFX &gfx, const GFXfont *font, int x, int y, int width,
+              const char *text) {
+    static constexpr char kDots[] = "...";
+    char line[kMaxLine + sizeof(kDots)];
+    size_t length = strnlen(text, kMaxLine);
+    memcpy(line, text, length);
+    do {
+        memcpy(line + length, kDots, sizeof(kDots));
+    } while (measure(font, line).width > width && length-- > 0);
+    printAt(gfx, font, x, y, line);
 }
 
 }  // namespace
@@ -112,29 +128,28 @@ void textWithin(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color, int x,
     gfx.setTextColor(color);
     if (measure(font, text).width <= width) {
         printAt(gfx, font, x, y, text);
-        return;
+    } else {
+        printCut(gfx, font, x, y, width, text);
     }
-    static constexpr char kDots[] = "...";
-    char line[kMaxLine + sizeof(kDots)];
-    size_t length = strnlen(text, kMaxLine);
-    memcpy(line, text, length);
-    do {
-        memcpy(line + length, kDots, sizeof(kDots));
-    } while (measure(font, line).width > width && length-- > 0);
-    printAt(gfx, font, x, y, line);
 }
 
 int wrappedText(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color,
                 const TextBox &box, const char *text) {
     gfx.setFont(font);
     gfx.setTextColor(color);
-    return eachLine(font, box, text, [&](int index, const char *line) {
-        printAt(gfx, font, box.x, box.y + index * box.lineHeight, line);
-    });
+    return eachLine(
+        font, box, text, [&](int index, const char *line, bool cut) {
+            const int y = box.y + index * box.lineHeight;
+            if (cut) {
+                printCut(gfx, font, box.x, y, box.width, line);
+            } else {
+                printAt(gfx, font, box.x, y, line);
+            }
+        });
 }
 
 int wrappedLines(const GFXfont *font, const TextBox &box, const char *text) {
-    return eachLine(font, box, text, [](int, const char *) {});
+    return eachLine(font, box, text, [](int, const char *, bool) {});
 }
 
 }  // namespace ui

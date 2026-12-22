@@ -205,6 +205,17 @@ void test_a_menu_over_a_running_device_can_pause_it() {
     TEST_ASSERT_FALSE(overDevice(Page::Devices));
 }
 
+// Its colour says what a press does: red only while the device may move, green
+// to start it again.
+void test_the_middle_button_is_red_while_the_device_may_move() {
+    TEST_ASSERT_TRUE(middleTone(Middle::Pause, false) == ui::Tone::Stop);
+    TEST_ASSERT_TRUE(middleTone(Middle::Pause, true) == ui::Tone::Plain);
+    TEST_ASSERT_TRUE(middleTone(Middle::Stop, false) == ui::Tone::Stop);
+    for (const bool still : {false, true}) {
+        TEST_ASSERT_TRUE(middleTone(Middle::Resume, still) == ui::Tone::Go);
+    }
+}
+
 // Machine Setup over an OSSM that moves: the button that stops it says so.
 void test_machine_setup_names_the_button_to_press_first() {
     TEST_ASSERT_EQUAL_STRING("Pause First", standStillFirst(Middle::Pause));
@@ -226,6 +237,7 @@ int main(int, char **) {
     RUN_TEST(test_knob_covers_every_item);
     RUN_TEST(test_labels_of_the_menus);
     RUN_TEST(test_a_menu_over_a_running_device_can_pause_it);
+    RUN_TEST(test_the_middle_button_is_red_while_the_device_may_move);
     RUN_TEST(test_machine_setup_names_the_button_to_press_first);
     return UNITY_END();
 }

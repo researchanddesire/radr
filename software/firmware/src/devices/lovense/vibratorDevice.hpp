@@ -3,16 +3,13 @@
 
 #include <Arduino.h>
 
-#include <components/EncoderDial.h>
-#include <components/TextButton.h>
 #include <constants/Colors.h>
-#include <constants/Strings.h>
 #include <devices/device.h>
+#include <pages/controlView.h>
 
 #include "services/encoder.h"
 #include "services/leds.h"
 #include "stopVibration.h"
-#include "ui/footer.h"
 
 // A toy with one strength of vibration, on the left knob. Its screen, pause
 // and stop are the same for every such toy; a class for one of them only
@@ -23,9 +20,8 @@ class VibratorDevice : public Device {
 
     static constexpr int kMaxStrength = 16;
 
-    // The strength the toy was sent last. The dial shows it.
+    // The strength the toy was sent last. The screen shows it.
     float vibrateIntensity = 0;
-    int leftFocusedIndex = 0;
 
     virtual bool setVibrate(int intensity) = 0;
 
@@ -97,44 +93,24 @@ class VibratorDevice : public Device {
         return "Vibrate";
     }
 
-    void drawControls() override {
-        std::map<String, float *> leftParams = {
-            {getLeftEncoderParameterName(), &vibrateIntensity}};
-        draw<EncoderDial>(
-            EncoderDial::Props{.encoder = &leftEncoder,
-                               .parameters = leftParams,
-                               .focusedIndex = &leftFocusedIndex,
-                               .minValue = 0,
-                               .maxValue = kMaxStrength,
-                               .writer = knob::Writer::Device});
-
-        // Holding the middle button stops the toy and leaves the screen.
-        const ui::FooterBoxes boxes =
-            ui::footerBoxes({MENU_STRING, PAUSE_STRING, ""});
-        draw<TextButton>(MENU_STRING, pins::BTN_UNDER_L, boxes.left);
-        pauseButton =
-            draw<TextButton>(PAUSE_STRING, pins::BTN_UNDER_C, boxes.middle);
+    void openControls() override {
         showPauseState();  // a pause lasts while the menu is open
     }
 
-    void onDisplayObjectsCleared() override { pauseButton = nullptr; }
+    // Holding the middle button stops the toy and leaves the screen.
+    ui::PlayLook playLook() const override {
+        return control_screen::toyLook(*this, kMaxStrength);
+    }
 
   private:
-    TextButton *pauseButton = nullptr;
-
-    // The middle light and the middle button. The menu over the running toy
-    // has only the light.
+    // The middle light: red while paused, on the toy's screen and in the menu
+    // over it.
     void showPauseState() {
         if (isPaused) {
             setMiddleLed(Colors::red, 255);
         } else {
             setMiddleLed(Colors::white, 50);
         }
-        if (displayObjects.empty() || pauseButton == nullptr) return;
-        pauseButton->setText(isPaused ? RESUME_STRING : PAUSE_STRING);
-        pauseButton->setColors(
-            isPaused ? Colors::resumeFill : Colors::textBackground,
-            isPaused ? Colors::resumeLabel : Colors::buttonLabel);
     }
 };
 

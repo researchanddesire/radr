@@ -20,11 +20,26 @@ struct FooterBoxes {
 // edge.
 FooterBoxes footerBoxes(const Footer &labels);
 
-// Draws them. A page that is drawn once leaves out `pressed`: a button still
-// held from the page before would stay white for as long as the page shows. A
-// page that follows its buttons draws them again when one changes, or puts a
-// TextButton in each box.
-void footer(Adafruit_GFX &gfx, const Footer &labels,
-            const Pressed &pressed = {});
+// Draws them, for a page that is drawn once.
+void footer(Adafruit_GFX &gfx, const Footer &labels);
+
+// The labels of a page that follows its buttons and its device. Drawn again,
+// it paints only what changed. Make a new one for a page that was cleared.
+//
+// A page that is drawn once must not use it: a button still held from the page
+// before would stay white for as long as the page shows.
+class FooterBar {
+  public:
+    void paint(Adafruit_GFX &gfx, const Footer &labels, const Pressed &pressed);
+    // Whether the labels on the screen look like this already.
+    bool shows(const Footer &labels, const Pressed &pressed) const {
+        return !empty_ && labels == labels_ && pressed == pressed_;
+    }
+
+  private:
+    Footer labels_;
+    Pressed pressed_;
+    bool empty_ = true;
+};
 
 }  // namespace ui
