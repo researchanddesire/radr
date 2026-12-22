@@ -6,6 +6,7 @@
 #endif
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 
@@ -18,6 +19,7 @@
 #include "components/LinearRailGraph.h"
 #include "constants/Sizes.h"
 #include "pages/displayUtils.h"
+#include "pins.h"
 #include "services/benchButtons.h"
 #include "services/display.h"
 #include "services/encoder.h"
@@ -135,6 +137,18 @@ void fps(uint32_t seconds) {
     rightEncoder.setEncoderValue(home);
 }
 
+// Until nothing new was shown for a while after `since`: the page stands.
+// When its last picture did, in ms after `since`; -1 when nothing changed.
+int whenShown(uint32_t since, uint32_t shownBefore) {
+    while (millis() - since < 3000) {
+        const Panel now = panel();
+        if (now.pictures != shownBefore && millis() - now.lastMs > 300) break;
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    const Panel end = panel();
+    return end.pictures == shownBefore ? -1 : static_cast<int>(end.lastMs - since);
+}
+
 void page(const char* button) {
     char press[24];
     snprintf(press, sizeof(press), "bench-press %s", button);
@@ -143,17 +157,56 @@ void page(const char* button) {
     const uint32_t shown = panel().pictures;
     benchButtons::command(press);
     const uint32_t handled = millis() - start;
-    // The page stands once nothing new was shown for a while.
-    while (millis() - start < 3000) {
-        const Panel now = panel();
-        if (now.pictures != shown && millis() - now.lastMs > 300) break;
-        vTaskDelay(pdMS_TO_TICKS(5));
-    }
-    const Panel end = panel();
+    const int shownMs = whenShown(start, shown);
     Serial.printf("RADR_BENCH page %s handled_ms=%u shown_ms=%d pictures=%u\n",
-                  button, static_cast<unsigned>(handled),
-                  end.pictures == shown ? -1 : static_cast<int>(end.lastMs - start),
-                  static_cast<unsigned>(end.pictures - shown));
+                  button, static_cast<unsigned>(handled), shownMs,
+                  static_cast<unsigned>(panel().pictures - shown));
+}
+
+// Pulls the button's pin to ground, as its contact does, so the press takes the
+// whole way a finger's does. The pin can only pull down (open drain): a finger
+// on the button at the same time does no harm.
+void button(const char* arguments) {
+    struct Contact {
+        const char* name;
+        uint8_t pin;
+    };
+    constexpr Contact kContacts[] = {{"left", pins::BTN_UNDER_L},
+                                     {"middle", pins::BTN_UNDER_C},
+                                     {"right", pins::BTN_UNDER_R},
+                                     {"left-shoulder", pins::BTN_L_SHOULDER},
+                                     {"right-shoulder", pins::BTN_R_SHOULDER}};
+    char name[16] = "";
+    unsigned holdMs = 100;
+    sscanf(arguments, "%15s %u", name, &holdMs);
+    holdMs = std::min(holdMs, 5000u);
+    for (const Contact& contact : kContacts) {
+        if (strcmp(name, contact.name) != 0) continue;
+        const auto pin = static_cast<gpio_num_t>(contact.pin);
+        waitPanel();
+        const uint32_t before = panel().pictures;
+        const uint32_t pressed = millis();
+        gpio_set_level(pin, 0);
+        gpio_set_direction(pin, GPIO_MODE_INPUT_OUTPUT_OD);
+        int litMs = -1;
+        while (millis() - pressed < holdMs) {
+            const Panel now = panel();
+            if (litMs < 0 && now.pictures != before)
+                litMs = static_cast<int>(now.lastMs - pressed);
+            vTaskDelay(1);
+        }
+        const uint32_t held = panel().pictures;
+        const uint32_t released = millis();
+        gpio_set_level(pin, 1);
+        gpio_set_direction(pin, GPIO_MODE_INPUT);
+        const int shownMs = whenShown(released, held);
+        Serial.printf(
+            "RADR_BENCH button %s held_ms=%u lit_ms=%d shown_ms=%d pictures=%u\n",
+            contact.name, static_cast<unsigned>(released - pressed), litMs,
+            shownMs, static_cast<unsigned>(panel().pictures - before));
+        return;
+    }
+    Serial.println("RADR_BENCH button unknown");
 }
 
 void fullScreens() {
@@ -249,8 +302,10 @@ bool command(const char* text) {
         cpu(secondsOf(value, 5));
     } else if (const char* value = argument(text, "bench-fps")) {
         fps(secondsOf(value, 3));
-    } else if (const char* button = argument(text, "bench-page")) {
-        page(button);
+    } else if (const char* which = argument(text, "bench-page")) {
+        page(which);
+    } else if (const char* which = argument(text, "bench-button")) {
+        button(which);
     } else if (argument(text, "bench-draw")) {
         fullScreens();
         dials();

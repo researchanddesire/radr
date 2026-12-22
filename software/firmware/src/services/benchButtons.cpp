@@ -109,6 +109,10 @@ bool command(const char* text) {
         const long position = strtol(value, nullptr, 10);
         rightEncoder.setEncoderValue(position);
         Serial.printf("RADR_BENCH dial %ld\n", position);
+    } else if (const char* value = argument(text, "bench-knob")) {
+        const long position = strtol(value, nullptr, 10);
+        leftEncoder.setEncoderValue(position);
+        Serial.printf("RADR_BENCH knob %ld\n", position);
     } else if (const char* which = argument(text, "bench-press")) {
         press(which);
     } else if (const char* address = argument(text, "bench-pick")) {
