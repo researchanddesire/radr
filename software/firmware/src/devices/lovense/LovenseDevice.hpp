@@ -15,6 +15,7 @@
 #include "lovenseReply.h"
 #include "services/display.h"
 #include "services/encoder.h"
+#include "stopVibration.h"
 
 class LovenseDevice : public Device, public ButtplugIoProtocol {
   public:
@@ -163,9 +164,10 @@ class LovenseDevice : public Device, public ButtplugIoProtocol {
     void onLeftEncoderChange(int value) override { setVibrate(value); }
 
     void onPause() override {
-        setVibrate(0);
-        vTaskDelay(250 / portTICK_PERIOD_MS);
-        setVibrate(0);
+        lovense::stopVibration(
+            leftEncoder, vibrateIntensity,
+            [this](int intensity) { setVibrate(intensity); },
+            []() { vTaskDelay(250 / portTICK_PERIOD_MS); });
     }
 
     const char *getName() override { return "Lovense"; }
