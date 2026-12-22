@@ -287,7 +287,7 @@ namespace ossmSettings {
                                                 : Colors::disabled,
                                             status.canRestart
                                                 ? Colors::buttonLabel
-                                                : Colors::black);
+                                                : Colors::textUnfocused);
                     drawConfirmStatus(status);
                 }
                 restartButton.tick();

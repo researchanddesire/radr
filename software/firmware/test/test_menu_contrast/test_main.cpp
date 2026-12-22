@@ -11,6 +11,8 @@
 // name and the Speed header over the pattern list at 2.8:1. rad-app#3395: the
 // lit setting tab was labelled white on its setting's colour, 2.0:1 to 4.3:1.
 // rad-app#3542: buttons were labelled black on slate grey, 2.8:1.
+// rad-app#3550: Resume was labelled white on bright green, 1.4:1, and a button
+// that cannot be used yet ("Pause First") black on rgb(16 16 16), 1.1:1.
 // These checks hold the menu palette to the WCAG 2.x contrast ratios for text
 // of this size.
 
@@ -62,6 +64,10 @@ constexpr uint16_t OLD_CONTROL_TAB_LABEL = 0x0000;  // Colors::black
 constexpr uint16_t OLD_LIT_TAB_LABEL = 0xffff;  // Colors::white
 // The buttons' label before rad-app#3542.
 constexpr uint16_t OLD_BUTTON_LABEL = 0x0000;  // Colors::black
+// The labels of Resume and of a button that cannot be used yet before
+// rad-app#3550.
+constexpr uint16_t OLD_RESUME_LABEL = 0xffff;    // Colors::white
+constexpr uint16_t OLD_DISABLED_LABEL = 0x0000;  // Colors::black
 
 // The fills of the lit setting tabs, in tab order.
 constexpr uint16_t SETTING_COLOURS[] = {
@@ -170,6 +176,28 @@ void test_button_labels_are_readable() {
              0.05));
 }
 
+void test_resume_label_is_readable() {
+    TEST_ASSERT_TRUE(
+        near(contrast(OLD_RESUME_LABEL, MenuPalette::resumeFill), 1.37, 0.05));
+    TEST_ASSERT_TRUE(
+        near(contrast(MenuPalette::resumeLabel, MenuPalette::resumeFill), 15.3,
+             0.05));
+}
+
+void test_unavailable_button_is_readable_and_looks_off() {
+    // "Pause First" and the blocked Menu, and Restart until it can be used.
+    TEST_ASSERT_TRUE(near(
+        contrast(OLD_DISABLED_LABEL, MenuPalette::inactiveTab), 1.1, 0.05));
+    TEST_ASSERT_TRUE(
+        contrast(MenuPalette::unfocusedText, MenuPalette::inactiveTab) >= 4.5);
+    // The button still looks switched off: its fill hardly leaves the page,
+    // and its label is dimmer than a usable button's.
+    TEST_ASSERT_TRUE(contrast(MenuPalette::inactiveTab, MenuPalette::page) <
+                     1.5);
+    TEST_ASSERT_TRUE(
+        contrast(MenuPalette::buttonLabel, MenuPalette::unfocusedText) >= 3.0);
+}
+
 void test_selected_item_stands_out() {
     // The selected item's text on its bar stays readable...
     TEST_ASSERT_TRUE(
@@ -196,5 +224,7 @@ int main(int, char **) {
     RUN_TEST(test_lit_tab_colours_match_the_captures);
     RUN_TEST(test_lit_tab_labels_are_readable);
     RUN_TEST(test_button_labels_are_readable);
+    RUN_TEST(test_resume_label_is_readable);
+    RUN_TEST(test_unavailable_button_is_readable_and_looks_off);
     return UNITY_END();
 }

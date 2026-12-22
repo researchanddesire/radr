@@ -49,11 +49,16 @@ namespace Colors {
     constexpr int textBackground = MenuPalette::buttonFill;
     constexpr int buttonLabel = MenuPalette::buttonLabel;
 
+    // The Resume button while paused (rad-app#3550).
+    constexpr int resumeFill = MenuPalette::resumeFill;
+    constexpr int resumeLabel = MenuPalette::resumeLabel;
+
     // Unselected menu items, the inactive tab's name and menu placeholders.
     // textBackground (2.8:1 on black) and disabled (1.1:1) are too dark for
     // text there (rad-app#3382), and so is black on a disabled fill: the
     // control screen's inactive setting tabs, its pattern name and the Speed
-    // header over the pattern list use it as well (rad-app#3385).
+    // header over the pattern list use it as well (rad-app#3385), and so do
+    // buttons that cannot be used yet (rad-app#3550).
     constexpr int textUnfocused = MenuPalette::unfocusedText;
 
 }
