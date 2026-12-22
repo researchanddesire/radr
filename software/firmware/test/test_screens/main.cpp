@@ -17,6 +17,7 @@ int main(int, char **) {
     RUN_TEST(test_text_ends_above_the_buttons);
     RUN_TEST(test_update_failed_says_what_to_do_next);
     RUN_TEST(test_share_wifi_says_what_happened);
+    RUN_TEST(test_wifi_setup_pages_fit_beside_the_code);
     RUN_TEST(test_a_status_replaces_the_text_before_it);
     RUN_TEST(test_footer_labels_fit_and_keep_apart);
     RUN_TEST(test_footer_middle_label_is_centred);

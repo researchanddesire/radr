@@ -66,7 +66,9 @@ extern const TextPage ossmSettingsSavingPage;
 
 // Pairing the OSSM with the dashboard
 extern const TextPage ossmPairingConnectingPage;
-extern const TextPage ossmPairingSuccessPage;
+// A pairing that has just finished, and an OSSM that was paired before.
+extern const TextPage ossmPairedPage;
+extern const TextPage ossmAlreadyPairedPage;
 extern const TextPage ossmPairingWifiPage;
 extern const TextPage ossmPairingFailedPage;
 

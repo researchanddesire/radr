@@ -275,7 +275,8 @@ struct ossm_remote_state {
             // OSSM Pairing: the OSSM registers itself with the dashboard on
             // go:pairing; we follow its state characteristic (ossm_state_event).
             "ossm_pairing"_s + on_entry<_> / (drawPage(ossmPairingConnectingPage), resetOssmObserved, startOssmPairing),
-            "ossm_pairing"_s + event<ossm_state_event>[ossmPairingDone<>] = "ossm_pairing_success"_s,
+            // Paired before any code was shown: it was paired already.
+            "ossm_pairing"_s + event<ossm_state_event>[ossmPairingDone<>] / drawPage(ossmAlreadyPairedPage) = "ossm_pairing_success"_s,
             "ossm_pairing"_s + event<ossm_state_event>[ossmPairingFailed<>] / drawOssmPairingFailed = "ossm_pairing_failed"_s,
             "ossm_pairing"_s + event<ossm_state_event>[ossmPairingCodeReady<>] / drawOssmPairingCode = "ossm_pairing_code"_s,
             "ossm_pairing"_s + event<ossm_no_wifi_event>[canShareDeviceWifi && isOnline<ossm_no_wifi_event>] = "ossm_pairing_wifi"_s,
@@ -286,12 +287,11 @@ struct ossm_remote_state {
             "ossm_pairing"_s + event<left_button_pressed> = "main_menu"_s,
             "ossm_pairing"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
-            "ossm_pairing_code"_s + event<ossm_state_event>[ossmPairingDone<>] = "ossm_pairing_success"_s,
+            "ossm_pairing_code"_s + event<ossm_state_event>[ossmPairingDone<>] / drawPage(ossmPairedPage) = "ossm_pairing_success"_s,
             "ossm_pairing_code"_s + event<ossm_state_event>[ossmPairingFailed<>] / drawOssmPairingFailed = "ossm_pairing_failed"_s,
             "ossm_pairing_code"_s + event<left_button_pressed> = "main_menu"_s,
             "ossm_pairing_code"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
-            "ossm_pairing_success"_s + on_entry<_> / drawPage(ossmPairingSuccessPage),
             "ossm_pairing_success"_s + event<left_button_pressed> = "main_menu"_s,
             "ossm_pairing_success"_s + event<right_button_pressed> = "main_menu"_s,
             "ossm_pairing_success"_s + event<disconnected_event> / disconnect = "main_menu"_s,

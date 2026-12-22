@@ -483,8 +483,8 @@ namespace actions {
     inline auto espSilentRestart = []() { esp_restart(); };
 
     // The Wi-Fi setup pages: a new password for each portal, shown in the
-    // text and in the QR code that joins the setup network. WiFi Settings
-    // (`wmConfig`) and Update Device on a remote without Wi-Fi
+    // text and in the QR code that joins the setup network. Wi-Fi Settings
+    // (`wmConfig`) and Update Remote on a remote without Wi-Fi
     // (`update.wifi`), which keeps the item's title and says that the update
     // starts once the remote is on Wi-Fi.
     inline TextPage wifiSetupPage = {.title = WIFI_SETTINGS_TITLE,

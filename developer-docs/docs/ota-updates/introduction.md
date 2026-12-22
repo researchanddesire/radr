@@ -57,9 +57,9 @@ Updates are managed by the RADR state machine. The update flow is triggered from
 
 ```mermaid
 flowchart TD
-    SettingsMenu[settings_menu] -->|"User selects Update Device"| UpdateCheck{WiFi Connected?}
+    SettingsMenu[settings_menu] -->|"User selects Update Remote"| UpdateCheck{Wi-Fi Connected?}
     UpdateCheck -->|No| UpdateWifi[update.wifi]
-    UpdateWifi -->|"WiFi connects"| Update
+    UpdateWifi -->|"Wi-Fi connects"| Update
     UpdateCheck -->|Yes| Update[update]
 
     Update -->|hasFilesystemUpdate| UpdateFS[update.filesystem]
@@ -81,9 +81,9 @@ flowchart TD
 
 | From | To | Condition |
 |------|-----|-----------|
-| `settings_menu` | `update` | User selects "Update Device" + WiFi connected |
-| `settings_menu` | `update.wifi` | User selects "Update Device" + WiFi not connected |
-| `update.wifi` | `update` | WiFi connection established |
+| `settings_menu` | `update` | User selects "Update Remote" + Wi-Fi connected |
+| `settings_menu` | `update.wifi` | User selects "Update Remote" + Wi-Fi not connected |
+| `update.wifi` | `update` | Wi-Fi connection established |
 | `update` | `update.filesystem` | `hasFilesystemUpdate` guard returns true |
 | `update` | `update.software` | `hasSoftwareUpdate` guard returns true (no filesystem update) |
 | `update` | `update.uptodate` | No updates available |

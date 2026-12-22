@@ -1,8 +1,10 @@
 #include <cctype>
 #include <cstring>
 
+#include "constants/Strings.h"
 #include "pages/TextPages.h"
 #include "screens.h"
+#include "services/setupPortalPolicy.h"
 #include "ui/textPage.h"
 
 // Every text page, drawn as the remote draws it.
@@ -73,6 +75,35 @@ void test_update_failed_says_what_to_do_next() {
     }
     TEST_ASSERT_EQUAL_STRING("", updateFailedPage.leftButtonText);
     TEST_ASSERT_EQUAL_STRING("Restart", updateFailedPage.rightButtonText);
+}
+
+// The Wi-Fi setup pages put the network's password and QR code in when they
+// open. The widest letters a password can have still fit beside the code.
+void test_wifi_setup_pages_fit_beside_the_code() {
+    const struct {
+        const char *name;
+        const char *title;
+        const char *lead;
+    } pages[] = {{"wifi-setup", WIFI_SETTINGS_TITLE, WIFI_SETTINGS_DESCRIPTION},
+                 {"update-wifi", UPDATE_NAME, UPDATE_WIFI_DESCRIPTION}};
+    for (const auto &setup : pages) {
+        const std::string password(setupPortal::PASSWORD_LENGTH, 'w');
+        char code[96];
+        TEST_ASSERT_TRUE(
+            setupPortal::wifiQrValue(code, sizeof(code), password.c_str()));
+        const std::string text = setup.lead + password;
+        const TextPage page = {
+            .title = setup.title,
+            .description = text.c_str(),
+            .qrValue = code,
+            .leftButtonText = GO_BACK,
+        };
+        Screen screen;
+        ui::textPage(screen, page, "");
+        screen.save(setup.name);
+        assertClean(screen, setup.name);
+        TEST_ASSERT_TRUE_MESSAGE(screen.wrote(password), setup.name);
+    }
 }
 
 // rad-app#3539: a press on Share Wi-Fi says what became of it, and the page

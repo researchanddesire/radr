@@ -11,7 +11,7 @@
 
 // Cancel restarts the remote: Bluetooth is off from here on.
 const TextPage updatePage = {
-    .title = UPDATING_TITLE,
+    .title = UPDATE_NAME,
     .description = "Checking for updates... The remote restarts when it is "
                    "done.",
     .leftButtonText = CANCEL_STRING,
@@ -150,16 +150,20 @@ const TextPage ossmPairingConnectingPage = {
     .leftButtonText = GO_BACK,
 };
 
-const TextPage ossmPairingSuccessPage = {
-    .title = "Already Paired",
-    .description =
-        "This OSSM is already linked to your RAD Dashboard account.",
+const TextPage ossmPairedPage = {
+    .title = "Paired",
+    .description = "This OSSM is now linked to your RAD Dashboard account.",
     .leftButtonText = GO_BACK,
-    .rightButtonText = GO_HOME,
+};
+
+const TextPage ossmAlreadyPairedPage = {
+    .title = "Already Paired",
+    .description = "This OSSM is already linked to a RAD Dashboard account.",
+    .leftButtonText = GO_BACK,
 };
 
 const TextPage ossmPairingWifiPage = {
-    .title = "WiFi Required",
+    .title = "Wi-Fi Required",
     .description =
         "Your OSSM needs Wi-Fi to pair with the dashboard. Share Wi-Fi sends "
         "this remote's Wi-Fi name and password to it.",
@@ -247,7 +251,7 @@ const TextPage ossmUpdateNonePage = {
 };
 
 const TextPage ossmUpdateWifiPage = {
-    .title = "WiFi Required",
+    .title = "Wi-Fi Required",
     .description =
         "Your OSSM needs Wi-Fi to check for updates. Share Wi-Fi sends this "
         "remote's Wi-Fi name and password to it.",
@@ -302,11 +306,11 @@ const TextPage ossmLinkCheckingPage = {
 };
 
 const TextPage ossmWifiOnOssmPage = {
-    .title = "WiFi Required",
+    .title = "Wi-Fi Required",
     .description =
-        "Your OSSM needs WiFi for this. On the OSSM, choose Wi-Fi Setup and "
+        "Your OSSM needs Wi-Fi for this. On the OSSM, choose Wi-Fi Setup and "
         "connect it to your network, then try again. This remote shares its "
-        "WiFi only with an OSSM paired with it.",
+        "Wi-Fi only with an OSSM paired with it.",
     .leftButtonText = GO_BACK,
 };
 
@@ -401,7 +405,8 @@ const TextPage *const textPages[] = {
     &streamingStopPage,
     &bleConsentPage,
     &ossmPairingConnectingPage,
-    &ossmPairingSuccessPage,
+    &ossmPairedPage,
+    &ossmAlreadyPairedPage,
     &ossmPairingWifiPage,
     &ossmRemoteOfflinePage,
     &ossmWifiSentPage,

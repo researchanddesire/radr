@@ -62,13 +62,13 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
 | Main menu (`main_menu`) | Two tabs. **OSSM**: Stroke Engine, Warm Up Mode (OSSM HAT only), Simple Penetration, Streaming, Pairing, Update OSSM, Help, Restart OSSM; "No OSSM connected" when none is. **RADR**: Device Search, Settings, Sleep. Opens on the OSSM tab when an OSSM is connected, otherwise on the RADR tab. | Right knob: choose. Right (no label): select. Bumpers: switch tab. Left (no label): back to the control screen of the connected device. | The chosen item. |
-| Settings (`settings_menu`) | Go Back, WiFi Settings, Update Device, Restart Device. Builds with `-D RADR_BLE_PAIRING=1` add Bluetooth Pairing and Forget Bluetooth after WiFi Settings. | Right: select. Left: main menu. | The chosen item. |
-| WiFi Settings (`wmConfig`) | The setup network "RADR Setup" with its password, new each time the page opens, and a QR code that joins it; "Wi-Fi Connected" once the RADR has joined a network. Opens only from the RADR's own Right button, never over Bluetooth. | Left (Back): settings. | Stays until Back, or returns to Settings when the setup page in the browser has not been used for five minutes or Exit was chosen there. When the setup network closes without a new network, the RADR rejoins its saved one. |
+| Settings (`settings_menu`) | Go Back, Wi-Fi Settings, Update Remote, Restart Remote. Builds with `-D RADR_BLE_PAIRING=1` add Bluetooth Pairing and Forget Bluetooth after Wi-Fi Settings. | Right: select. Left: main menu. | The chosen item. |
+| Wi-Fi Settings (`wmConfig`) | The setup network "RADR Setup" with its password, new each time the page opens, and a QR code that joins it; "Wi-Fi Connected" once the RADR has joined a network. Opens only from the RADR's own Right button, never over Bluetooth. | Left (Back): settings. | Stays until Back, or returns to Settings when the setup page in the browser has not been used for five minutes or Exit was chosen there. When the setup network closes without a new network, the RADR rejoins its saved one. |
 | Bluetooth Pairing (`ble_pairing`), pairing builds only | Opens pairing for two minutes: "choose this RADR in the app", then the six-digit code to type, then Paired or "did not finish". Opens only from the RADR's own Right button, never over Bluetooth. | Left (Back, Done): settings, closing pairing. Right (Pair), once pairing has closed: open it again. | Settings. |
 | Forget Bluetooth (`ble_forget`, `ble_forget_done`), pairing builds only | Asks before removing every pairing (phones, computers and the OSSM), then the result. | Right (Forget): remove them. Left (Cancel, Done): settings. | Settings. |
-| Update Device (`update`, `update.filesystem`, `update.software`) | "Checking for updates...", then "Installing Update" while the files and the firmware download. Without Wi-Fi an Update Device page comes first (`update.wifi`): "Starts once on Wi-Fi", then the setup network, its password and QR code as on WiFi Settings; the check starts once connected. | Left (Cancel) while checking: restarts the RADR, because Bluetooth is already off. None while installing. | Up to Date or Update Failed, or a restart into the new firmware. |
+| Update Remote (`update`, `update.filesystem`, `update.software`) | "Checking for updates...", then "Installing Update" while the files and the firmware download. Without Wi-Fi an Update Remote page comes first (`update.wifi`): "Starts once on Wi-Fi", then the setup network, its password and QR code as on Wi-Fi Settings; the check starts once connected. | Left (Cancel) while checking: restarts the RADR, because Bluetooth is already off. None while installing. | Up to Date or Update Failed, or a restart into the new firmware. |
 | Up to Date, Update Failed (`update.uptodate`, `update.failed`) | The result. A failure says what happened and what to do next. Both say that the remote restarts in 10 seconds. | Right (Restart): restart now. | Restarts after 10 seconds on its own. Bluetooth is off by then, so every update ends in a restart. |
-| Restart Device (`restart`) | Shutdown sound. | None. | Device Search after the restart. |
+| Restart Remote (`restart`) | Shutdown sound. | None. | Device Search after the restart. |
 | Sleep (`deep_sleep`) | Screen, LEDs and Bluetooth off. Any of the three buttons under the screen wakes it. | None. | Restarts on waking, then Device Search. |
 
 ### OSSM control
@@ -77,7 +77,7 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 | --- | --- | --- | --- |
 | Stroke Engine and Warm Up Mode (`device_draw_control`) | Speed dial (left), a dial for the lit setting (right), tabs Depth, Force (OSSM HAT only), Sensation and Stroke (the lit one filled with its setting's colour and labelled in black, the others dark grey), the stroke bar, the pattern name. With an OSSM HAT, a force gauge between the dials: a bar that fills with the OSSM's live force, with a tick at the force limit. Warm Up Mode is Stroke Engine with the force limit starting low: its name reads "Warm Up: " before the pattern, and it opens with the Force tab lit and the right knob on the force limit, as on the OSSM's own screen. Stroke Engine opens on Depth. | Left knob: speed. Right knob: the lit setting. Bumpers: next or previous setting. Middle (Pause/Resume): pause or resume. Hold middle: stop. Right (Patterns): pattern list. Left (Menu): machine settings, only while paused or at speed 0; otherwise the button flashes "Pause First". On an OSSM that does not serve the machine settings (no OSSM release does yet), Menu opens the main menu instead. | Patterns, Device Stopped, OSSM machine settings or the main menu. |
 | Patterns (`device_menu`) | The OSSM's patterns with their descriptions, read from the OSSM on connect. | Right: choose the pattern. Left: back. Left knob keeps controlling speed. | Stroke Engine. |
-| Device Stopped (`device_stop`) | "Your device has been stopped and reset to default play settings; but it's still connected." | Left (Back) or Middle: back to the control screen. Right (Home): disconnects and opens the main menu. | Control screen or main menu. |
+| Device Stopped (`device_stop`) | "Your device has stopped, and its settings are reset. Back opens its controls again. Home disconnects it." | Left (Back) or Middle: back to the control screen. Right (Home): disconnects and opens the main menu. | Control screen or main menu. |
 | Simple Penetration (`simple_penetration_control`) | Speed dial, Stroke dial (plus Force and the force gauge with an OSSM HAT), the stroke bar, "Simple Penetration" over it (red "Paused" while paused), never a pattern name. | Left knob: speed. Right knob: stroke. Middle (Pause/Resume). Left (Menu): machine settings while paused or at speed 0 (the main menu on an OSSM without them). No pattern list and no hold-to-stop. | OSSM machine settings or the main menu. |
 | Streaming (`streaming_screen`) | With an OSSM HAT: "Streaming", a Force Limit dial and the force gauge under it. Without: "Streaming", the OSSM follows positions sent by another app. The remote cannot see whether positions arrive. | Right knob: force limit (OSSM HAT). Middle (Stop), pressed or held: stops the OSSM. Left (Menu): main menu at any time. | Streaming Stopped or the main menu. |
 | Streaming Stopped (`streaming_stop`) | "Your OSSM stopped and went back to its menu. It is still connected." The OSSM is sent to its menu (`go:menu`), which ends the stream and switches its motor off; an OSSM that is homing ends in its menu by itself. | Right (Resume): streaming again, from speed 0. Left (Menu): main menu. | Streaming or the main menu. |
@@ -89,14 +89,14 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Pairing (`ossm_pairing`, `ossm_pairing_code`) | "Connecting to the RAD Dashboard...", then a pairing code and a QR code for the dashboard. The OSSM does the network work; the RADR follows its state over Bluetooth. | Left (Back): main menu. | Paired, Pairing Failed, WiFi Required, or Update Your OSSM. |
-| Paired (`ossm_pairing_success`) | "Already Paired: This OSSM is already linked to your RAD Dashboard account." | Left or Right: main menu. | Main menu. |
+| Pairing (`ossm_pairing`, `ossm_pairing_code`) | "Connecting to the RAD Dashboard...", then a pairing code and a QR code for the dashboard. The OSSM does the network work; the RADR follows its state over Bluetooth. | Left (Back): main menu. | Paired, Pairing Failed, Wi-Fi Required, or Update Your OSSM. |
+| Paired (`ossm_pairing_success`) | "Paired: This OSSM is now linked to your RAD Dashboard account." after a new pairing, "Already Paired" for an OSSM that was paired before. | Left or Right: main menu. | Main menu. |
 | Wi-Fi Required (`ossm_pairing_wifi`, `ossm_update_wifi`) | The OSSM has no Wi-Fi; Share Wi-Fi sends the RADR's Wi-Fi name and password to it. Shown only for an OSSM paired with the RADR by code, while the RADR is on Wi-Fi itself. | Right (Share Wi-Fi): sends the RADR's own Wi-Fi to the OSSM. Only the RADR's own Right button shares; a Bluetooth client's press is refused. Left (Back): main menu. | Wi-Fi Sent or Wi-Fi Not Sent. |
 | Wi-Fi Sent, Wi-Fi Not Sent (`ossm_pairing_shared`, `ossm_update_shared`) | What became of the press on Share Wi-Fi, with the reason when it was not sent. | Right (Try Again): the pairing or the update check again. Left (Back): main menu. | Pairing, Update OSSM or the main menu. |
-| Wi-Fi Required, neither is on Wi-Fi (`ossm_remote_offline`) | The OSSM is paired with the RADR by code, but the RADR has no Wi-Fi to share. | Right (Wi-Fi Settings): the RADR's own Wi-Fi setup; only the RADR's own Right button. Left (Back): main menu. | WiFi Settings or the main menu. |
+| Wi-Fi Required, neither is on Wi-Fi (`ossm_remote_offline`) | The OSSM is paired with the RADR by code, but the RADR has no Wi-Fi to share. | Right (Wi-Fi Settings): the RADR's own Wi-Fi setup; only the RADR's own Right button. Left (Back): main menu. | Wi-Fi Settings or the main menu. |
 | Wi-Fi Required, on the OSSM (`ossm_wifi_on_ossm`) | The OSSM has no Wi-Fi and is not paired with the RADR by code (older OSSM firmware): "On the OSSM, choose Wi-Fi Setup and connect it to your network, then try again." No Share Wi-Fi button. | Left (Back): main menu. | Main menu. |
 | Update Your OSSM (`ossm_unsupported`) | The OSSM firmware is too old for pairing or updates from the remote. | Left or Right: main menu. | Main menu. |
-| Update OSSM (`ossm_update_check`) | "Checking for updates..." on the OSSM. | Left (Back): main menu. | Up to Date, Update Available, Updating OSSM, Update Failed, WiFi Required. |
+| Update OSSM (`ossm_update_check`) | "Checking for updates..." on the OSSM. | Left (Back): main menu. | Up to Date, Update Available, Updating OSSM, Update Failed, Wi-Fi Required. |
 | Update Available (`ossm_update_available`) | The new version; installing restarts the OSSM. | Right (Update), Left (Cancel). | Updating OSSM or main menu. |
 | Updating OSSM (`ossm_update_updating`) | "Your OSSM is downloading and installing an update." Waits up to 3 minutes, or 5 seconds after the OSSM drops the link to reboot. | Left: disconnects and opens the main menu. | Device Search. |
 | Help (`ossm_help`) | QR code for docs.researchanddesire.com/ossm. | Left or Right: main menu. | Main menu. |
@@ -145,11 +145,11 @@ dashboard has the OSSM.
 **Updating the OSSM.** Main menu, OSSM tab, Update OSSM; the same Wi-Fi step as
 pairing. Update confirms the install, the OSSM restarts and the RADR searches again.
 
-**Updating the RADR.** RADR tab, Settings, Update Device. Without Wi-Fi the page
-keeps the title Update Device, says the update starts once the remote is on Wi-Fi,
+**Updating the RADR.** RADR tab, Settings, Update Remote. Without Wi-Fi the page
+keeps the title Update Remote, says the update starts once the remote is on Wi-Fi,
 and opens the setup network first. Every outcome ends in a restart.
 
-**Setting up Wi-Fi.** RADR tab, Settings, WiFi Settings: scan the QR code, or join
+**Setting up Wi-Fi.** RADR tab, Settings, Wi-Fi Settings: scan the QR code, or join
 "RADR Setup" with the password on the screen, and choose the home network in the
 page that opens. The page offers only the network form and Exit.
 
@@ -162,7 +162,7 @@ the RADR over Bluetooth.
 middle button and choose Home to leave.
 
 **Leaving.** RADR tab: Sleep turns the remote off until a button press; Settings,
-Restart Device restarts it.
+Restart Remote restarts it.
 
 ## Where people get stuck
 
@@ -191,14 +191,14 @@ of support requests about the remote.
 
 **Labels and copy that do not match what happens**
 
-6. **Update Device showed Cancel, which did nothing.** Fixed (rad-app#3543): Cancel
+6. **Update Remote showed Cancel, which did nothing.** Fixed (rad-app#3543): Cancel
    restarts the RADR during the check, and an install shows no button.
-7. **Device Stopped says "still connected", and Home disconnects.**
-8. **A new pairing is titled "Already Paired".** The same page is used for a pairing
-   that has just finished.
-9. **Mixed names:** "WiFi" and "Wi-Fi"; "Update Device" and "Restart Device" for the
-   RADR beside "Update OSSM" and "Restart OSSM"; "Your OSSM Remote is now connected to
-   WiFi".
+7. **Device Stopped said "still connected", and Home disconnects.** Fixed: the page
+   says what Back and Home do.
+8. **A new pairing was titled "Already Paired".** Fixed: a pairing that has just
+   finished says "Paired".
+9. **Mixed names.** Fixed: "Wi-Fi" everywhere, and the RADR's own items are Update
+   Remote and Restart Remote, beside Update OSSM and Restart OSSM.
 10. **The user guide disagrees with the firmware.** It says the RADR starts on the main
     menu (it starts on Device Search) and that the bumpers switch modes.
 

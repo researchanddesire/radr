@@ -15,8 +15,8 @@ static const char NO_DEVICES_FOUND_DESCRIPTION[] PROGMEM =
 
 static const char DEVICE_STOP_TITLE[] PROGMEM = "Device Stopped";
 static const char DEVICE_STOP_DESCRIPTION[] PROGMEM =
-    "Your device has been stopped and reset to default play settings; but it's "
-    "still connected.";
+    "Your device has stopped, and its settings are reset.\n"
+    "Back opens its controls again. Home disconnects it.";
 
 // The Streaming screen's Stop and the page it opens (rad-app#3392).
 static const char STREAMING_STOP_BUTTON[] PROGMEM = "Stop";
@@ -42,21 +42,21 @@ static const char SETTINGS_NAME[] PROGMEM = "Settings";
 static const char SLEEP_NAME[] PROGMEM = "Sleep";
 
 static const char GO_BACK_NAME[] PROGMEM = "Go Back";
-static const char WIFI_SETTINGS_NAME[] PROGMEM = "WiFi Settings";
+static const char WIFI_SETTINGS_NAME[] PROGMEM = "Wi-Fi Settings";
 static const char PAIRING_NAME[] PROGMEM = "Pairing";
 static const char BLE_PAIRING_NAME[] PROGMEM = "Bluetooth Pairing";
 static const char BLE_FORGET_NAME[] PROGMEM = "Forget Bluetooth";
-static const char UPDATE_NAME[] PROGMEM = "Update Device";
-static const char RESTART_NAME[] PROGMEM = "Restart Device";
+static const char UPDATE_NAME[] PROGMEM = "Update Remote";
+static const char RESTART_NAME[] PROGMEM = "Restart Remote";
 static const char DEEP_SLEEP_NAME[] PROGMEM = "Sleep";
 
-static const char WIFI_SETTINGS_TITLE[] PROGMEM = "WiFi Settings";
+static const char WIFI_SETTINGS_TITLE[] PROGMEM = "Wi-Fi Settings";
 // Followed by the setup network's password, which changes every time
 // (services/setupPortalPolicy.h).
 static const char WIFI_SETTINGS_DESCRIPTION[] PROGMEM =
     "Scan the code, or join 'RADR Setup' with this password:\n";
 
-// Update Device on a remote without Wi-Fi (`update.wifi`): the same setup
+// Update Remote on a remote without Wi-Fi (`update.wifi`): the same setup
 // network under the item's own title, saying that the update waits for Wi-Fi
 // and then starts by itself. Followed by the password, like
 // WIFI_SETTINGS_DESCRIPTION; with it the text fills the five lines beside the
@@ -67,8 +67,6 @@ static const char UPDATE_WIFI_DESCRIPTION[] PROGMEM =
 
 static const char WIFI_CONNECTED_TITLE[] PROGMEM = "Wi-Fi Connected";
 static const char WIFI_CONNECTED_DESCRIPTION[] PROGMEM =
-    "Your OSSM Remote is now connected to WiFi.";
-
-static const char UPDATING_TITLE[] PROGMEM = "Updating";
+    "This remote is now on Wi-Fi.";
 
 #endif
