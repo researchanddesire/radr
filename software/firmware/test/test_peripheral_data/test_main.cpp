@@ -324,13 +324,12 @@ void test_lovense_replies_are_cut_to_a_fixed_size() {
 
 namespace {
 
-// A toy's control screen: the dial, the strength kept for the screen, and
-// what was sent to the toy. pass() is one pass of the control screen's task
-// (pages/controller.cpp and EncoderDial).
+// A toy under its screen: the left knob, the strength it was sent last, and
+// what was sent. pass() is one pass of the knob's task
+// (services/leftEncoderMonitor.cpp and VibratorDevice::onLeftEncoderChange).
 struct ToyScreen {
     int count = 0;
     float strength = 0;
-    int lastSent = -1;
     std::vector<int> toy;
 
     void setEncoderValue(int value) { count = value; }
@@ -341,16 +340,13 @@ struct ToyScreen {
     }
     void send(int value) { toy.push_back(value); }
     void pass() {
-        if (count != lastSent) {
-            send(count);
-            lastSent = count;
-        }
+        if (count == static_cast<int>(strength)) return;
         strength = static_cast<float>(count);
+        send(count);
     }
-    // The control screen opens: drawControls() and a new task.
+    // The screen or the menu over it opens, and the knob's task with it.
     void open() {
         setEncoderValue(static_cast<int>(strength));
-        lastSent = -1;
         pass();
     }
     template <typename Wait>

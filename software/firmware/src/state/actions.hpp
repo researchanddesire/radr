@@ -60,7 +60,6 @@ namespace actions {
     // next page.
     inline auto stopPageTasks = []() {
         stopMenuTask();
-        stopDeviceListTask();
         stopControllerTask();
         // Nothing ticks the control screen's objects on another page.
         if (device != nullptr) device->clearDisplayObjects();
@@ -69,19 +68,15 @@ namespace actions {
     };
 
     inline auto disconnectImpl = [](bool quiet) {
-        // Safety-critical: Ensure left encoder monitoring is stopped if the
-        // device needs it
-        if (device != nullptr &&
-            device->needsPersistentLeftEncoderMonitoring()) {
-            stopLeftEncoderMonitoring();
-        }
+        // Safety-critical: the left knob lets go of the device first.
+        stopLeftEncoderMonitoring();
 
         if (device != nullptr) {
             // The controller and menu tasks run on the other core and draw
             // the device's display objects and menu. Deleting the device
             // under them was a use-after-free that rebooted the RADR when the
             // OSSM went away while the control screen was open.
-            stopMenuTask();
+            closeMenu();
             stopControllerTask();
             // The connection task may still be using it; destroy() leaves
             // the delete to that task then.
@@ -147,6 +142,16 @@ namespace actions {
         drawPage(streamingPage)();
     };
 
+    // Safety-critical: the left knob drives the device on its own screens and
+    // on the menus over them. Each of these pages starts the knob's task
+    // again, because one that is ending with the page before would leave the
+    // speed without its knob.
+    inline auto watchSpeedKnob = []() {
+        if (device != nullptr && device->hasSpeedKnob()) {
+            startLeftEncoderMonitoring();
+        }
+    };
+
     inline auto drawControl = []() {
         // No device: the controller task would read through a null pointer.
         // Leave the control screen the way a lost link does.
@@ -155,12 +160,7 @@ namespace actions {
             return;
         }
 
-        // Safety-critical: Ensure left encoder monitoring is active if the
-        // device needs it
-        if (device != nullptr &&
-            device->needsPersistentLeftEncoderMonitoring()) {
-            startLeftEncoderMonitoring();
-        }
+        watchSpeedKnob();
 
         // Single task creation with immediate UI rendering
         startControllerTask(device);
@@ -199,15 +199,20 @@ namespace actions {
         };
     };
 
-    inline auto selectDevice = []() { connectToDiscoveredDevice(currentOption); };
+    inline auto selectDevice = []() { connectToDiscoveredDevice(selectedRow()); };
 
     inline auto clearDeviceList = []() { clearDiscoveredDevices(); };
 
+    // Stop: a held middle button. The knob's task ends on the stop page, and
+    // a step of the knob that it had just read would go out after the stop. So
+    // the device is stopped at once, and again when that task is gone.
     inline auto stop = []() {
         if (device == nullptr) {
             return;
         }
         device->onPause();
+        stopLeftEncoderMonitoring();
+        device->halt();
     };
 
     // Stop on the Streaming screen (rad-app#3392).
@@ -239,14 +244,30 @@ namespace actions {
         device->onConnect();
     };
 
-    inline auto drawDeviceMenu = []() { device->drawDeviceMenu(); };
+    inline auto drawDeviceMenu = []() {
+        if (device == nullptr) {
+            fireStateMachineNoDeviceEvent();
+            return;
+        }
+        watchSpeedKnob();
+        device->drawDeviceMenu();
+    };
 
     inline auto onDeviceMenuItemSelected = []() {
-        device->onDeviceMenuItemSelected(currentOption);
+        if (device != nullptr) device->onDeviceMenuItemSelected(selectedRow());
     };
 
     inline auto checkForUpdate = []() {
         // TODO: basically just say yes.
+    };
+
+    // Before a page that has no button to pause the device: it stops, and an
+    // OSSM goes back to its menu. The knob's task ends in between, as in stop.
+    inline auto stopPlay = []() {
+        if (device == nullptr || !device->isConnected) return;
+        if (device->isInMode()) device->halt();
+        stopLeftEncoderMonitoring();
+        device->onMenuOpen();
     };
 
     inline auto drawMainMenu = []() {
@@ -254,26 +275,28 @@ namespace actions {
         // First, so the menu being left cannot draw or select a row of the
         // one that opens.
         stopPageTasks();
-        const bool fromSettings = activeMenu == &settingsMenu;
         // Release all individual LED controls back to global control
         releaseAllIndividualLeds();
         setLed(LEDColors::idle, 50,
                1500);  // Soft white idle (Blends with backlight bleed)
 
-        // Default tab: OSSM if connected, RADR otherwise
-        if (device != nullptr && device->isConnected) {
-            device->onMenuOpen();  // OSSM → menu.idle
-            activeTab = 0;         // OSSM tab
-            selectOssmMenu();
-        } else {
-            activeTab = 1;  // RADR tab
-            activeMenu = &mainMenu;
-            activeMenuCount = numMainMenu;
+        stopPlay();
+        openMainMenu(device != nullptr && device->isConnected
+                         ? main_menu::Page::Connected
+                         : main_menu::Page::Main);
+    };
+
+    // The main menu over a device that may be running (rad-app#2441). Nothing
+    // is sent: the left knob and the middle button drive the device as on its
+    // own screen.
+    inline auto drawPlayMenu = []() {
+        if (device == nullptr) {
+            fireStateMachineNoDeviceEvent();
+            return;
         }
-        // Back from Settings, the dial stands on Settings again.
-        currentOption = fromSettings ? activeMenuRow(MenuItemE::SETTINGS) : 0;
-        clearPage();
-        drawMenuWithTabs();
+        stopPageTasks();
+        watchSpeedKnob();
+        openMainMenu(main_menu::Page::Playing);
     };
 
     // A link lost while the main menu shows. disconnect stops the menu task
@@ -468,10 +491,7 @@ namespace actions {
 
     inline auto drawSettingsMenu = []() {
         stopPageTasks();
-        tabBarHeight = 0;
-        activeMenu = &settingsMenu;
-        activeMenuCount = numSettingsMenu;
-        drawMenu();
+        openSettingsMenu();
     };
 
     inline auto espRestart = []() {
@@ -561,14 +581,16 @@ namespace actions {
         espSilentRestart();
     };
 
+    inline auto showPauseFirst = []() { sayStandStillFirst(); };
 
-    inline auto showMenuBlocked = []() {
-        if (device == nullptr) return;
-        device->onMenuBlocked();
+    // OSSM machine settings (Machine Setup in the main menu). The OSSM stands
+    // still under these pages, which have no button to pause it: a step of
+    // the knob made while they open must not start it.
+    inline auto beginOssmSettings = []() {
+        stopLeftEncoderMonitoring();
+        if (device != nullptr) device->halt();
+        ossmSettings::begin();
     };
-
-    // OSSM machine settings
-    inline auto beginOssmSettings = []() { ossmSettings::begin(); };
     inline auto enterOssmSettings = []() { ossmSettings::enterList(); };
     inline auto drawOssmSettings = []() { ossmSettings::drawList(); };
     inline auto retryOssmSettings = []() { ossmSettings::retryLoad(); };
@@ -579,13 +601,5 @@ namespace actions {
     };
     inline auto discardOssmSettings = []() { ossmSettings::discardPending(); };
     inline auto saveOssmSettings = []() { ossmSettings::enterSaving(); };
-
-    // The speed monitor stops while saving; bring it back if the save fails.
-    inline auto resumeLeftEncoderMonitoring = []() {
-        if (device != nullptr &&
-            device->needsPersistentLeftEncoderMonitoring()) {
-            startLeftEncoderMonitoring();
-        }
-    };
 
 }  // namespace actions

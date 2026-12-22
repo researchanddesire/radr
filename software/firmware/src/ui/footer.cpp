@@ -22,9 +22,11 @@ int widthFor(const char *label, int least) {
     return std::max(least, textWidth(&FreeSans9pt7b, label) + 2 * kPadding);
 }
 
-void drawLabel(Adafruit_GFX &gfx, const Rect &box, const char *label) {
+void drawLabel(Adafruit_GFX &gfx, const Rect &box, const char *label,
+               bool pressed) {
     if (label[0] == '\0') return;
-    button(gfx, box, label, Colors::textBackground, Colors::buttonLabel);
+    button(gfx, box, label, pressed ? Colors::white : Colors::textBackground,
+           pressed ? Colors::black : Colors::buttonLabel);
 }
 
 }  // namespace
@@ -47,11 +49,11 @@ FooterBoxes footerBoxes(const Footer &labels) {
             {rightEdge, kFooterTop, right + kOverhang, kHeight}};
 }
 
-void footer(Adafruit_GFX &gfx, const Footer &labels) {
+void footer(Adafruit_GFX &gfx, const Footer &labels, const Pressed &pressed) {
     const FooterBoxes boxes = footerBoxes(labels);
-    drawLabel(gfx, boxes.left, labels.left);
-    drawLabel(gfx, boxes.middle, labels.middle);
-    drawLabel(gfx, boxes.right, labels.right);
+    drawLabel(gfx, boxes.left, labels.left, pressed.left);
+    drawLabel(gfx, boxes.middle, labels.middle, pressed.middle);
+    drawLabel(gfx, boxes.right, labels.right, pressed.right);
 }
 
 }  // namespace ui

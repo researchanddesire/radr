@@ -17,7 +17,7 @@ struct BleConsentAnswer {
 
 // For every operation that is not read-only, before the RADR acts on it.
 // Opens the prompt when the RADR rests on its main menu, settings or device
-// list with the screen awake.
+// list with the screen awake; over a device only while that stands still.
 BleConsentAnswer checkBleControlConsent(const char *operation, uint32_t lease);
 
 // An approved lease is held right now (direct OTA, restart, status icon).

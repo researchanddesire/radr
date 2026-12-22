@@ -31,6 +31,7 @@ import zlib
 
 import gdb
 
+from scenario import MENU_PAGES
 from stubs import EarlyReturn, find_calls, find_returns
 
 SCREEN_W, SCREEN_H = 320, 240
@@ -44,7 +45,6 @@ BUTTONS = {                   # scenario name -> (OneButton object, GPIO)
     "left_shoulder": ("leftShoulderBtn", 48), "right_shoulder": ("rightShoulderBtn", 1),
 }
 ENCODERS = {"left": "leftEncoder", "right": "rightEncoder"}
-MENUS = {"mainMenu": "main menu", "settingsMenu": "settings menu"}
 
 MAX17048_ADDR = 0x36
 BACKLIGHT_CHANNEL = 7
@@ -242,12 +242,10 @@ class World:
             except gdb.error:
                 pass
         self.enc_total = {name: 0 for name in ENCODERS}
-        self.menus = {}
-        for symbol, label in MENUS.items():
-            try:
-                self.menus[addr_of(symbol)] = label
-            except gdb.error:
-                pass
+        try:
+            self.page_addr = addr_of("activePage")
+        except gdb.error:
+            self.page_addr = None
         self.gauge = Max17048()
         self.flash_path = None
         self.flash_data = []
@@ -373,11 +371,11 @@ class World:
             return None
 
     def menu_kind(self):
-        """At the entry of drawMenu(): which list is about to be drawn."""
-        try:
-            return self.menus.get(int(gdb.parse_and_eval("(long)activeMenu")) & 0xFFFFFFFF, "device menu")
-        except gdb.error:
+        """At the entry of drawMenu(): the page that opens (one byte, main_menu::Page)."""
+        if self.page_addr is None:
             return "menu"
+        page = self.rd(self.page_addr, 1)[0]
+        return MENU_PAGES[page][1] if page < len(MENU_PAGES) else "menu"
 
     # -- the tick hook: the button task's loop, every 10 ms ------------------
     def on_tick(self):

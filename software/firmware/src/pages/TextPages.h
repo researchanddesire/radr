@@ -25,6 +25,8 @@ extern const TextPage updatePage;
 extern const TextPage updateFilesystemPage;
 extern const TextPage updateSoftwarePage;
 extern const TextPage deviceSearchPage;
+// The device list after a search that found nothing (rad-app#3383).
+extern const TextPage noDevicesFoundPage;
 extern const TextPage deviceConnectingPage;
 extern const TextPage deviceStopPage;
 extern const TextPage wifiConnectedPage;

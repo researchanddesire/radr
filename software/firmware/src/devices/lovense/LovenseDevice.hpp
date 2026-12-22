@@ -3,26 +3,19 @@
 
 #include <Arduino.h>
 
-#include <components/EncoderDial.h>
-#include <components/LinearRailGraph.h>
-#include <components/TextButton.h>
-#include <constants/Sizes.h>
-#include <devices/device.h>
 #include <freertos/queue.h>
 
 #include "data.hpp"
 #include "devices/buttplugio/buttplugIOProtocol.hpp"
 #include "lovenseReply.h"
-#include "services/display.h"
-#include "services/encoder.h"
-#include "stopVibration.h"
+#include "vibratorDevice.hpp"
 
-class LovenseDevice : public Device, public ButtplugIoProtocol {
+class LovenseDevice : public VibratorDevice, public ButtplugIoProtocol {
   public:
     LovenseDevice(const NimBLEAdvertisedDevice *advertisedDevice,
                   const NimBLEUUID &service, const String &configFileName,
                   const JsonObjectConst &characteristicsConfig)
-        : Device(advertisedDevice),
+        : VibratorDevice(advertisedDevice),
           ButtplugIoProtocol(service, configFileName, characteristicsConfig),
           replies(xQueueCreate(1, sizeof(lovense::Reply))) {
         ESP_LOGI("LOVENSE", "LovenseDevice constructor");
@@ -67,19 +60,6 @@ class LovenseDevice : public Device, public ButtplugIoProtocol {
         if (replies != nullptr) vQueueDelete(replies);
     }
 
-    void onTeardown() override {
-        // RADR is about to drop the link (the user left the device or
-        // disconnected it). Nothing guarantees that the toy stops by itself,
-        // so stop it first and give the write time to leave the radio.
-        if (isConnected && pClient != nullptr && pClient->isConnected()) {
-            setVibrate(0);
-            vTaskDelay(100 / portTICK_PERIOD_MS);
-        }
-    }
-
-    float vibrateIntensity = 0;
-    int leftFocusedIndex = 0;
-
     String getIdentifier() override {
         if (replies == nullptr) {
             ESP_LOGW("LOVENSE", "No reply queue; using defaults");
@@ -122,36 +102,15 @@ class LovenseDevice : public Device, public ButtplugIoProtocol {
             String identifier = getIdentifier();
             setProtocol(identifier);
         }
-
-        setVibrate(0);
-        isConnected = true;
+        VibratorDevice::onConnect();
     }
 
     // The advertised service the device was listed by, which need not be
     // the first one it advertises.
     NimBLEUUID getServiceUUID() override { return serviceUUID; }
 
-    void drawControls() override {
-        leftEncoder.setBoundaries(0, 16);
-        leftEncoder.setAcceleration(0);
-        leftEncoder.setEncoderValue(this->vibrateIntensity);
-
-        std::map<String, float *> leftParams = {
-            {"Vibrate", &this->vibrateIntensity}};
-        draw<EncoderDial>(
-            EncoderDial::Props{.encoder = &leftEncoder,
-                               .parameters = leftParams,
-                               .focusedIndex = &this->leftFocusedIndex,
-                               .minValue = 0,
-                               .maxValue = 16});
-
-        draw<TextButton>("STOP", pins::BTN_UNDER_C, DISPLAY_WIDTH / 2 - 60,
-                         DISPLAY_HEIGHT - 30, 120);
-    }
-
-    // helper functions
-    bool setVibrate(int intensity) {
-        intensity = constrain(intensity, 0, 16);
+    bool setVibrate(int intensity) override {
+        intensity = constrain(intensity, 0, kMaxStrength);
         String intensityStr = String(intensity);
         return send("tx", String("Vibrate:" + intensityStr + ";").c_str());
     }
@@ -159,15 +118,6 @@ class LovenseDevice : public Device, public ButtplugIoProtocol {
     bool setPowerOff() {
         isConnected = false;
         return send("tx", "PowerOff;");
-    }
-
-    void onLeftEncoderChange(int value) override { setVibrate(value); }
-
-    void onPause() override {
-        lovense::stopVibration(
-            leftEncoder, vibrateIntensity,
-            [this](int intensity) { setVibrate(intensity); },
-            []() { vTaskDelay(250 / portTICK_PERIOD_MS); });
     }
 
     const char *getName() override { return "Lovense"; }

@@ -3,27 +3,6 @@
 #include "genericPages.h"
 #include "services/display.h"
 
-static const int scrollWidth = 6;
-static const int scrollHeight = Display::HEIGHT - Display::StatusbarHeight;
-
-void paintScrollBar(int currentOption, int numOptions) {
-    float scrollPercent = (float)currentOption / (numOptions);
-    int scrollPosition = scrollPercent * (scrollHeight - 20);
-
-    tft.fillRect(Display::WIDTH - scrollWidth, Display::StatusbarHeight,
-                 scrollWidth, scrollHeight, Colors::black);
-
-    // Track
-    tft.drawFastVLine(Display::WIDTH - (scrollWidth / 2),
-                      Display::StatusbarHeight + Display::Padding::P0,
-                      scrollHeight - Display::Padding::P1, Colors::bgGray900);
-
-    // Thumb
-    tft.fillRoundRect(Display::WIDTH - scrollWidth,
-                      Display::StatusbarHeight + scrollPosition, scrollWidth,
-                      20, 3, Colors::white);
-}
-
 // Longer than any drawing step holds the display: a clear that gives up
 // leaves the old page under the new one.
 static constexpr uint32_t kClearWaitMs = 200;

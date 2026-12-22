@@ -70,6 +70,25 @@ size_t takeLine(const GFXfont *font, const char *text, int width, char *line) {
     return length;
 }
 
+// Breaks `text` into lines and gives each one to `use`; returns how many.
+template <typename Use>
+int eachLine(const GFXfont *font, const TextBox &box, const char *text,
+             Use use) {
+    char line[kMaxLine + 1];
+    int lines = 0;
+    while (*text != '\0' && lines < box.maxLines) {
+        const size_t length = takeLine(font, text, box.width, line);
+        use(lines, line);
+        ++lines;
+        // An empty line comes from \n; a line of nothing at all would never
+        // end the loop.
+        if (length == 0 && *text != '\n' && *text != ' ') break;
+        text += length;
+        if (*text == '\n' || *text == ' ') ++text;
+    }
+    return lines;
+}
+
 }  // namespace
 
 int textWidth(const GFXfont *font, const char *text) {
@@ -109,19 +128,13 @@ int wrappedText(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color,
                 const TextBox &box, const char *text) {
     gfx.setFont(font);
     gfx.setTextColor(color);
-    char line[kMaxLine + 1];
-    int lines = 0;
-    while (*text != '\0' && lines < box.maxLines) {
-        const size_t length = takeLine(font, text, box.width, line);
-        printAt(gfx, font, box.x, box.y + lines * box.lineHeight, line);
-        ++lines;
-        // An empty line comes from \n; a line of nothing at all would never
-        // end the loop.
-        if (length == 0 && *text != '\n' && *text != ' ') break;
-        text += length;
-        if (*text == '\n' || *text == ' ') ++text;
-    }
-    return lines;
+    return eachLine(font, box, text, [&](int index, const char *line) {
+        printAt(gfx, font, box.x, box.y + index * box.lineHeight, line);
+    });
+}
+
+int wrappedLines(const GFXfont *font, const TextBox &box, const char *text) {
+    return eachLine(font, box, text, [](int, const char *) {});
 }
 
 }  // namespace ui

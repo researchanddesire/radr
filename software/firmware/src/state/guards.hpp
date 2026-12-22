@@ -46,20 +46,7 @@ const auto isOnline =
 
 template <typename Event = right_button_pressed>
 auto isOption = [](MenuItemE value) {
-    return [value](const Event &event) -> bool {
-        auto currentOption = rightEncoder.readEncoder();
-        auto indexOfValue = -1;
-
-        for (int i = 0; i < activeMenuCount; i++) {
-            if (activeMenu->at(i).id == value) {
-                indexOfValue = i;
-                break;
-            }
-        }
-
-        bool result = currentOption == indexOfValue;
-        return result;
-    };
+    return [value](const Event &event) -> bool { return isSelected(value); };
 };
 
 // Select on the device list connects only to a device on the list; an empty
@@ -80,8 +67,8 @@ const auto isPaused = []() -> bool {
     return device != nullptr && device->isPaused;
 };
 
-const auto canOpenSettings = []() -> bool {
-    return device != nullptr && device->canOpenSettings();
+const auto isStill = []() -> bool {
+    return device != nullptr && device->isStill();
 };
 
 const auto hasMachineSettings = []() -> bool {
@@ -156,6 +143,15 @@ const auto canShareDeviceWifi = []() -> bool {
 
 const auto isSimplePenetrationMode = []() -> bool {
     return device != nullptr && device->isInSimplePenetrationMode();
+};
+
+const auto isStreamingMode = []() -> bool {
+    return device != nullptr && device->isStreaming();
+};
+
+// The device does what the knobs say (Device::isInMode).
+const auto isInMode = []() -> bool {
+    return device != nullptr && device->isInMode();
 };
 
 // --- OSSM network jobs (pairing / update run on the OSSM, observed over BLE)

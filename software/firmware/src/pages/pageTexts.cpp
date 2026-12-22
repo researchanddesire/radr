@@ -36,6 +36,13 @@ const TextPage deviceSearchPage = {
     .leftButtonText = CANCEL_STRING,
 };
 
+const TextPage noDevicesFoundPage = {
+    .title = NO_DEVICES_FOUND_TITLE,
+    .description = NO_DEVICES_FOUND_DESCRIPTION,
+    .leftButtonText = MENU_STRING,
+    .middleButtonText = RETRY_STRING,
+};
+
 const TextPage deviceConnectingPage = {
     .title = "Connecting",
     .description = "Connecting to device...",
@@ -114,6 +121,7 @@ const TextPage ossmRestartConfirmPage = {
 const TextPage ossmRestartingPage = {
     .title = "Restarting OSSM",
     .description = "Your OSSM is restarting. Please wait...",
+    .leftButtonText = MENU_STRING,
 };
 
 // The Streaming screen of an OSSM without an OSSM HAT. The remote cannot see
@@ -122,14 +130,14 @@ const TextPage streamingPage = {
     .title = "Streaming",
     .description =
         "Your OSSM follows positions sent by another app. Press Stop to stop it.",
-    .leftButtonText = "Menu",
+    .leftButtonText = MENU_STRING,
     .middleButtonText = STREAMING_STOP_BUTTON,
 };
 
 const TextPage streamingStopPage = {
     .title = STREAMING_STOP_TITLE,
     .description = STREAMING_STOP_DESCRIPTION,
-    .leftButtonText = "Menu",
+    .leftButtonText = MENU_STRING,
     .rightButtonText = RESUME_STRING,
 };
 
@@ -242,6 +250,7 @@ const TextPage ossmUpdateUpdatingPage = {
     .description =
         "Your OSSM is downloading and installing an update. "
         "Please wait...",
+    .leftButtonText = MENU_STRING,
 };
 
 const TextPage ossmUpdateNonePage = {
@@ -393,6 +402,7 @@ const TextPage *const textPages[] = {
     &updateFilesystemPage,
     &updateSoftwarePage,
     &deviceSearchPage,
+    &noDevicesFoundPage,
     &deviceConnectingPage,
     &deviceStopPage,
     &wifiConnectedPage,

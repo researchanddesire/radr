@@ -39,6 +39,10 @@ namespace MenuPalette {
     constexpr uint16_t sensation = 0x3C9F;  // rgb(57 146 255), ocean blue
     constexpr uint16_t stroke = 0x4E8A;     // rgb(74 211 82), green
 
+    // The speed's colour as text, rgb(181 134 255), 7.8:1 on the page. Its
+    // fill (Colors::speed, rgb(82 0 156)) is 1.8:1 there, too dark to read.
+    constexpr uint16_t speedText = 0xB43F;
+
     // The lit setting tab's label. White on those fills was 2.0:1 (Stroke),
     // 2.1:1 (Force), 3.1:1 (Sensation) and 4.3:1 (Depth); black is 10.7:1,
     // 10.1:1, 6.7:1 and 4.9:1 (rad-app#3395).

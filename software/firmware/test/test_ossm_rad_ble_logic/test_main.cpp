@@ -146,11 +146,11 @@ void test_no_answer_keeps_what_is_known() {
 // or has no RAD BLE replies; then it goes to the main menu.
 void test_menu_opens_machine_settings_only_when_they_may_exist() {
     using M = MachineSettings;
-    TEST_ASSERT_TRUE(menuOpensMachineSettings(true, M::Served));
-    TEST_ASSERT_TRUE(menuOpensMachineSettings(true, M::Unknown));
-    TEST_ASSERT_FALSE(menuOpensMachineSettings(true, M::Missing));
-    TEST_ASSERT_FALSE(menuOpensMachineSettings(false, M::Served));
-    TEST_ASSERT_FALSE(menuOpensMachineSettings(false, M::Unknown));
+    TEST_ASSERT_TRUE(mayHaveMachineSettings(true, M::Served));
+    TEST_ASSERT_TRUE(mayHaveMachineSettings(true, M::Unknown));
+    TEST_ASSERT_FALSE(mayHaveMachineSettings(true, M::Missing));
+    TEST_ASSERT_FALSE(mayHaveMachineSettings(false, M::Served));
+    TEST_ASSERT_FALSE(mayHaveMachineSettings(false, M::Unknown));
 }
 
 void test_parses_lease_token() {

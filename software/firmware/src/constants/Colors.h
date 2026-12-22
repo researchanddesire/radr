@@ -20,7 +20,8 @@ namespace Colors {
     constexpr int sensation = MenuPalette::sensation;
     constexpr int stroke = MenuPalette::stroke;
     constexpr int speed = 0x5013;  // Royal Purple: RGB(82,0,156), the left
-                                   // knob's arc
+                                   // knob's arc: a fill, never text
+    constexpr int speedText = MenuPalette::speedText;
     constexpr int force = MenuPalette::force;
 
     // Label of the lit setting tab on the control screens (rad-app#3395).

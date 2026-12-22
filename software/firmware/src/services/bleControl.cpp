@@ -16,8 +16,8 @@ constexpr const char *kLogTag = "BLE_CONTROL";
 constexpr const char *kPressAllow =
     "Press Allow on the RADR to let this app control it";
 constexpr const char *kOpenMenu =
-    "Wake the RADR and open its main menu; it will then ask whether to allow "
-    "Bluetooth control";
+    "Wake the RADR, pause what it drives and open its menu; it will then ask "
+    "whether to allow Bluetooth control";
 constexpr const char *kTryLater =
     "The RADR did not allow Bluetooth control; try again in half a minute";
 constexpr const char *kNoLease = "Acquire a control lease first";
@@ -88,8 +88,9 @@ BleConsentAnswer checkBleControlConsent(const char *operation,
         opened = gate.open(lease, now);
     }
     if (!opened) return refuse("consent_required", kTryLater);
-    // Only the main menu, settings and the device list take this event, so
-    // the prompt never covers a session or a job in progress.
+    // Only the main menu (over a device only while that stands still),
+    // settings and the device list take this event, so the prompt never covers
+    // a session or a job in progress.
     if (!stateMachine->process_event(ble_consent_requested{})) {
         Locked lock;
         gate.withdraw(lease);

@@ -28,10 +28,6 @@ private:
     uint16_t pressedTextColor = Colors::black;
     uint16_t pressedBackgroundColor = Colors::white;
     
-    // Temporary label shown by flashText() until flashUntilMs
-    String restoreText;
-    uint32_t flashUntilMs = 0;
-
     // Track changes for redraw
     String lastText;
     uint16_t lastTextColor;
@@ -54,26 +50,7 @@ public:
     }
 
     // Methods to dynamically change button appearance
-    void setText(const String &text) {
-        buttonText = text;
-        flashUntilMs = 0;
-    }
-
-    // Shows `text` for `durationMs`, then restores the current label.
-    // Calling it again restarts the timer.
-    void flashText(const String &text, uint32_t durationMs) {
-        if (flashUntilMs == 0) restoreText = buttonText;
-        buttonText = text;
-        flashUntilMs = millis() + durationMs;
-        if (flashUntilMs == 0) flashUntilMs = 1;
-    }
-
-    // Restores the label replaced by flashText() straight away.
-    void clearFlash() {
-        if (flashUntilMs == 0) return;
-        buttonText = restoreText;
-        flashUntilMs = 0;
-    }
+    void setText(const String &text) { buttonText = text; }
 
     void setColors(uint16_t backgroundColor = Colors::textBackground, uint16_t textColor = Colors::buttonLabel) {
         this->textColor = textColor;
@@ -82,11 +59,6 @@ public:
 
     bool shouldDraw() override
     {
-        if (flashUntilMs != 0 &&
-            static_cast<int32_t>(millis() - flashUntilMs) >= 0) {
-            clearFlash();
-        }
-
         bool currentState = false;
         bool stateChanged = false;
         

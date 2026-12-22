@@ -16,22 +16,19 @@ static volatile bool monitorExitRequested = false;
 static constexpr uint32_t kMonitorExitWaitMs = 1000;
 
 void leftEncoderMonitorTask(void *pvParameters) {
-    leftEncoder.setEncoderValue(0);
-    int lastLeftEncoderValue = leftEncoder.readEncoder();  // Initialize to zero
+    int lastLeftEncoderValue = leftEncoder.readEncoder();
     ESP_LOGI("LeftEncoderMonitor",
              "Starting left encoder monitor task, initial value: %d",
              lastLeftEncoderValue);
 
-    // Function to check if we're in device states
+    // The device's screens and the menus over them. Machine Setup is not one:
+    // the OSSM stands still under it.
     auto isInDeviceStates = []() -> bool {
         using namespace sml;
-        bool inControl = stateMachine->is("device_draw_control"_s);
-        bool inMenu = stateMachine->is("device_menu"_s);
-        bool inSimplePenetration = stateMachine->is("simple_penetration_control"_s);
-        bool inSettings = stateMachine->is("ossm_settings"_s) ||
-                          stateMachine->is("ossm_setting_edit"_s) ||
-                          stateMachine->is("ossm_settings_confirm"_s);
-        return inControl || inMenu || inSimplePenetration || inSettings;
+        return stateMachine->is("device_draw_control"_s) ||
+               stateMachine->is("simple_penetration_control"_s) ||
+               stateMachine->is("device_menu"_s) ||
+               stateMachine->is("play_menu"_s);
     };
 
     while (isInDeviceStates() && !monitorExitRequested) {
@@ -64,6 +61,12 @@ void leftEncoderMonitorTask(void *pvParameters) {
 void startLeftEncoderMonitoring() {
     stopLeftEncoderMonitoring();
     monitorExitRequested = false;
+    if (device == nullptr) return;
+
+    // Here and not in the task: the knob stands where the device is from the
+    // moment the page opens, and a turn after that is a turn from there.
+    device->setUpLeftEncoder();
+    hasLeftEncoderChanged(true);
 
     createPsramTask(leftEncoderMonitorTask, "leftEncoderMonitor",
                     4 * configMINIMAL_STACK_SIZE, nullptr, 5,

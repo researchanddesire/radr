@@ -153,11 +153,11 @@ inline MachineSettings mergeMachineSettings(MachineSettings known,
     return latest == MachineSettings::Unknown ? known : latest;
 }
 
-/// Menu on the OSSM control screens opens the machine settings list unless
-/// the OSSM is known to have none; then it goes to the main menu, as it did
-/// before the list existed.
-inline bool menuOpensMachineSettings(bool repliesAvailable,
-                                     MachineSettings known) {
+/// Whether the machine settings pages can stay open. Machine Setup is in the
+/// menu only on an OSSM known to serve its settings; the pages close again on
+/// one that turns out to have none.
+inline bool mayHaveMachineSettings(bool repliesAvailable,
+                                   MachineSettings known) {
     return repliesAvailable && known != MachineSettings::Missing;
 }
 

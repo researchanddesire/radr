@@ -101,3 +101,8 @@ struct ble_consent_requested : public base_event {};
 
 // The Bluetooth control prompt timed out, or the app's lease ended.
 struct ble_consent_closed : public base_event {};
+
+// A Bluetooth app asked for the main menu (services/rad_ble.cpp). From the
+// pages of a running device it is one step, and the device stops with it. The
+// remote's own Menu button opens the menu over the device instead (play_menu).
+struct main_menu_requested : public base_event {};

@@ -19,6 +19,7 @@
 
 #include "devices/serviceUUIDs.h"
 #include "pages/TextPages.h"
+#include "pages/mainMenuView.h"
 
 static const char *TAG = "DEVICE";
 
@@ -181,7 +182,16 @@ class Device : public NimBLEClientCallbacks {
     virtual void onUpdate() {}
     virtual void onPairing() {}
     virtual std::string readRawState() { return ""; }
+    // The remote opens its main menu, or a page without a button to pause:
+    // the device stops, and one with a menu of its own goes there.
     virtual void onMenuOpen() {}
+    // Speed or strength 0, sent whatever the remote's copy of it says and
+    // without the pause that onPause() adds.
+    virtual void halt() {}
+    // Nothing moves the device now, and nothing but the remote will: what the
+    // machine settings and the Bluetooth prompt ask for, which have no button
+    // to pause it.
+    virtual bool isStill() const { return isPaused; }
     // Stop on the Streaming screen. A device that streams stops the stream
     // and its motor; any other stops the way a held middle button does.
     virtual void onStreamingStop() { onPause(); }
@@ -193,14 +203,18 @@ class Device : public NimBLEClientCallbacks {
     // offers Warm Up Mode and shows the limit on every control screen.
     virtual bool hasForceLimit() const { return false; }
     virtual bool isInSimplePenetrationMode() const { return false; }
+    // Another app moves the device; the remote only starts and stops it.
+    virtual bool isStreaming() const { return false; }
+    // The device does what the knobs say: it is in a mode that the remote
+    // opened, and not in a menu of its own.
+    virtual bool isInMode() const { return true; }
 
-    // The control screen's Menu button opens a menu only when this is true.
-    // Pressing it otherwise calls onMenuBlocked() so the press is not silent.
-    virtual bool canOpenSettings() const { return isPaused; }
-    virtual void onMenuBlocked() {}
+    // What the device adds to the main menu, and which of the items there, or
+    // of `menu`, is the one it plays.
+    virtual main_menu::Features menuFeatures() const { return {}; }
+    virtual bool isPlaying(const MenuItem &item) const { return false; }
 
-    // True for devices whose Menu button opens the machine settings pages
-    // instead of the main menu.
+    // It may have machine settings (Machine Setup in the main menu).
     virtual bool hasMachineSettings() const { return false; }
 
     // Optional low-level control surface for a connected peripheral.  Device
@@ -214,19 +228,17 @@ class Device : public NimBLEClientCallbacks {
     }
 
     virtual void onRightEncoderChange(int value) {}
+
+    // The left knob: speed or strength. It drives the device on its own
+    // screens and on the menus over them, from a task of its own
+    // (services/leftEncoderMonitor.h), and a menu names it with its value.
+    bool hasSpeedKnob() const { return !isStreaming(); }
+    // Gives the knob its range and puts it where the device is.
+    virtual void setUpLeftEncoder() {}
     virtual void onLeftEncoderChange(int value) {}
-
-    // Override this method to enable persistent left encoder monitoring across
-    // device states, such as while in a device_menu
-    virtual bool needsPersistentLeftEncoderMonitoring() const { return false; }
-
-    // Override this method to provide the current left encoder value for
-    // devices with persistent encoder monitoring
     virtual int getCurrentLeftEncoderValue() const { return 0; }
-
-    // Override this method to provide the left encoder parameter name for
-    // devices with persistent encoder monitoring
     virtual const char *getLeftEncoderParameterName() const { return "Value"; }
+    virtual const char *getLeftEncoderUnit() const { return ""; }
 
     virtual void drawControls() {}
     virtual void drawDeviceMenu();

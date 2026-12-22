@@ -5,6 +5,7 @@
 #include <services/buzzer.h>
 
 #include "pages/genericPages.h"
+#include "pages/menus.h"
 #include "services/leds.h"
 #include "services/linkPairing.h"
 #include "state/remote.h"
@@ -521,8 +522,9 @@ std::string Device::readJsonString(const std::string &command) {
 }
 
 void Device::drawDeviceMenu() {
-    activeMenu = &menu;
-    activeMenuCount = menu.size();
-
-    drawMenu();
+    int playing = 0;
+    for (size_t row = 0; row < menu.size(); ++row) {
+        if (isPlaying(menu[row])) playing = row;
+    }
+    openMenu(main_menu::Page::Patterns, menu, playing);
 }

@@ -69,6 +69,9 @@ constexpr uint16_t OLD_BUTTON_LABEL = 0x0000;  // Colors::black
 constexpr uint16_t OLD_RESUME_LABEL = 0xffff;    // Colors::white
 constexpr uint16_t OLD_DISABLED_LABEL = 0x0000;  // Colors::black
 
+// The speed's own colour, a fill (rad-app#2441).
+constexpr uint16_t SPEED_FILL = 0x5013;  // Colors::speed
+
 // The fills of the lit setting tabs, in tab order.
 constexpr uint16_t SETTING_COLOURS[] = {
     MenuPalette::depth, MenuPalette::force, MenuPalette::sensation,
@@ -176,6 +179,13 @@ void test_button_labels_are_readable() {
              0.05));
 }
 
+// Numbers and names in the speed's colour, on the page.
+void test_speed_text_is_readable() {
+    TEST_ASSERT_TRUE(near(contrast(SPEED_FILL, MenuPalette::page), 1.8, 0.05));
+    TEST_ASSERT_TRUE(
+        near(contrast(MenuPalette::speedText, MenuPalette::page), 7.8, 0.1));
+}
+
 void test_resume_label_is_readable() {
     TEST_ASSERT_TRUE(
         near(contrast(OLD_RESUME_LABEL, MenuPalette::resumeFill), 1.37, 0.05));
@@ -224,6 +234,7 @@ int main(int, char **) {
     RUN_TEST(test_lit_tab_colours_match_the_captures);
     RUN_TEST(test_lit_tab_labels_are_readable);
     RUN_TEST(test_button_labels_are_readable);
+    RUN_TEST(test_speed_text_is_readable);
     RUN_TEST(test_resume_label_is_readable);
     RUN_TEST(test_unavailable_button_is_readable_and_looks_off);
     return UNITY_END();

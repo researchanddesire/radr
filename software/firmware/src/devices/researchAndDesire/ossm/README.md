@@ -304,12 +304,13 @@ The whole set must also give at least 2 steps/mm and at most 100000 steps/s.
 The OSSM checks each write against its stored values with only that field
 changed, so the remote orders multi-field writes so every step is valid.
 An OSSM without the response characteristic, or one that replies
-`unknown_path` or times out, shows "Update OSSM to change settings".
+`unknown_path`, has no Machine Setup in the main menu. When a read fails or
+times out, the list says "Could not read settings" and offers Retry.
 
 ### Remote UI
 
-On the control screens, Menu is lit when the OSSM is paused or at speed 0 and
-opens the settings list (its first row opens the main menu). Pressing it
-while it is grey shows "Pause First" for 1.5 s. Kept edits stay on the remote
+The settings are Machine Setup in the main menu, listed once the OSSM has
+served them. Choosing it while the OSSM may move shows "Pause First" for 1.5 s;
+the OSSM stands still while the list is open. Kept edits stay on the remote
 until the confirm screen's Restart writes them and restarts the OSSM; Cancel
 drops them and Edit returns to the list.

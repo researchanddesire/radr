@@ -216,7 +216,7 @@ namespace ossmSettings {
             std::array<int, kFieldCount> order{};
             if (planWrites(stored, pending, order) < 0)
                 return {false, "Change fewer settings at a time."};
-            if (device == nullptr || !device->canOpenSettings())
+            if (device == nullptr || !device->isStill())
                 return {false, "Turn the speed to 0 to restart."};
             if (!saveError.empty()) return {true, saveError.c_str()};
             return {true,
@@ -442,44 +442,53 @@ namespace ossmSettings {
             return std::nullopt;
         }
 
-        void addInfoItem(const char *name, const uint8_t *bitmap,
+        void addInfoItem(const char *name,
                          std::optional<std::string> description) {
-            MenuItem item{MenuItemE::OSSM_SETTINGS_INFO, name, bitmap,
-                          std::move(description)};
-            item.color = Colors::textForegroundSecondary;
-            listMenu.push_back(item);
+            listMenu.push_back({.id = MenuItemE::OSSM_SETTINGS_INFO,
+                                .name = name,
+                                .description = std::move(description),
+                                .color = Colors::textForegroundSecondary});
         }
 
         void buildListMenu() {
             listMenu.clear();
-            listMenu.push_back(
-                {MenuItemE::OSSM_SETTINGS_MAIN_MENU, "Main Menu", bitmap_back});
-
             switch (loadStatus.load()) {
                 case LoadStatus::Loaded:
                     for (int index = 0; index < kFieldCount; ++index) {
-                        MenuItem item{MenuItemE::OSSM_SETTING_FIELD,
-                                      formatField(index, shownValue(index)),
-                                      bitmap_settings, fieldDescription(index)};
-                        item.metaIndex = index;
-                        listMenu.push_back(item);
+                        listMenu.push_back(
+                            {.id = MenuItemE::OSSM_SETTING_FIELD,
+                             .name = formatField(index, shownValue(index)),
+                             .description = fieldDescription(index),
+                             .metaIndex = index});
                     }
                     break;
                 case LoadStatus::Unsupported:
                     // Shown only until the `done` transition leaves for the
-                    // main menu.
-                    addInfoItem("Settings not available", bitmap_settings,
+                    // menu.
+                    addInfoItem("Settings not available",
                                 "This OSSM's machine settings cannot be "
                                 "changed from the remote.");
                     break;
                 case LoadStatus::Failed:
-                    addInfoItem("Could not read settings", bitmap_restart,
-                                loadError + ". Select to try again.");
+                    addInfoItem("Could not read settings",
+                                loadError + ". Press Retry to try again.");
                     break;
                 case LoadStatus::NotLoaded:
                 case LoadStatus::Loading:
-                    addInfoItem("Loading...", bitmap_update, std::nullopt);
+                    addInfoItem("Loading...", std::nullopt);
                     break;
+            }
+        }
+
+        // What the right button does on the list.
+        const char *listAction() {
+            switch (loadStatus.load()) {
+                case LoadStatus::Loaded:
+                    return SELECT_STRING;
+                case LoadStatus::Failed:
+                    return RETRY_STRING;
+                default:
+                    return EMPTY_STRING;
             }
         }
 
@@ -502,17 +511,10 @@ namespace ossmSettings {
 
     void drawList() {
         stopPageTask();
-        stopMenuTask();
-        stopControllerTask();
-        // The menu task adds a fresh speed readout each time it starts.
-        if (device != nullptr) device->clearDisplayObjects();
-
+        closeMenu();  // before the list changes under it
         buildListMenu();
-        tabBarHeight = 0;
-        activeMenu = &listMenu;
-        activeMenuCount = listMenu.size();
-        currentOption = constrain(listSelection, 0, activeMenuCount - 1);
-        drawMenu();
+        openMenu(main_menu::Page::MachineSetup, listMenu, listSelection,
+                 listAction());
     }
 
     void retryLoad() {

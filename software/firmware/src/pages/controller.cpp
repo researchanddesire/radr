@@ -65,9 +65,6 @@ void drawControllerTask(void *pvParameters)
     bool currentLeftShoulderState = HIGH;
     bool currentRightShoulderState = HIGH;
 
-    int lastLeftEncoderValue = -1;
-    int currentLeftEncoderValue = -1;
-
     int lastRightEncoderValue = -1;
     int currentRightEncoderValue = -1;
 
@@ -95,19 +92,7 @@ void drawControllerTask(void *pvParameters)
             device->onRightBumperClick();
         }
 
-
-        // check if device has persistent left encoder monitoring enabled
-        //  if it does, we do not read the left encoder here, as it is being
-        //  monitored by the leftEncoderMonitor task
-        if (!device->needsPersistentLeftEncoderMonitoring()) {
-            currentLeftEncoderValue = leftEncoder.readEncoder();
-            if (currentLeftEncoderValue != lastLeftEncoderValue) {
-                setNotIdle("left_encoder");
-                device->onLeftEncoderChange(currentLeftEncoderValue);
-                lastLeftEncoderValue = currentLeftEncoderValue;
-            }
-        }
-
+        // The left knob has a task of its own (services/leftEncoderMonitor.h).
         currentRightEncoderValue = rightEncoder.readEncoder();
 
         if (currentRightEncoderValue != lastRightEncoderValue)

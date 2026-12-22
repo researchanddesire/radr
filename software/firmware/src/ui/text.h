@@ -49,4 +49,7 @@ struct TextBox {
 int wrappedText(Adafruit_GFX &gfx, const GFXfont *font, uint16_t color,
                 const TextBox &box, const char *text);
 
+// The lines wrappedText draws there.
+int wrappedLines(const GFXfont *font, const TextBox &box, const char *text);
+
 }  // namespace ui

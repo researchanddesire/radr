@@ -1,18 +1,10 @@
 #pragma once
 
 #include "constants/Sizes.h"
+#include "footerLabels.h"
 #include "text.h"
 
 namespace ui {
-
-// The labels of the three buttons under the screen, the same on every page.
-// A button that does something has a label; an empty label means that
-// pressing the button does nothing.
-struct Footer {
-    const char *left = "";
-    const char *middle = "";
-    const char *right = "";
-};
 
 // First row of the labels: what a page shows ends above it.
 constexpr int kFooterTop = Display::HEIGHT - 30;
@@ -28,9 +20,11 @@ struct FooterBoxes {
 // edge.
 FooterBoxes footerBoxes(const Footer &labels);
 
-// Draws them at rest: a button still held from the page before would stay
-// white for as long as the page shows. A page that shows which button is held
-// puts a TextButton in each box instead.
-void footer(Adafruit_GFX &gfx, const Footer &labels);
+// Draws them. A page that is drawn once leaves out `pressed`: a button still
+// held from the page before would stay white for as long as the page shows. A
+// page that follows its buttons draws them again when one changes, or puts a
+// TextButton in each box.
+void footer(Adafruit_GFX &gfx, const Footer &labels,
+            const Pressed &pressed = {});
 
 }  // namespace ui

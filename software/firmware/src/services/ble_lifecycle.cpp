@@ -26,11 +26,9 @@ BleShutdownResult shutdownBleForNetwork() {
     logInternal("before BLE shutdown");
 
     if (device != nullptr) {
-        if (device->needsPersistentLeftEncoderMonitoring()) {
-            stopLeftEncoderMonitoring();
-        }
+        stopLeftEncoderMonitoring();
         // No UI task may still be drawing the device when it is deleted.
-        stopMenuTask();
+        closeMenu();
         stopControllerTask();
         Device *leaving = device;
         device = nullptr;

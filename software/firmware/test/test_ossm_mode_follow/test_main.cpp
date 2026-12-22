@@ -358,8 +358,73 @@ void test_an_old_homing_read_is_refreshed_before_go_menu() {
     TEST_ASSERT_TRUE(menuCommandNeeded(false, "homing.forward", 0));
 }
 
+// Picking a mode in the RADR's menu while another one plays (rad-app#2441).
+void test_another_mode_is_left_before_the_new_one_is_asked_for() {
+    TEST_ASSERT_TRUE(leaveFirst(true, "strokeEngine.idle", "strokeEngine",
+                                "simplePenetration"));
+    TEST_ASSERT_TRUE(leaveFirst(true, "simplePenetration.idle",
+                                "simplePenetration", "streaming"));
+    TEST_ASSERT_TRUE(
+        leaveFirst(true, "streaming.idle", "streaming", "strokeEngine"));
+    // Its preflight page waits for the speed knob and takes no request.
+    TEST_ASSERT_TRUE(leaveFirst(true, "strokeEngine.preflight", "strokeEngine",
+                                "streaming"));
+    // Also a mode the RADR did not ask for (the OSSM's own knob).
+    TEST_ASSERT_TRUE(
+        leaveFirst(true, "streaming.idle", "strokeEngine", "warmUp"));
+    TEST_ASSERT_TRUE(leaveFirst(true, "streaming.idle", "", "strokeEngine"));
+}
+
+// Both show strokeEngine states, and only go:warmUp starts with a low force
+// limit.
+void test_stroke_engine_and_warm_up_mode_are_told_apart() {
+    TEST_ASSERT_TRUE(
+        leaveFirst(true, "strokeEngine.idle", "strokeEngine", "warmUp"));
+    TEST_ASSERT_TRUE(
+        leaveFirst(true, "strokeEngine.pattern", "warmUp", "strokeEngine"));
+    TEST_ASSERT_FALSE(
+        leaveFirst(true, "strokeEngine.idle", "warmUp", "warmUp"));
+}
+
+void test_nothing_is_left_that_does_not_play() {
+    for (const char *state :
+         {"menu", "menu.idle", "idle", "homing", "homing.forward", "error",
+          "error.idle", "update.checking", "restart", "pairing", ""}) {
+        TEST_ASSERT_FALSE_MESSAGE(
+            leaveFirst(true, state, "strokeEngine", "streaming"), state);
+    }
+    // Already in the wanted mode.
+    TEST_ASSERT_FALSE(
+        leaveFirst(true, "streaming.idle", "streaming", "streaming"));
+    TEST_ASSERT_FALSE(
+        leaveFirst(true, "strokeEngine.idle", "streaming", "strokeEngine"));
+}
+
+void test_an_ossm_that_cannot_be_asked_is_where_it_was_sent() {
+    TEST_ASSERT_TRUE(leaveFirst(false, "", "strokeEngine", "streaming"));
+    TEST_ASSERT_TRUE(leaveFirst(false, "", "strokeEngine", "warmUp"));
+    // In its menu since the RADR's main menu opened, or never asked.
+    TEST_ASSERT_FALSE(leaveFirst(false, "", "", "streaming"));
+    TEST_ASSERT_FALSE(leaveFirst(false, "", "streaming", "streaming"));
+}
+
+void test_a_mode_shows_from_its_preflight_page_on() {
+    TEST_ASSERT_TRUE(showsMode("strokeEngine"));
+    TEST_ASSERT_TRUE(showsMode("strokeEngine.preflight"));
+    TEST_ASSERT_TRUE(showsMode("simplePenetration.idle"));
+    TEST_ASSERT_TRUE(showsMode("streaming.preflight"));
+    TEST_ASSERT_FALSE(showsMode("menu.idle"));
+    TEST_ASSERT_FALSE(showsMode("homing.backward"));
+    TEST_ASSERT_FALSE(showsMode(""));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_another_mode_is_left_before_the_new_one_is_asked_for);
+    RUN_TEST(test_stroke_engine_and_warm_up_mode_are_told_apart);
+    RUN_TEST(test_nothing_is_left_that_does_not_play);
+    RUN_TEST(test_an_ossm_that_cannot_be_asked_is_where_it_was_sent);
+    RUN_TEST(test_a_mode_shows_from_its_preflight_page_on);
     RUN_TEST(test_ready_when_ossm_is_in_the_mode);
     RUN_TEST(test_warm_up_mode_is_reached_in_the_stroke_engine_states);
     RUN_TEST(test_warm_up_mode_is_asked_for_again_after_homing);

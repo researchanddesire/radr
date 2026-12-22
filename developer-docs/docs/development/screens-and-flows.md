@@ -15,16 +15,17 @@ USB (see [Display Capture](screen-capture.md)).
 
 | Control | Where | What it does |
 | --- | --- | --- |
-| Left knob | Left side | Speed on the OSSM control screens, vibration on toy screens. Not used in menus. |
+| Left knob | Left side | Speed on the OSSM control screens, vibration on toy screens. It keeps doing that in the main menu and the pattern list while they lie over a running device, and does nothing in the other menus. |
 | Right knob | Right side | Moves the selection in menus and lists. On the OSSM control screens it changes the setting whose tab is lit. |
 | Left button | Under the screen, left | Back, Cancel or Menu, as labelled. |
-| Middle button | Under the screen, centre | Pause and Resume, Retry on the device list, Edit on the settings confirmation. Holding it on the Stroke Engine and toy screens stops the device. |
+| Middle button | Under the screen, centre | Pause and Resume on every screen and menu above a device that may be running (Stop while the OSSM streams); holding it there stops the device. Retry on the device list, Edit on the settings confirmation. |
 | Right button | Under the screen, right | Select, OK, Patterns, as labelled. |
-| Bumpers (`<<` `>>`) | Top edge | Switch between the OSSM and RADR tabs of the main menu, and between the right knob's settings on the OSSM control screens. |
+| Bumpers (`<<` `>>`) | Top edge | Jump between the OSSM and Remote sections of the main menu, whose names they then show, and step through the right knob's settings on the OSSM control screens. |
 
-A press on a button that has no label on the current screen often still does
-something; the tables below list every button the firmware reacts to, labelled or
-not.
+Every button under the screen that does something has a label, and a button without a
+label does nothing. The native test `test_button_labels` compares the transition table
+with the labels of every screen, and checks that whatever may be running can be paused
+and stopped from every screen above it and stops on the way out.
 
 The screen dims after 30 seconds without input and turns off after 10 minutes;
 the next press or turn brings it back. Bluetooth stays on: only the **Sleep** menu
@@ -61,8 +62,9 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Main menu (`main_menu`) | Two tabs. **OSSM**: Stroke Engine, Warm Up Mode (OSSM HAT only), Simple Penetration, Streaming, Pairing, Update OSSM, Help, Restart OSSM; "No OSSM connected" when none is. **RADR**: Device Search, Settings, Sleep. Opens on the OSSM tab when an OSSM is connected, otherwise on the RADR tab. | Right knob: choose. Right (no label): select. Bumpers: switch tab. Left (no label): back to the control screen of the connected device. | The chosen item. |
-| Settings (`settings_menu`) | Go Back, Wi-Fi Settings, Update Remote, Restart Remote. Builds with `-D RADR_BLE_PAIRING=1` add Bluetooth Pairing and Forget Bluetooth after Wi-Fi Settings. | Right: select. Left: main menu. | The chosen item. |
+| Main menu (`main_menu`) | One list. **OSSM**, only while an OSSM is connected: Stroke Engine, Warm Up Mode (OSSM HAT only), Simple Penetration, Streaming, Pair with Dashboard, Update OSSM, Restart OSSM, Machine Setup (only on an OSSM that serves its machine settings), Help. **Remote**: Device Search, Settings, Sleep. The OSSM stands still under it, in its own menu. | Right knob: choose. Right (Select): select. Bumpers (OSSM, Remote): jump to that section. Left (Back), only while a device is connected: its control screen, at speed 0; after Streaming, Streaming Stopped. | The chosen item. |
+| Main menu over a running device (`play_menu`) | The same list, opened with Menu from a control screen at any speed. Nothing is sent to the device. The mode that plays is marked "playing" or "paused", and the row above the list shows what the left knob does. A toy adds no items of its own. | Left knob: speed or vibration, as on the control screen. Middle (Pause/Resume; Stop while streaming). Hold middle: stop. Right (Select): a mode starts at speed 0, after the OSSM has left the one it plays; picking the mode that plays returns to it. Machine Setup asks for a pause first ("Pause First" on the middle button for 1.5 seconds). Every other item stops the device before its page opens, because that page has no button to pause it. Left (Back): the control screen, with nothing changed. | The chosen item, the control screen or Device Stopped. |
+| Settings (`settings_menu`) | Wi-Fi Settings, Update Remote, Restart Remote. Builds with `-D RADR_BLE_PAIRING=1` add Bluetooth Pairing and Forget Bluetooth after Wi-Fi Settings. | Right (Select): select. Left (Back): main menu. | The chosen item. |
 | Wi-Fi Settings (`wmConfig`) | The setup network "RADR Setup" with its password, new each time the page opens, and a QR code that joins it; "Wi-Fi Connected" once the RADR has joined a network. Opens only from the RADR's own Right button, never over Bluetooth. | Left (Back): settings. | Stays until Back, or returns to Settings when the setup page in the browser has not been used for five minutes or Exit was chosen there. When the setup network closes without a new network, the RADR rejoins its saved one. |
 | Bluetooth Pairing (`ble_pairing`), pairing builds only | Opens pairing for two minutes: "choose this RADR in the app", then the six-digit code to type, then Paired or "did not finish". Opens only from the RADR's own Right button, never over Bluetooth. | Left (Back, Done): settings, closing pairing. Right (Pair), once pairing has closed: open it again. | Settings. |
 | Forget Bluetooth (`ble_forget`, `ble_forget_done`), pairing builds only | Asks before removing every pairing (phones, computers and the OSSM), then the result. | Right (Forget): remove them. Left (Cancel, Done): settings. | Settings. |
@@ -75,13 +77,13 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Stroke Engine and Warm Up Mode (`device_draw_control`) | Speed dial (left), a dial for the lit setting (right), tabs Depth, Force (OSSM HAT only), Sensation and Stroke (the lit one filled with its setting's colour and labelled in black, the others dark grey), the stroke bar, the pattern name. With an OSSM HAT, a force gauge between the dials: a bar that fills with the OSSM's live force, with a tick at the force limit. Warm Up Mode is Stroke Engine with the force limit starting low: its name reads "Warm Up: " before the pattern, and it opens with the Force tab lit and the right knob on the force limit, as on the OSSM's own screen. Stroke Engine opens on Depth. | Left knob: speed. Right knob: the lit setting. Bumpers: next or previous setting. Middle (Pause/Resume): pause or resume. Hold middle: stop. Right (Patterns): pattern list. Left (Menu): machine settings, only while paused or at speed 0; otherwise the button flashes "Pause First". On an OSSM that does not serve the machine settings (no OSSM release does yet), Menu opens the main menu instead. | Patterns, Device Stopped, OSSM machine settings or the main menu. |
-| Patterns (`device_menu`) | The OSSM's patterns with their descriptions, read from the OSSM on connect. | Right: choose the pattern. Left: back. Left knob keeps controlling speed. | Stroke Engine. |
-| Device Stopped (`device_stop`) | "Your device has stopped, and its settings are reset. Back opens its controls again. Home disconnects it." | Left (Back) or Middle: back to the control screen. Right (Home): disconnects and opens the main menu. | Control screen or main menu. |
-| Simple Penetration (`simple_penetration_control`) | Speed dial, Stroke dial (plus Force and the force gauge with an OSSM HAT), the stroke bar, "Simple Penetration" over it (red "Paused" while paused), never a pattern name. | Left knob: speed. Right knob: stroke. Middle (Pause/Resume). Left (Menu): machine settings while paused or at speed 0 (the main menu on an OSSM without them). No pattern list and no hold-to-stop. | OSSM machine settings or the main menu. |
-| Streaming (`streaming_screen`) | With an OSSM HAT: "Streaming", a Force Limit dial and the force gauge under it. Without: "Streaming", the OSSM follows positions sent by another app. The remote cannot see whether positions arrive. | Right knob: force limit (OSSM HAT). Middle (Stop), pressed or held: stops the OSSM. Left (Menu): main menu at any time. | Streaming Stopped or the main menu. |
+| Stroke Engine and Warm Up Mode (`device_draw_control`) | Speed dial (left), a dial for the lit setting (right), tabs Depth, Force (OSSM HAT only), Sensation and Stroke (the lit one filled with its setting's colour and labelled in black, the others dark grey), the stroke bar, the pattern name. With an OSSM HAT, a force gauge between the dials: a bar that fills with the OSSM's live force, with a tick at the force limit. Warm Up Mode is Stroke Engine with the force limit starting low: its name reads "Warm Up: " before the pattern, and it opens with the Force tab lit and the right knob on the force limit, as on the OSSM's own screen. Stroke Engine opens on Depth. | Left knob: speed. Right knob: the lit setting. Bumpers: next or previous setting. Middle (Pause/Resume): pause or resume. Hold middle: stop. Right (Patterns): pattern list. Left (Menu): the main menu, at any speed. | Patterns, Device Stopped or the main menu. |
+| Patterns (`device_menu`) | The OSSM's patterns with their descriptions, read from the OSSM on connect. It opens on the pattern that plays, which is marked. | Right (Select): choose the pattern. Left (Back): back. Left knob: speed. Middle (Pause/Resume). Hold middle: stop. | Stroke Engine or Device Stopped. |
+| Device Stopped (`device_stop`, `simple_penetration_stop`) | "Your device has stopped, and its settings are reset. Back opens its controls again. Home disconnects it." | Left (Back): back to the control screen. Right (Home): disconnects and opens the main menu. | Control screen or main menu. |
+| Simple Penetration (`simple_penetration_control`) | Speed dial, Stroke dial (plus Force and the force gauge with an OSSM HAT), the stroke bar, "Simple Penetration" over it (red "Paused" while paused), never a pattern name. | Left knob: speed. Right knob: stroke. Middle (Pause/Resume). Hold middle: stop. Left (Menu): the main menu, at any speed. No pattern list. | Device Stopped or the main menu. |
+| Streaming (`streaming_screen`) | With an OSSM HAT: "Streaming", a Force Limit dial and the force gauge under it. Without: "Streaming", the OSSM follows positions sent by another app. The remote cannot see whether positions arrive. | Right knob: force limit (OSSM HAT). Middle (Stop), pressed or held: stops the OSSM. Left (Menu): the main menu; the app goes on driving the OSSM. | Streaming Stopped or the main menu. |
 | Streaming Stopped (`streaming_stop`) | "Your OSSM stopped and went back to its menu. It is still connected." The OSSM is sent to its menu (`go:menu`), which ends the stream and switches its motor off; an OSSM that is homing ends in its menu by itself. | Right (Resume): streaming again, from speed 0. Left (Menu): main menu. | Streaming or the main menu. |
-| OSSM machine settings (`ossm_settings`) | Main Menu, then Steps/rev, Pulley teeth, Belt pitch, Max RPM and Max stroke read from the OSSM ("Loading..." or "Could not read settings" while they cannot be shown). Opens only on an OSSM that may serve `setting.machine.*`: the remote asks when it connects (again on a return to play while the answer is unknown), and one that answers `unknown_path` (or has no RAD BLE replies) gets the main menu instead, also if that answer comes while "Loading..." is shown. Left knob keeps controlling speed. | Right on Main Menu: main menu. Right on a value: edit it. Left: back to the control screen. | Main menu, edit, confirmation. |
+| Machine Setup (`ossm_settings`) | Steps/rev, Pulley teeth, Belt pitch, Max RPM and Max stroke read from the OSSM ("Loading..." or "Could not read settings" while they cannot be shown). In the main menu only on an OSSM that serves `setting.machine.*`: the remote asks when it connects, and again on a return to play while the answer is unknown. No OSSM release does yet. The OSSM stands still under this page and the two after it, and the left knob does nothing there. | Right (Select) on a value: edit it. Right (Retry) when they could not be read. Left (Back): the menu it was opened from, or the confirmation when changes are waiting. | Main menu, edit, confirmation. |
 | Edit a value (`ossm_setting_edit`) | One value on the right knob, with what it was. | Right (Keep), Left (Cancel). | Machine settings, or the confirmation when changes are waiting. |
 | Restart OSSM? (`ossm_settings_confirm`) | The changes waiting to be saved; they apply only after the OSSM restarts. | Right (Restart): save and restart the OSSM, at speed 0. Middle (Edit): back to the list. Left (Cancel): drop the changes. | Saving, then Restarting OSSM. |
 
@@ -89,18 +91,18 @@ forgotten it, the RADR's bond is deleted and the pages above come back.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Pairing (`ossm_pairing`, `ossm_pairing_code`) | "Connecting to the RAD Dashboard...", then a pairing code and a QR code for the dashboard. The OSSM does the network work; the RADR follows its state over Bluetooth. | Left (Back): main menu. | Paired, Pairing Failed, Wi-Fi Required, or Update Your OSSM. |
-| Paired (`ossm_pairing_success`) | "Paired: This OSSM is now linked to your RAD Dashboard account." after a new pairing, "Already Paired" for an OSSM that was paired before. | Left or Right: main menu. | Main menu. |
+| Pair with Dashboard (`ossm_pairing`, `ossm_pairing_code`) | "Connecting to the RAD Dashboard...", then a pairing code and a QR code for the dashboard. The OSSM does the network work; the RADR follows its state over Bluetooth. | Left (Back): main menu. | Paired, Pairing Failed, Wi-Fi Required, or Update Your OSSM. |
+| Paired (`ossm_pairing_success`) | "Paired: This OSSM is now linked to your RAD Dashboard account." after a new pairing, "Already Paired" for an OSSM that was paired before. | Left (Back): main menu. | Main menu. |
 | Wi-Fi Required (`ossm_pairing_wifi`, `ossm_update_wifi`) | The OSSM has no Wi-Fi; Share Wi-Fi sends the RADR's Wi-Fi name and password to it. Shown only for an OSSM paired with the RADR by code, while the RADR is on Wi-Fi itself. | Right (Share Wi-Fi): sends the RADR's own Wi-Fi to the OSSM. Only the RADR's own Right button shares; a Bluetooth client's press is refused. Left (Back): main menu. | Wi-Fi Sent or Wi-Fi Not Sent. |
 | Wi-Fi Sent, Wi-Fi Not Sent (`ossm_pairing_shared`, `ossm_update_shared`) | What became of the press on Share Wi-Fi, with the reason when it was not sent. | Right (Try Again): the pairing or the update check again. Left (Back): main menu. | Pairing, Update OSSM or the main menu. |
 | Wi-Fi Required, neither is on Wi-Fi (`ossm_remote_offline`) | The OSSM is paired with the RADR by code, but the RADR has no Wi-Fi to share. | Right (Wi-Fi Settings): the RADR's own Wi-Fi setup; only the RADR's own Right button. Left (Back): main menu. | Wi-Fi Settings or the main menu. |
 | Wi-Fi Required, on the OSSM (`ossm_wifi_on_ossm`) | The OSSM has no Wi-Fi and is not paired with the RADR by code (older OSSM firmware): "On the OSSM, choose Wi-Fi Setup and connect it to your network, then try again." No Share Wi-Fi button. | Left (Back): main menu. | Main menu. |
-| Update Your OSSM (`ossm_unsupported`) | The OSSM firmware is too old for pairing or updates from the remote. | Left or Right: main menu. | Main menu. |
+| Update Your OSSM (`ossm_unsupported`) | The OSSM firmware is too old for pairing or updates from the remote. | Left (Back): main menu. | Main menu. |
 | Update OSSM (`ossm_update_check`) | "Checking for updates..." on the OSSM. | Left (Back): main menu. | Up to Date, Update Available, Updating OSSM, Update Failed, Wi-Fi Required. |
 | Update Available (`ossm_update_available`) | The new version; installing restarts the OSSM. | Right (Update), Left (Cancel). | Updating OSSM or main menu. |
-| Updating OSSM (`ossm_update_updating`) | "Your OSSM is downloading and installing an update." Waits up to 3 minutes, or 5 seconds after the OSSM drops the link to reboot. | Left: disconnects and opens the main menu. | Device Search. |
-| Help (`ossm_help`) | QR code for docs.researchanddesire.com/ossm. | Left or Right: main menu. | Main menu. |
-| Restart OSSM (`ossm_restart_confirm`, `ossm_restarting`) | Confirmation, then "Restarting OSSM" for 8.5 seconds. | Right (Restart), Left (Cancel). While restarting, Left goes to the main menu. | Device Search. |
+| Updating OSSM (`ossm_update_updating`) | "Your OSSM is downloading and installing an update." Waits up to 3 minutes, or 5 seconds after the OSSM drops the link to reboot. | Left (Menu): disconnects and opens the main menu; the update goes on. | Device Search. |
+| Help (`ossm_help`) | QR code for docs.researchanddesire.com/ossm. | Left (Back): main menu. | Main menu. |
+| Restart OSSM (`ossm_restart_confirm`, `ossm_restarting`) | Confirmation, then "Restarting OSSM" for 8.5 seconds. | Right (Restart), Left (Cancel). While restarting, Left (Menu) goes to the main menu. | Device Search. |
 
 When the OSSM goes away, its control and menu screens return to the main menu with
 the disconnect sound. Restarting OSSM and Updating OSSM expect it to go and search
@@ -112,7 +114,7 @@ Lovense, Domi and the other toys in the device registry share one screen.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Toy control (`device_draw_control`) | A Vibrate dial, 0 to 16. | Left knob: vibration. Middle (STOP): vibration and the dial to 0. Hold middle: Device Stopped; Back opens the screen again at 0. No other button does anything. | Device Stopped. |
+| Toy control (`device_draw_control`) | A Vibrate dial, 0 to 16. | Left knob: vibration. Middle (Pause/Resume): vibration and the dial to 0; Resume waits for a turn of the knob. Hold middle: Device Stopped; Back opens the screen again at 0. Left (Menu): the main menu, while the toy runs on; every item in it stops the toy. | Device Stopped or the main menu. |
 
 ## Main flows
 
@@ -120,48 +122,49 @@ Lovense, Domi and the other toys in the device registry share one screen.
 list shows the OSSM, Select connects, and the Stroke Engine screen opens. Turning the
 left knob starts the OSSM moving.
 
-**Changing mode during play.** Pause (or turn speed to 0), press Menu, and pick the
-mode on the OSSM tab. On an OSSM that serves its machine settings, Menu opens them
-first: choose Main Menu there. Simple
-Penetration and Streaming open their own screens.
+**Changing mode during play.** Press Menu, at any speed, and pick the mode. The remote
+sets the speed to 0, sends the OSSM to its menu, waits until it has left the old mode
+and asks for the new one, which starts at speed 0. Simple Penetration and Streaming open
+their own screens. Back, or picking the mode that is marked as playing, returns to it.
 
 **Choosing a pattern.** Press Patterns on the Stroke Engine screen, turn the right
 knob, and press Right.
 
-**Stopping.** Press the middle button to pause, or hold it to stop and reset the
-settings. From Device Stopped, Back returns to play and Home disconnects. On the
-Streaming screen the middle button is Stop: the OSSM goes back to its menu, and
+**Stopping.** Press the middle button to pause, or hold it to stop: on the control
+screens, in the main menu above them and in the pattern list. Both set the speed to 0.
+Holding it also opens Device Stopped, where Back returns to play and Home disconnects.
+While the OSSM streams the middle button is Stop: the OSSM goes back to its menu, and
 Resume on Streaming Stopped starts streaming again.
 
-**Pairing an OSSM with the dashboard.** Main menu, OSSM tab, Pairing. If the OSSM has
+**Pairing an OSSM with the dashboard.** Main menu, Pair with Dashboard. If the OSSM has
 no Wi-Fi, Share Wi-Fi sends the RADR's network to it, and Try Again on the page that
-says so starts Pairing again. A RADR without Wi-Fi offers its own Wi-Fi setup first.
+says so starts the pairing again. A RADR without Wi-Fi offers its own Wi-Fi setup first.
 This button is the only way the RADR gives its Wi-Fi to an OSSM: it does not
 share on connecting or on joining a network itself, and it shares only with an OSSM
 paired with the RADR by code (see Pair with OSSM above). An OSSM on older firmware
 sets up its Wi-Fi itself, from its own Wi-Fi Setup menu item. The code and QR code go on the dashboard; the RADR shows Paired when the
 dashboard has the OSSM.
 
-**Updating the OSSM.** Main menu, OSSM tab, Update OSSM; the same Wi-Fi step as
+**Updating the OSSM.** Main menu, Update OSSM; the same Wi-Fi step as
 pairing. Update confirms the install, the OSSM restarts and the RADR searches again.
 
-**Updating the RADR.** RADR tab, Settings, Update Remote. Without Wi-Fi the page
+**Updating the RADR.** Main menu, Settings, Update Remote. Without Wi-Fi the page
 keeps the title Update Remote, says the update starts once the remote is on Wi-Fi,
 and opens the setup network first. Every outcome ends in a restart.
 
-**Setting up Wi-Fi.** RADR tab, Settings, Wi-Fi Settings: scan the QR code, or join
+**Setting up Wi-Fi.** Main menu, Settings, Wi-Fi Settings: scan the QR code, or join
 "RADR Setup" with the password on the screen, and choose the home network in the
 page that opens. The page offers only the network form and Exit.
 
 **Pairing an app.** Released firmware needs no pairing. In a build with
-`-D RADR_BLE_PAIRING=1`: RADR tab, Settings, Bluetooth Pairing; choose RADR in the
+`-D RADR_BLE_PAIRING=1`: main menu, Settings, Bluetooth Pairing; choose RADR in the
 app and type the code the RADR shows. Only paired phones and computers can then use
 the RADR over Bluetooth.
 
-**Playing with a toy.** Device Search, choose the toy, turn the left knob. Hold the
-middle button and choose Home to leave.
+**Playing with a toy.** Device Search, choose the toy, turn the left knob. Menu leads to
+the other pages; hold the middle button and choose Home to disconnect.
 
-**Leaving.** RADR tab: Sleep turns the remote off until a button press; Settings,
+**Leaving.** Main menu: Sleep turns the remote off until a button press; Settings,
 Restart Remote restarts it.
 
 ## Where people get stuck
@@ -171,23 +174,19 @@ of support requests about the remote.
 
 **Navigation**
 
-1. **A toy screen has no visible way out.** Its Left button does nothing because the
-   toy screens never set the paused flag that the main menu check needs
-   (`canOpenSettings()` in `devices/device.h`), and no Menu button is drawn. The only
-   exit is holding the middle button and choosing Home on Device Stopped.
-2. **Menu opens the machine settings, not the main menu.** On an OSSM that serves
-   the geometry settings, Menu leads to them; changing mode takes Menu, then Main
-   Menu. No OSSM release serves them yet, so today Menu opens the main menu
-   (rad-app#3386). While the OSSM moves, Menu only flashes "Pause First".
-3. **The main menu and Settings have no button labels.** Left on the main menu
-   returns to play, which nothing on screen says.
-4. **The RADR tab is hidden while an OSSM is connected.** The main menu opens on the
-   OSSM tab, and Device Search, Settings and Sleep are reachable only with a bumper.
-   The bumpers switch tabs here but switch settings on the control screens.
-5. **The knobs only move the menu.** On the main menu with an OSSM connected, turning
-   the knobs moves the selection and nothing tells the user to pick a mode or press
-   Left to go back to play. Support requests describe knobs that "only navigate the
-   menu" once the OSSM has homed.
+1. **A toy screen had no visible way out.** Fixed: it has Menu and Pause buttons, and
+   holding the middle button stops the toy as before.
+2. **Menu opened the machine settings, not the main menu.** Fixed: Menu opens the main
+   menu at any speed, with the left knob and Pause still in reach. The machine settings
+   are Machine Setup in that menu, which asks for a pause.
+3. **The main menu and Settings had no button labels.** Fixed: Back and Select are
+   labelled, and a button without a label does nothing.
+4. **The RADR tab was hidden while an OSSM was connected.** Fixed: the main menu is one
+   list, and the bumpers, labelled OSSM and Remote, jump between its sections.
+5. **The knobs only moved the menu.** Fixed for a menu opened over play: the left knob
+   keeps the speed, and the row above the list says so. In the menu of an OSSM that
+   stands still the left knob does nothing; Back is labelled there. Support requests
+   described knobs that "only navigate the menu" once the OSSM has homed.
 
 **Labels and copy that do not match what happens**
 
@@ -204,9 +203,8 @@ of support requests about the remote.
 
 **Controls that behave differently between modes**
 
-11. **Simple Penetration has no hold-to-stop and no pattern list,** while Stroke
-    Engine has both. Its stop state (`simple_penetration_stop`) exists but nothing
-    leads to it.
+11. **Simple Penetration had no hold-to-stop.** Fixed: holding the middle button stops
+    it, as on Stroke Engine. It has no pattern list, because it plays no patterns.
 12. **The stroke bar draws stroke as a share of depth** ([#103](https://github.com/researchanddesire/Open-Source-Wireless-Remote_RADR/issues/103)),
     which is not where the OSSM actually moves.
 13. **Turning a knob can send the same setting several times** ([#134](https://github.com/researchanddesire/Open-Source-Wireless-Remote_RADR/issues/134)):
@@ -223,5 +221,5 @@ of support requests about the remote.
     what to do, and restarts after 10 seconds.
 16. **Battery.** Remotes that run only while plugged in are the other common request.
     That is a hardware fault, not a screen problem.
-17. **Waiting screens without a way back.** Restarting OSSM has no labelled button
-    (Left works). An install has none on purpose.
+17. **Waiting screens without a way back.** Fixed: Restarting OSSM and Updating OSSM have
+    a Menu button. An install on the remote has no button on purpose.

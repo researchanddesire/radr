@@ -9,19 +9,29 @@ then runs its timed actions. See README.md for the file format.
 
 # Firmware function -> the label reported when it is entered. A function that
 # a build does not have is skipped; steps that wait for its label never fire.
-# "menu" is reported as "main menu" or "settings menu" when the world can tell
-# which list the firmware is about to draw.
+# "menu" is reported under the name of the page that opens (MENU_PAGES) when
+# the world can tell which one it is.
 DEFAULT_MILESTONES = [
     ("initBLE", "bluetooth start"),
     ("initStateMachine", "state machine start"),
     ("startScanWithTimeout", "device search"),
     ("onScanComplete", "scan complete"),
-    ("drawDeviceListMenu", "device list"),
     ("drawMenu", "menu"),
     ("drawPageTask", "page"),
     ("hardwareHealthHeartbeat", "_health"),
 ]
-MENU_LABELS = ("main menu", "settings menu", "device menu")
+# The pages that show a list, in the order of main_menu::Page in the firmware's
+# src/pages/mainMenuView.h, with the label each is reported under.
+MENU_PAGES = (
+    ("Main", "main menu"),
+    ("Connected", "main menu"),
+    ("Playing", "playing menu"),
+    ("Patterns", "device menu"),
+    ("Settings", "settings menu"),
+    ("MachineSetup", "machine setup"),
+    ("Devices", "device list"),
+)
+MENU_LABELS = tuple(dict.fromkeys(label for _, label in MENU_PAGES))
 
 SCHEMA = "rad-scenario/1"
 BUTTONS = ("left", "middle", "right", "left_shoulder", "right_shoulder")
