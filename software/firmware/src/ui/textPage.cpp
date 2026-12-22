@@ -13,54 +13,45 @@ namespace ui {
 namespace {
 
 constexpr int kMargin = Display::Padding::P2;
+constexpr int kTitleBaseline = 65;
 
-// The status takes the rows between the title and the buttons.
-constexpr int kStatusY = Display::PageY + 55;
-constexpr int kStatusHeight = Display::HEIGHT - kStatusY - 40;
+// The text: five lines fit between the title and the buttons.
+constexpr int kBodyTop = 86;
+constexpr int kBodyBaseline = 100;
+constexpr int kLineHeight = 22;
+
+void body(Adafruit_GFX &gfx, const char *words, int width) {
+    wrappedText(gfx, &FreeSans9pt7b, Colors::lightGray,
+                {.x = kMargin,
+                 .y = kBodyBaseline,
+                 .width = width,
+                 .lineHeight = kLineHeight},
+                words);
+}
 
 }  // namespace
 
 void textPageStatus(Adafruit_GFX &gfx, const char *status) {
-    gfx.fillRect(0, kStatusY, Display::WIDTH, kStatusHeight, Colors::black);
-    wrappedText(gfx, &FreeSans9pt7b, Colors::white,
-                {.x = kMargin,
-                 .y = kStatusY + 20,
-                 .width = Display::WIDTH - 2 * kMargin,
-                 .lineHeight = 18},
-                status);
+    gfx.fillRect(0, kBodyTop, Display::WIDTH, kFooterTop - kBodyTop,
+                 Colors::black);
+    body(gfx, status, Display::WIDTH - 2 * kMargin);
 }
 
 void textPage(Adafruit_GFX &gfx, const TextPage &page, const char *status) {
-    gfx.setFont(&FreeSansBold12pt7b);
-    int16_t titleX, titleY;
-    uint16_t titleWidth, titleHeight;
-    gfx.getTextBounds(page.title, 0, 0, &titleX, &titleY, &titleWidth,
-                      &titleHeight);
-    const int titleBaseline =
-        Display::PageY + Display::Padding::P3 - titleY;
     text(gfx, &FreeSansBold12pt7b, Colors::white, Display::WIDTH / 2,
-         titleBaseline, page.title, Align::Center);
-
-    const int firstLine = titleBaseline + titleHeight + Display::Padding::P3;
+         kTitleBaseline, page.title, Align::Center);
 
     // The code's light square starts level with the top of the first line of
     // text and ends above the buttons.
     int codeWidth = 0;
     if (page.qrValue[0] != '\0') {
-        const int top = firstLine - Display::Padding::P2;
-        codeWidth = qrCode(
-            gfx, page.qrValue,
-            {.y = top, .maxHeight = kFooterTop - Display::Padding::P1 - top});
+        codeWidth = qrCode(gfx, page.qrValue,
+                           {.y = kBodyTop,
+                            .maxHeight = kFooterTop - Display::Padding::P1 -
+                                         kBodyTop});
     }
-
-    wrappedText(gfx, &FreeSans9pt7b, Colors::lightGray,
-                {.x = kMargin,
-                 .y = firstLine,
-                 .width = Display::WIDTH - 2 * kMargin - codeWidth,
-                 .lineHeight = FreeSans9pt7b.yAdvance},
-                page.description);
-
-    if (status[0] != '\0') textPageStatus(gfx, status);
+    body(gfx, status[0] != '\0' ? status : page.description,
+         Display::WIDTH - 2 * kMargin - codeWidth);
 
     footer(gfx, {.left = page.leftButtonText,
                  .middle = page.middleButtonText,

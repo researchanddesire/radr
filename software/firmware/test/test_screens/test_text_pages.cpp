@@ -1,4 +1,5 @@
 #include <cctype>
+#include <cstring>
 
 #include "pages/TextPages.h"
 #include "screens.h"
@@ -52,5 +53,40 @@ void test_text_ends_above_the_buttons() {
             screen.textRows(0, 0, Display::WIDTH, Display::HEIGHT);
         TEST_ASSERT_LESS_THAN_MESSAGE(208, rows.bottom,
                                       pageName(index).c_str());
+    }
+}
+
+// rad-app#3543: a failed update says what happened, what to do and that the
+// remote is about to restart, with one Restart button.
+void test_update_failed_says_what_to_do_next() {
+    for (int index = 1; index <= static_cast<int>(kLastUpdateFailure);
+         ++index) {
+        const char *text = updateFailureText(static_cast<UpdateFailure>(index));
+        const std::string name = "update-failed-" + std::to_string(index);
+        TEST_ASSERT_NOT_NULL_MESSAGE(strstr(text, "ry again"), name.c_str());
+        TEST_ASSERT_NOT_NULL_MESSAGE(strstr(text, "restarts in 10 seconds"),
+                                     name.c_str());
+        Screen screen;
+        ui::textPage(screen, updateFailedPage, text);
+        screen.save(name.c_str());
+        assertClean(screen, name);
+    }
+    TEST_ASSERT_EQUAL_STRING("", updateFailedPage.leftButtonText);
+    TEST_ASSERT_EQUAL_STRING("Restart", updateFailedPage.rightButtonText);
+}
+
+// A text found out while the page shows takes the place of the description,
+// without a trace of it.
+void test_a_status_replaces_the_text_before_it() {
+    Screen screen;
+    ui::textPage(screen, ossmLinkPairPage, "");
+    ui::textPageStatus(screen, "One line.");
+    Screen fresh;
+    ui::textPage(fresh, ossmLinkPairPage, "One line.");
+    for (int y = 0; y < Display::HEIGHT; ++y) {
+        for (int x = 0; x < Display::WIDTH; ++x) {
+            TEST_ASSERT_EQUAL_HEX16(fresh.getPixel(x, y),
+                                    screen.getPixel(x, y));
+        }
     }
 }

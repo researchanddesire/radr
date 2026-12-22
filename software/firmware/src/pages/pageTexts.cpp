@@ -9,22 +9,25 @@
 
 // Self-update, device and OSSM pages ----------------------------------------
 
+// Cancel restarts the remote: Bluetooth is off from here on.
 const TextPage updatePage = {
     .title = UPDATING_TITLE,
-    .description = UPDATING_DESCRIPTION,
+    .description = "Checking for updates... The remote restarts when it is "
+                   "done.",
     .leftButtonText = CANCEL_STRING,
 };
 
+// Nothing may stop an install, so these two have no button.
 const TextPage updateFilesystemPage = {
-    .title = "Updating Filesystem",
-    .description = "Updating filesystem...",
-    .leftButtonText = CANCEL_STRING,
+    .title = "Installing Update",
+    .description = "Installing the new files, then the new firmware. Keep the "
+                   "remote on.",
 };
 
 const TextPage updateSoftwarePage = {
-    .title = "Updating Software",
-    .description = "Updating software...",
-    .leftButtonText = CANCEL_STRING,
+    .title = "Installing Update",
+    .description = "Installing the new firmware. Keep the remote on. It "
+                   "restarts when it is done.",
 };
 
 const TextPage deviceSearchPage = {
@@ -48,19 +51,49 @@ const TextPage wifiConnectedPage = {.title = WIFI_CONNECTED_TITLE,
                                     .description = WIFI_CONNECTED_DESCRIPTION,
                                     .leftButtonText = GO_BACK};
 
+#define RESTARTS_BY_ITSELF "\nThe remote restarts in 10 seconds."
+
 const TextPage updateUpToDatePage = {
     .title = "Up to Date",
-    .description = "This remote is running the latest firmware. Restarting...",
-    .leftButtonText = "Restart",
+    .description =
+        "This remote has the latest firmware." RESTARTS_BY_ITSELF,
     .rightButtonText = "Restart",
 };
 
 const TextPage updateFailedPage = {
     .title = "Update Failed",
-    .description = "",
-    .leftButtonText = "Restart",
     .rightButtonText = "Restart",
 };
+
+const char *updateFailureText(UpdateFailure failure) {
+    switch (failure) {
+        case UpdateFailure::None:
+            break;
+        case UpdateFailure::NoWifi:
+            return "The remote is not on Wi-Fi. Set it up in Settings, then "
+                   "try again." RESTARTS_BY_ITSELF;
+        case UpdateFailure::NoServer:
+            return "The update server did not answer. Check your Wi-Fi, then "
+                   "try again." RESTARTS_BY_ITSELF;
+        case UpdateFailure::BadPlan:
+            return "The update server sent an answer that the remote cannot "
+                   "use. Try again later." RESTARTS_BY_ITSELF;
+        case UpdateFailure::NotVerified:
+            return "The update could not be verified, so nothing was "
+                   "installed. Try again later." RESTARTS_BY_ITSELF;
+        case UpdateFailure::NoMemory:
+            return "The remote was out of memory. Try again after the "
+                   "restart." RESTARTS_BY_ITSELF;
+        case UpdateFailure::ConnectionLost:
+            return "The Wi-Fi dropped before the download. Check your Wi-Fi, "
+                   "then try again." RESTARTS_BY_ITSELF;
+        case UpdateFailure::NotInstalled:
+            return "The download did not finish. The remote keeps the "
+                   "firmware it has. Check your Wi-Fi, then try "
+                   "again." RESTARTS_BY_ITSELF;
+    }
+    return "";
+}
 
 const TextPage ossmHelpPage = {
     .title = "OSSM Help",

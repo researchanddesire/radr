@@ -31,10 +31,10 @@ template <typename Event = done>
 const auto hasSoftwareUpdate =
     [](const Event &event) { return isSoftwareUpdateAvailable; };
 
-// The last self-update step stopped for a reason (see updateFailureReason).
 template <typename Event = done>
-const auto updateFailed =
-    [](const Event &event) { return !updateFailureReason.isEmpty(); };
+const auto updateFailed = [](const Event &event) {
+    return updateFailure != UpdateFailure::None;
+};
 
 // The right button was pressed on the remote itself (see events.hpp).
 const auto pressedByHand =

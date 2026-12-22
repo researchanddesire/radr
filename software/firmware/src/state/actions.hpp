@@ -375,7 +375,11 @@ namespace actions {
     // restart: on a button, or after 10 s on its own.
     inline auto drawUpdateFailed = []() {
         stopPageTasks();
-        showTextPage(updateFailedPage, updateFailureReason);
+        // A step whose task could not start has set no reason.
+        showTextPage(updateFailedPage,
+                     updateFailureText(updateFailure == UpdateFailure::None
+                                           ? UpdateFailure::NoMemory
+                                           : updateFailure));
     };
 
     inline TimerHandle_t autoRestartTimer = nullptr;

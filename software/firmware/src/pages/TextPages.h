@@ -29,9 +29,27 @@ extern const TextPage deviceConnectingPage;
 extern const TextPage deviceStopPage;
 extern const TextPage wifiConnectedPage;
 
-// Self-update result pages
+// Self-update result pages. Bluetooth is off by then, so both end in a
+// restart: on the button, or by itself after 10 seconds (startAutoRestart).
 extern const TextPage updateUpToDatePage;
 extern const TextPage updateFailedPage;
+
+// Why a self-update stopped.
+enum class UpdateFailure : uint8_t {
+    None,  // it did not: there was no update, or it went in
+    NoWifi,
+    NoServer,
+    BadPlan,
+    NotVerified,
+    NoMemory,
+    ConnectionLost,
+    NotInstalled,
+};
+constexpr UpdateFailure kLastUpdateFailure = UpdateFailure::NotInstalled;
+
+// What updateFailedPage says about it: what happened, what to do, and that
+// the remote is about to restart.
+const char *updateFailureText(UpdateFailure failure);
 
 // OSSM pages
 extern const TextPage ossmHelpPage;
