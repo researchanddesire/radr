@@ -1,0 +1,353 @@
+#include "TextPages.h"
+
+#include "constants/Strings.h"
+
+// The words of every text page. No hardware and no heap: the pages stay in
+// flash, and the native test test_screens draws each one with the firmware's
+// own fonts to see that its text fits. Add a new page to textPages below, or
+// that test does not see it.
+
+// Self-update, device and OSSM pages ----------------------------------------
+
+const TextPage updatePage = {
+    .title = UPDATING_TITLE,
+    .description = UPDATING_DESCRIPTION,
+    .leftButtonText = CANCEL_STRING,
+};
+
+const TextPage updateFilesystemPage = {
+    .title = "Updating Filesystem",
+    .description = "Updating filesystem...",
+    .leftButtonText = CANCEL_STRING,
+};
+
+const TextPage updateSoftwarePage = {
+    .title = "Updating Software",
+    .description = "Updating software...",
+    .leftButtonText = CANCEL_STRING,
+};
+
+const TextPage deviceSearchPage = {
+    .title = DEVICE_SEARCH_TITLE,
+    .description = DEVICE_SEARCH_DESCRIPTION,
+    .leftButtonText = CANCEL_STRING,
+};
+
+const TextPage deviceConnectingPage = {
+    .title = "Connecting",
+    .description = "Connecting to device...",
+    .leftButtonText = CANCEL_STRING,
+};
+
+const TextPage deviceStopPage = {.title = DEVICE_STOP_TITLE,
+                                 .description = DEVICE_STOP_DESCRIPTION,
+                                 .leftButtonText = GO_BACK,
+                                 .rightButtonText = GO_HOME};
+
+const TextPage wifiConnectedPage = {.title = WIFI_CONNECTED_TITLE,
+                                    .description = WIFI_CONNECTED_DESCRIPTION,
+                                    .leftButtonText = GO_BACK};
+
+const TextPage updateUpToDatePage = {
+    .title = "Up to Date",
+    .description = "This remote is running the latest firmware. Restarting...",
+    .leftButtonText = "Restart",
+    .rightButtonText = "Restart",
+};
+
+const TextPage updateFailedPage = {
+    .title = "Update Failed",
+    .description = "",
+    .leftButtonText = "Restart",
+    .rightButtonText = "Restart",
+};
+
+const TextPage ossmHelpPage = {
+    .title = "OSSM Help",
+    .description = "Scan for guides\nand troubleshooting",
+    .qrValue = "HTTPS://DOCS.RESEARCHANDDESIRE.COM/OSSM",
+    .leftButtonText = GO_BACK,
+};
+
+const TextPage ossmRestartConfirmPage = {
+    .title = "Restart OSSM?",
+    .description =
+        "This will restart your OSSM device. The remote will stay on but "
+        "disconnect.",
+    .leftButtonText = CANCEL_STRING,
+    .rightButtonText = "Restart",
+};
+
+const TextPage ossmRestartingPage = {
+    .title = "Restarting OSSM",
+    .description = "Your OSSM is restarting. Please wait...",
+};
+
+// The Streaming screen of an OSSM without an OSSM HAT. The remote cannot see
+// whether positions arrive, so it does not say they do (rad-app#3392).
+const TextPage streamingPage = {
+    .title = "Streaming",
+    .description =
+        "Your OSSM follows positions sent by another app. Press Stop to stop it.",
+    .leftButtonText = "Menu",
+    .middleButtonText = STREAMING_STOP_BUTTON,
+};
+
+const TextPage streamingStopPage = {
+    .title = STREAMING_STOP_TITLE,
+    .description = STREAMING_STOP_DESCRIPTION,
+    .leftButtonText = "Menu",
+    .rightButtonText = RESUME_STRING,
+    .rightButtonWidth = 90,  // "Resume" needs more than 70 px
+};
+
+const TextPage bleConsentPage = {
+    .title = "Bluetooth Control",
+    .description =
+        "An app nearby asks to control this remote and the device it drives. "
+        "Allow it only if the app is yours.",
+    .leftButtonText = "Deny",
+    .rightButtonText = "Allow",
+};
+
+// Pairing the OSSM with the dashboard ---------------------------------------
+
+const TextPage ossmPairingConnectingPage = {
+    .title = "OSSM Pairing",
+    .description = "Connecting to the RAD Dashboard...",
+    .leftButtonText = GO_BACK,
+};
+
+const TextPage ossmPairingSuccessPage = {
+    .title = "Already Paired",
+    .description =
+        "This OSSM is already linked to your RAD Dashboard account.",
+    .leftButtonText = GO_BACK,
+    .rightButtonText = GO_HOME,
+};
+
+const TextPage ossmPairingWifiPage = {
+    .title = "WiFi Required",
+    .description =
+        "Your OSSM needs WiFi to pair with the dashboard. Share Wi-Fi sends "
+        "this remote's WiFi name and password to it. Then try again.",
+    .leftButtonText = GO_BACK,
+    .rightButtonText = "Share Wi-Fi",
+};
+
+const TextPage ossmPairingFailedPage = {
+    .title = "Pairing Failed",
+    .description = "",
+    .leftButtonText = GO_BACK,
+};
+
+const TextPage ossmUnsupportedPage = {
+    .title = "Update Your OSSM",
+    .description =
+        "Your OSSM firmware is too old for this feature. Update the OSSM "
+        "using the web flasher or contact support.",
+    .leftButtonText = GO_BACK,
+};
+
+// Updating the OSSM ---------------------------------------------------------
+
+const TextPage ossmUpdateCheckPage = {
+    .title = "Update OSSM",
+    .description = "Checking for updates...",
+    .leftButtonText = GO_BACK,
+};
+
+const TextPage ossmUpdateUpdatingPage = {
+    .title = "Updating OSSM",
+    .description =
+        "Your OSSM is downloading and installing an update. "
+        "Please wait...",
+};
+
+const TextPage ossmUpdateNonePage = {
+    .title = "Up to Date",
+    .description = "Your OSSM is running the latest firmware.",
+    .leftButtonText = GO_BACK,
+};
+
+const TextPage ossmUpdateWifiPage = {
+    .title = "WiFi Required",
+    .description =
+        "Your OSSM needs WiFi to check for updates. Share Wi-Fi sends this "
+        "remote's WiFi name and password to it. Then try again.",
+    .leftButtonText = GO_BACK,
+    .rightButtonText = "Share Wi-Fi",
+};
+
+const TextPage ossmUpdateFailedPage = {
+    .title = "Update Failed",
+    .description = "",
+    .leftButtonText = GO_BACK,
+};
+
+const TextPage ossmUpdateAvailablePage = {
+    .title = "Update Available",
+    .description = "",
+    .leftButtonText = CANCEL_STRING,
+    .rightButtonText = "Update",
+};
+
+// Pairing this remote with an OSSM by code ----------------------------------
+
+const TextPage ossmLinkPairPage = {
+    .title = "Pair with OSSM",
+    .description =
+        "This OSSM works only with a remote paired with it. On the OSSM, "
+        "choose Bluetooth Pairing. Then press Pair and type the code the "
+        "OSSM shows.",
+    .leftButtonText = CANCEL_STRING,
+    .rightButtonText = "Pair",
+};
+
+const TextPage ossmLinkPairRetryPage = {
+    .title = "Not Paired",
+    .description =
+        "Pairing did not finish. On the OSSM, choose Bluetooth Pairing "
+        "again. Then press Pair and type the new code it shows.",
+    .leftButtonText = CANCEL_STRING,
+    .rightButtonText = "Pair",
+};
+
+const TextPage ossmLinkConnectingPage = {
+    .title = "Pair with OSSM",
+    .description = "Connecting to the OSSM...",
+    .leftButtonText = CANCEL_STRING,
+};
+
+const TextPage ossmLinkCheckingPage = {
+    .title = "Pair with OSSM",
+    .description = "Checking the code...",
+    .leftButtonText = CANCEL_STRING,
+};
+
+const TextPage ossmWifiOnOssmPage = {
+    .title = "WiFi Required",
+    .description =
+        "Your OSSM needs WiFi for this. On the OSSM, choose Wi-Fi Setup and "
+        "connect it to your network, then try again. This remote shares its "
+        "WiFi only with an OSSM paired with it.",
+    .leftButtonText = GO_BACK,
+};
+
+// Bluetooth pairing with a phone or computer --------------------------------
+
+const TextPage blePairingWaitingPage = {
+    .title = "Bluetooth Pairing",
+    .description =
+        "In the app on your phone or computer, choose this RADR. The code to "
+        "type shows here. Pairing stays open for two minutes.",
+    .leftButtonText = "Back",
+};
+
+const TextPage blePairingCodePage = {
+    .title = "Bluetooth Pairing",
+    .description = "Type this code on your phone or computer:",
+    .leftButtonText = "Back",
+};
+
+const TextPage blePairedPage = {
+    .title = "Bluetooth Pairing",
+    .description =
+        "Paired. This phone or computer can now connect to the RADR. An app "
+        "still asks on the RADR before it takes control.",
+    .leftButtonText = "Done",
+};
+
+const TextPage blePairingFailedPage = {
+    .title = "Bluetooth Pairing",
+    .description =
+        "Pairing did not finish. Try again from the app; a new code shows "
+        "here.",
+    .leftButtonText = "Back",
+};
+
+const TextPage blePairingClosedPage = {
+    .title = "Bluetooth Pairing",
+    .description =
+        "Pairing is closed. Press Pair to open it for two more minutes.",
+    .leftButtonText = "Back",
+    .rightButtonText = "Pair",
+};
+
+const TextPage bleForgottenPage = {
+    .title = "Forget Bluetooth",
+    .description =
+        "Done. Also remove RADR from the Bluetooth settings of your phones "
+        "and computers, then pair them again.",
+    .leftButtonText = "Done",
+};
+
+const TextPage bleForgetFailedPage = {
+    .title = "Forget Bluetooth",
+    .description =
+        "The RADR could not forget its paired devices. Restart it and try "
+        "again.",
+    .leftButtonText = "Back",
+};
+
+const TextPage bleForgetPage = {
+    .title = "Forget Bluetooth",
+    .description =
+        "Every phone, computer and OSSM paired with this RADR has to pair "
+        "again.",
+    .leftButtonText = "Cancel",
+    .rightButtonText = "Forget",
+};
+
+// Machine settings ----------------------------------------------------------
+
+const TextPage ossmSettingsSavingPage = {
+    .title = "Saving Settings",
+    .description = "Writing machine settings to the OSSM...",
+};
+
+// For the tests -------------------------------------------------------------
+
+const TextPage *const textPages[] = {
+    &updatePage,
+    &updateFilesystemPage,
+    &updateSoftwarePage,
+    &deviceSearchPage,
+    &deviceConnectingPage,
+    &deviceStopPage,
+    &wifiConnectedPage,
+    &updateUpToDatePage,
+    &updateFailedPage,
+    &ossmHelpPage,
+    &ossmRestartConfirmPage,
+    &ossmRestartingPage,
+    &streamingPage,
+    &streamingStopPage,
+    &bleConsentPage,
+    &ossmPairingConnectingPage,
+    &ossmPairingSuccessPage,
+    &ossmPairingWifiPage,
+    &ossmPairingFailedPage,
+    &ossmUnsupportedPage,
+    &ossmUpdateCheckPage,
+    &ossmUpdateUpdatingPage,
+    &ossmUpdateNonePage,
+    &ossmUpdateWifiPage,
+    &ossmUpdateFailedPage,
+    &ossmUpdateAvailablePage,
+    &ossmLinkPairPage,
+    &ossmLinkPairRetryPage,
+    &ossmLinkConnectingPage,
+    &ossmLinkCheckingPage,
+    &ossmWifiOnOssmPage,
+    &blePairingWaitingPage,
+    &blePairingCodePage,
+    &blePairedPage,
+    &blePairingFailedPage,
+    &blePairingClosedPage,
+    &bleForgottenPage,
+    &bleForgetFailedPage,
+    &bleForgetPage,
+    &ossmSettingsSavingPage,
+};
+const int textPageCount = sizeof(textPages) / sizeof(textPages[0]);

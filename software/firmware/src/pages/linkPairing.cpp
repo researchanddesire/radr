@@ -19,46 +19,6 @@
 #include "utils/psramTask.h"
 #include "utils/stopDrawTask.h"
 
-const TextPage ossmLinkPairPage = {
-    .title = "Pair with OSSM",
-    .description =
-        "This OSSM works only with a remote paired with it. On the OSSM, "
-        "choose Bluetooth Pairing. Then press Pair and type the code the "
-        "OSSM shows.",
-    .leftButtonText = CANCEL_STRING,
-    .rightButtonText = "Pair",
-};
-
-const TextPage ossmLinkPairRetryPage = {
-    .title = "Not Paired",
-    .description =
-        "Pairing did not finish. On the OSSM, choose Bluetooth Pairing "
-        "again. Then press Pair and type the new code it shows.",
-    .leftButtonText = CANCEL_STRING,
-    .rightButtonText = "Pair",
-};
-
-const TextPage ossmLinkConnectingPage = {
-    .title = "Pair with OSSM",
-    .description = "Connecting to the OSSM...",
-    .leftButtonText = CANCEL_STRING,
-};
-
-const TextPage ossmLinkCheckingPage = {
-    .title = "Pair with OSSM",
-    .description = "Checking the code...",
-    .leftButtonText = CANCEL_STRING,
-};
-
-const TextPage ossmWifiOnOssmPage = {
-    .title = "WiFi Required",
-    .description =
-        "Your OSSM needs WiFi for this. On the OSSM, choose Wi-Fi Setup and "
-        "connect it to your network, then try again. This remote shares its "
-        "WiFi only with an OSSM paired with it.",
-    .leftButtonText = GO_BACK,
-};
-
 using namespace sml;
 
 namespace linkCode {

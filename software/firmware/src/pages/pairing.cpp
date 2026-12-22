@@ -13,6 +13,8 @@
 #include <services/display.h>
 
 #include "devices/researchAndDesire/ossm/ossm_state.h"
+#include "ui/qrCode.h"
+#include "ui/text.h"
 // Defined in remote.cpp; keeps the state-machine headers (and their
 // header-static pages) out of this translation unit.
 void fireStateMachineOssmNoWifiEvent();
@@ -20,44 +22,6 @@ void fireStateMachineOssmUnsupportedEvent();
 void fireStateMachineOssmLinkLostEvent();
 void fireStateMachineTaskFailedEvent();
 #include "utils/psramTask.h"
-
-// OSSM Pairing page definitions (extern-declared in TextPages.h)
-const TextPage ossmPairingConnectingPage = {
-    .title = "OSSM Pairing",
-    .description = "Connecting to the RAD Dashboard...",
-    .leftButtonText = GO_BACK,
-};
-
-const TextPage ossmPairingSuccessPage = {
-    .title = "Already Paired",
-    .description =
-        "This OSSM is already linked to your RAD Dashboard account.",
-    .leftButtonText = GO_BACK,
-    .rightButtonText = GO_HOME,
-};
-
-const TextPage ossmPairingWifiPage = {
-    .title = "WiFi Required",
-    .description =
-        "Your OSSM needs WiFi to pair with the dashboard. Share Wi-Fi sends "
-        "this remote's WiFi name and password to it. Then try again.",
-    .leftButtonText = GO_BACK,
-    .rightButtonText = "Share Wi-Fi",
-};
-
-const TextPage ossmPairingFailedPage = {
-    .title = "Pairing Failed",
-    .description = "",
-    .leftButtonText = GO_BACK,
-};
-
-const TextPage ossmUnsupportedPage = {
-    .title = "Update Your OSSM",
-    .description =
-        "Your OSSM firmware is too old for this feature. Update the OSSM "
-        "using the web flasher or contact support.",
-    .leftButtonText = GO_BACK,
-};
 
 static const char *PAIRING_TAG = "PAIRING";
 
@@ -96,15 +60,17 @@ static void drawPairingCodeScreen(const String &pairingCode) {
     const int16_t buttonY = Display::HEIGHT - 30;
     String qrUrl = String(RAD_SERVER) + "?ossm=" + pairingCode;
     const int16_t qrTop = descY - Display::Padding::P2;
-    int qrCodeWidth = drawQRCode(
-        tft, qrUrl,
+    const int qrCodeWidth = ui::qrCode(
+        tft, qrUrl.c_str(),
         {.y = qrTop,
          .maxHeight = buttonY - Display::Padding::P1 - qrTop});
 
-    wrapText(tft, "Enter on your\nRAD Dashboard:",
-             {.x = textMargin,
-              .y = descY,
-              .rightPadding = textMargin + qrCodeWidth});
+    ui::wrappedText(tft, &FreeSans9pt7b, Colors::lightGray,
+                    {.x = textMargin,
+                     .y = descY,
+                     .width = Display::WIDTH - 2 * textMargin - qrCodeWidth,
+                     .lineHeight = FreeSans9pt7b.yAdvance},
+                    "Enter on your\nRAD Dashboard:");
 
     // Pairing code — large and prominent
     tft.setFont(&FreeSansBold12pt7b);

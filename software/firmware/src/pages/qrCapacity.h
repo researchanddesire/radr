@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// How much text a QR symbol holds, so drawQRCode can refuse text that does
+// How much text a QR symbol holds, so ui::qrCode can refuse text that does
 // not fit before it asks the encoder for a symbol. Pure: covered natively by
 // test/test_qr_code.
 namespace qr_capacity {
@@ -34,7 +34,7 @@ constexpr std::size_t byteCapacity(uint8_t version, uint8_t ecc) {
     return (DATA_CODEWORDS[ecc][version - 1] * 8u - 4u - countBits) / 8u;
 }
 
-// The symbol drawQRCode draws: version 7 (45x45 modules) at level medium,
+// The symbol ui::qrCode draws: version 7 (45x45 modules) at level medium,
 // which holds 122 bytes.
 constexpr uint8_t DRAWN_VERSION = 7;
 constexpr uint8_t DRAWN_ECC = Medium;

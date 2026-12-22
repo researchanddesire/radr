@@ -1,6 +1,8 @@
 #ifndef DYNAMICTEXT_H
 #define DYNAMICTEXT_H
 
+#include <Fonts/FreeSans9pt7b.h>
+
 #include <string>
 
 #include "DisplayObject.h"

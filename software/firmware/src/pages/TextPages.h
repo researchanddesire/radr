@@ -1,28 +1,29 @@
 #ifndef TEXT_PAGES_H
 #define TEXT_PAGES_H
 
-#include "Arduino.h"
-#include "constants/Strings.h"
+#include <cstdint>
 
+// A page of text (ui/textPage.h draws it, genericPages.h shows it). The texts
+// are plain pointers, so a page takes no RAM; a text put together while the
+// remote runs has to live as long as the page shows.
 struct TextPage {
-    String title;
-    String description;
-    String qrValue = EMPTY_STRING;
+    const char *title = "";
+    const char *description = "";
+    const char *qrValue = "";
 
-    String leftButtonText = EMPTY_STRING;
-    String rightButtonText = EMPTY_STRING;
-    String middleButtonText = EMPTY_STRING;
+    const char *leftButtonText = "";
+    const char *rightButtonText = "";
+    const char *middleButtonText = "";
     // Wider for a right label that does not fit the usual 70 px in the
     // button font; the button keeps its right edge.
     int16_t rightButtonWidth = 70;
 };
 
-// Every page below is defined once, in the file named beside it. A page
-// defined in this header is built again in each file that includes it: seven
-// pages cost 1.2 KB of internal RAM in each of 21 files, 25 KB in all
-// (rad-app#3372).
+// Every page below is defined once, in pageTexts.cpp. A page defined in this
+// header is built again in each file that includes it: seven pages cost
+// 1.2 KB of internal RAM in each of 21 files, 25 KB in all (rad-app#3372).
 
-// Self-update and device pages (defined in genericPages.cpp)
+// Self-update and device pages
 extern const TextPage updatePage;
 extern const TextPage updateFilesystemPage;
 extern const TextPage updateSoftwarePage;
@@ -31,39 +32,67 @@ extern const TextPage deviceConnectingPage;
 extern const TextPage deviceStopPage;
 extern const TextPage wifiConnectedPage;
 
-// Self-update result pages (defined in genericPages.cpp)
+// Self-update result pages
 extern const TextPage updateUpToDatePage;
 extern const TextPage updateFailedPage;
 
-// OSSM Pages (defined in genericPages.cpp — extern to avoid 11x static duplication)
+// OSSM pages
 extern const TextPage ossmHelpPage;
 extern const TextPage ossmRestartConfirmPage;
 extern const TextPage ossmRestartingPage;
 extern const TextPage streamingPage;
 extern const TextPage streamingStopPage;
 
-// Bluetooth control prompt (defined in genericPages.cpp)
+// Bluetooth control prompt
 extern const TextPage bleConsentPage;
 
-// OSSM Settings Pages (defined in ossmSettings.cpp)
+// OSSM settings
 extern const TextPage ossmSettingsSavingPage;
 
-// OSSM Pairing Pages (defined in pairing.cpp)
+// Pairing the OSSM with the dashboard
 extern const TextPage ossmPairingConnectingPage;
 extern const TextPage ossmPairingSuccessPage;
 extern const TextPage ossmPairingWifiPage;
 extern const TextPage ossmPairingFailedPage;
 
 // Shown when the OSSM firmware predates BLE-triggered pairing/update
-// (defined in pairing.cpp)
 extern const TextPage ossmUnsupportedPage;
 
-// OSSM Update Pages (defined in ossmUpdate.cpp)
+// Updating the OSSM
 extern const TextPage ossmUpdateCheckPage;
 extern const TextPage ossmUpdateUpdatingPage;
 extern const TextPage ossmUpdateNonePage;
 extern const TextPage ossmUpdateWifiPage;
 extern const TextPage ossmUpdateFailedPage;
 extern const TextPage ossmUpdateAvailablePage;
+
+// Pairing this remote with an OSSM by code (pages/linkPairing.h).
+// The OSSM answers only a paired remote: ask the person to open Bluetooth
+// pairing on the OSSM, then press Pair.
+extern const TextPage ossmLinkPairPage;
+// The same after an attempt that did not finish (wrong code, the OSSM's
+// pairing was not open, the link dropped).
+extern const TextPage ossmLinkPairRetryPage;
+// Pair was pressed: connecting again until the OSSM asks for its code.
+extern const TextPage ossmLinkConnectingPage;
+// The code was sent; waiting for the OSSM to accept it.
+extern const TextPage ossmLinkCheckingPage;
+// An OSSM that is not paired with the remote by code (older, open firmware)
+// never gets the remote's Wi-Fi password: set up Wi-Fi on the OSSM instead.
+extern const TextPage ossmWifiOnOssmPage;
+
+// Pairing a phone or computer with the remote (pages/blePairingPage.h)
+extern const TextPage blePairingWaitingPage;
+extern const TextPage blePairingCodePage;
+extern const TextPage blePairedPage;
+extern const TextPage blePairingFailedPage;
+extern const TextPage blePairingClosedPage;
+extern const TextPage bleForgottenPage;
+extern const TextPage bleForgetFailedPage;
+extern const TextPage bleForgetPage;
+
+// All of the above, for the tests; the linker leaves it out of the firmware.
+extern const TextPage *const textPages[];
+extern const int textPageCount;
 
 #endif  // TEXT_PAGES_H

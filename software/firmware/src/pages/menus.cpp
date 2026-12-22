@@ -19,6 +19,7 @@
 #include "deviceListView.h"
 #include "menuTabView.h"
 #include "services/display.h"
+#include "ui/text.h"
 
 TaskHandle_t menuTaskHandle = NULL;
 static volatile bool menuTaskExitRequested = false;
@@ -171,14 +172,13 @@ static void paintMenuItem(int index, const MenuItem &option, bool selected) {
     tft.print(option.name.c_str());
 
     if (withDescription) {
-        tft.setFont();
-        tft.setTextColor(Colors::textForegroundSecondary);
-
-        wrapText(tft, option.description.value().c_str(),
-                 {.x = x + Display::Padding::P2,
-                  .y = y + textOffset + Display::Icons::Small +
-                       Display::Padding::P0,
-                  .rightPadding = Display::Padding::P3});
+        const int left = x + Display::Padding::P2;
+        ui::wrappedText(tft, nullptr, Colors::textForegroundSecondary,
+                        {.x = left,
+                         .y = y + textOffset + Display::Icons::Small + 9,
+                         .width = Display::WIDTH - left - Display::Padding::P3,
+                         .lineHeight = 8},
+                        option.description.value().c_str());
     }
 }
 
@@ -538,12 +538,12 @@ static void drawNoDevicesFound() {
     tft.setCursor((Display::WIDTH - width) / 2, titleY);
     tft.print(NO_DEVICES_FOUND_TITLE);
 
-    tft.setFont(&FreeSans9pt7b);
-    tft.setTextColor(Colors::lightGray);
-    wrapText(tft, NO_DEVICES_FOUND_DESCRIPTION,
-             {.x = Display::Padding::P2,
-              .y = titleY + height + Display::Padding::P3,
-              .rightPadding = Display::Padding::P2});
+    ui::wrappedText(tft, &FreeSans9pt7b, Colors::lightGray,
+                    {.x = Display::Padding::P2,
+                     .y = titleY + height + Display::Padding::P3,
+                     .width = Display::WIDTH - 2 * Display::Padding::P2,
+                     .lineHeight = FreeSans9pt7b.yAdvance},
+                    NO_DEVICES_FOUND_DESCRIPTION);
 
     xSemaphoreGive(displayMutex);
 }

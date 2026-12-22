@@ -22,16 +22,12 @@
 #include "displayUtils.h"
 #include "menus.h"
 #include "pages/TextPages.h"
+#include "ui/text.h"
 #include "utils/psramTask.h"
 #include "utils/stopDrawTask.h"
 
 // Defined in remote.cpp
 extern void fireStateMachineDoneEvent();
-
-const TextPage ossmSettingsSavingPage = {
-    .title = "Saving Settings",
-    .description = "Writing machine settings to the OSSM...",
-};
 
 using namespace sml;
 using namespace ossm_rad_ble;
@@ -153,12 +149,13 @@ namespace ossmSettings {
                          editValueY + 60);
 
             if (error != GeometryError::None) {
-                tft.setFont();
-                tft.setTextColor(Colors::red);
-                wrapText(tft, geometryErrorMessage(error),
-                         {.x = Display::Padding::P2,
-                          .y = editValueY + 80,
-                          .rightPadding = Display::Padding::P2});
+                ui::wrappedText(tft, nullptr, Colors::red,
+                                {.x = Display::Padding::P2,
+                                 .y = editValueY + 86,
+                                 .width = Display::WIDTH -
+                                          2 * Display::Padding::P2,
+                                 .lineHeight = 8},
+                                geometryErrorMessage(error));
             }
             xSemaphoreGive(displayMutex);
         }
@@ -232,13 +229,14 @@ namespace ossmSettings {
                 return;
             tft.fillRect(0, confirmStatusY, Display::WIDTH,
                          buttonY - confirmStatusY - 2, Colors::black);
-            tft.setFont();
             const bool isProblem = !status.canRestart || !saveError.empty();
-            tft.setTextColor(isProblem ? Colors::red : Colors::lightGray);
-            wrapText(tft, status.text,
-                     {.x = Display::Padding::P2,
-                      .y = confirmStatusY,
-                      .rightPadding = Display::Padding::P2});
+            ui::wrappedText(tft, nullptr,
+                            isProblem ? Colors::red : Colors::lightGray,
+                            {.x = Display::Padding::P2,
+                             .y = confirmStatusY + 6,
+                             .width = Display::WIDTH - 2 * Display::Padding::P2,
+                             .lineHeight = 8},
+                            status.text.c_str());
             xSemaphoreGive(displayMutex);
         }
 

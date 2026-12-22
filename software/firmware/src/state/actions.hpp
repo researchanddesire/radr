@@ -485,10 +485,16 @@ namespace actions {
     inline TextPage updateWifiPage = {.title = UPDATE_NAME,
                                       .leftButtonText = GO_BACK};
 
+    inline String setupPortalText;
+    inline String setupPortalCode;
+
     inline void drawSetupPortalPage(TextPage &page, const char *lead) {
         prepareSetupPortal();
-        page.description = String(lead) + setupPortalPassword();
-        page.qrValue = setupPortalQrValue();
+        // A page only points at its texts: these two stay here while it shows.
+        setupPortalText = String(lead) + setupPortalPassword();
+        setupPortalCode = setupPortalQrValue();
+        page.description = setupPortalText.c_str();
+        page.qrValue = setupPortalCode.c_str();
         stopPageTasks();
         showTextPage(page);
     }

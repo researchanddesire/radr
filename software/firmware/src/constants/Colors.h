@@ -1,18 +1,17 @@
 #ifndef COLORS_H
 #define COLORS_H
 
-#include <Adafruit_ST77xx.h>
-
 #include "menuPalette.h"
 
+// RGB565, as the panel takes them. No display header, so the native tests can
+// draw with them.
 namespace Colors {
-    // black
     constexpr int black = 0x0000;
-    constexpr int white = ST77XX_WHITE;
-    constexpr int red = ST77XX_RED;
+    constexpr int white = 0xFFFF;
+    constexpr int red = 0xF800;
     constexpr int dimRed = 0x8000;
-    constexpr int green = ST77XX_GREEN;
-    constexpr int yellow = ST77XX_YELLOW;
+    constexpr int green = 0x07E0;
+    constexpr int yellow = 0xFFE0;
 
     // OSSM setting colours (RGB565): the right knob's settings live in
     // menuPalette.h so the native tests can check the lit tab's label on
@@ -40,7 +39,7 @@ namespace Colors {
     constexpr int lightGray = 0x9c71;
 
     // light gray for body text rgb(156 163 175);
-    constexpr int textForeground = ST77XX_WHITE;
+    constexpr int textForeground = white;
     // Slightly darker than white: use a very light gray (e.g., rgb(220,220,220)
     // ≈ 0xDEFB)
     constexpr int textForegroundSecondary = 0xDEFB;
