@@ -499,7 +499,8 @@ class OSSM : public Device {
         // Change button back to default Pause button styling
         if (pauseStopButton) {
             pauseStopButton->setText("Pause");
-            pauseStopButton->setColors(Colors::textBackground, Colors::black);
+            pauseStopButton->setColors(Colors::textBackground,
+                                       Colors::buttonLabel);
         }
 
         // Menu stays enabled after resuming while the speed is still 0
@@ -638,7 +639,7 @@ class OSSM : public Device {
         if (button == nullptr) return;
         if (canOpenSettings()) {
             button->clearFlash();
-            button->setColors(Colors::textBackground, Colors::black);
+            button->setColors(Colors::textBackground, Colors::buttonLabel);
         } else {
             button->setColors(Colors::disabled, Colors::black);
         }

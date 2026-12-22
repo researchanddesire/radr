@@ -10,6 +10,7 @@
 // setting tabs were labelled black on rgb(16 16 16), 1.1:1, and its pattern
 // name and the Speed header over the pattern list at 2.8:1. rad-app#3395: the
 // lit setting tab was labelled white on its setting's colour, 2.0:1 to 4.3:1.
+// rad-app#3542: buttons were labelled black on slate grey, 2.8:1.
 // These checks hold the menu palette to the WCAG 2.x contrast ratios for text
 // of this size.
 
@@ -59,6 +60,8 @@ constexpr uint16_t OLD_UNFOCUSED = 0x4aac;     // Colors::textBackground
 constexpr uint16_t OLD_CONTROL_TAB_LABEL = 0x0000;  // Colors::black
 // The lit tab's label before rad-app#3395.
 constexpr uint16_t OLD_LIT_TAB_LABEL = 0xffff;  // Colors::white
+// The buttons' label before rad-app#3542.
+constexpr uint16_t OLD_BUTTON_LABEL = 0x0000;  // Colors::black
 
 // The fills of the lit setting tabs, in tab order.
 constexpr uint16_t SETTING_COLOURS[] = {
@@ -154,6 +157,19 @@ void test_lit_tab_labels_are_readable() {
         contrast(MenuPalette::litTabLabel, MenuPalette::depth), 4.86, 0.05));
 }
 
+void test_button_labels_are_readable() {
+    // The fill measured on the review captures.
+    const Rgb fill = expand(MenuPalette::buttonFill);
+    TEST_ASSERT_EQUAL(74, fill.r);
+    TEST_ASSERT_EQUAL(85, fill.g);
+    TEST_ASSERT_EQUAL(99, fill.b);
+    TEST_ASSERT_TRUE(
+        near(contrast(OLD_BUTTON_LABEL, MenuPalette::buttonFill), 2.77, 0.05));
+    TEST_ASSERT_TRUE(
+        near(contrast(MenuPalette::buttonLabel, MenuPalette::buttonFill), 7.59,
+             0.05));
+}
+
 void test_selected_item_stands_out() {
     // The selected item's text on its bar stays readable...
     TEST_ASSERT_TRUE(
@@ -179,5 +195,6 @@ int main(int, char **) {
     RUN_TEST(test_control_screen_text_is_readable_on_the_page);
     RUN_TEST(test_lit_tab_colours_match_the_captures);
     RUN_TEST(test_lit_tab_labels_are_readable);
+    RUN_TEST(test_button_labels_are_readable);
     return UNITY_END();
 }
