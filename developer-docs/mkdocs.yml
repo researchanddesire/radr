@@ -38,6 +38,7 @@ nav:
           - Feedback and Indicators: hardware/specifications/feedback-and-indicators.md
   - Development:
       - Screens and Flows: development/screens-and-flows.md
+      - UI Proposals: development/ui-proposals.md
       - Display Capture: development/screen-capture.md
       - Serial Identity: development/serial-identity.md
   - Tools:
