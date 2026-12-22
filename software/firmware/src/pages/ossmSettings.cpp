@@ -285,7 +285,9 @@ namespace ossmSettings {
                     restartButton.setColors(status.canRestart
                                                 ? Colors::textBackground
                                                 : Colors::disabled,
-                                            Colors::black);
+                                            status.canRestart
+                                                ? Colors::buttonLabel
+                                                : Colors::black);
                     drawConfirmStatus(status);
                 }
                 restartButton.tick();

@@ -24,7 +24,7 @@ private:
     const uint8_t buttonPin;
     
     // Dynamic styling properties
-    uint16_t textColor = Colors::black;
+    uint16_t textColor = Colors::buttonLabel;
     uint16_t backgroundColor = Colors::textBackground;
     uint16_t pressedTextColor = Colors::black;
     uint16_t pressedBackgroundColor = Colors::white;
@@ -70,7 +70,7 @@ public:
         flashUntilMs = 0;
     }
 
-    void setColors(uint16_t backgroundColor = Colors::textBackground, uint16_t textColor = Colors::white) {
+    void setColors(uint16_t backgroundColor = Colors::textBackground, uint16_t textColor = Colors::buttonLabel) {
         this->textColor = textColor;
         this->backgroundColor = backgroundColor;
     }

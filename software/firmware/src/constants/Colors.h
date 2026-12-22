@@ -45,7 +45,9 @@ namespace Colors {
     // ≈ 0xDEFB)
     constexpr int textForegroundSecondary = 0xDEFB;
 
-    constexpr int textBackground = 0x4aac;
+    // Fill of a button, and the label on it (rad-app#3542).
+    constexpr int textBackground = MenuPalette::buttonFill;
+    constexpr int buttonLabel = MenuPalette::buttonLabel;
 
     // Unselected menu items, the inactive tab's name and menu placeholders.
     // textBackground (2.8:1 on black) and disabled (1.1:1) are too dark for

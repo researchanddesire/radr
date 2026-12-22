@@ -41,6 +41,11 @@ namespace MenuPalette {
     // 2.1:1 (Force), 3.1:1 (Sensation) and 4.3:1 (Depth); black is 10.7:1,
     // 10.1:1, 6.7:1 and 4.9:1 (rad-app#3395).
     constexpr uint16_t litTabLabel = 0x0000;
+
+    // A button's fill (Colors::textBackground), rgb(74 85 99), and its label.
+    // Black on it was 2.8:1; white is 7.6:1 (rad-app#3542).
+    constexpr uint16_t buttonFill = 0x4aac;
+    constexpr uint16_t buttonLabel = 0xffff;
 }
 
 #endif  // MENU_PALETTE_H
