@@ -17,6 +17,7 @@
 #include <structs/SettingPercents.h>
 
 #include "../../device.h"
+#include "control_footer_layout.h"
 #include "force_gauge_logic.h"
 #include "ossm_command_logic.h"
 #include "ossm_link_pairing.h"
@@ -43,6 +44,9 @@
 #define OSSM_CHARACTERISTIC_UUID_PATTERNS "522b443a-4f53-534d-3000-420badbabe69"
 #define OSSM_CHARACTERISTIC_UUID_PATTERN_DESCRIPTION \
     "522b443a-4f53-534d-3010-420badbabe69"
+
+static_assert(control_footer::kScreenWidth == Display::WIDTH,
+              "the control screens' footer is laid out for this screen");
 
 class OSSM : public Device {
   public:
@@ -227,14 +231,15 @@ class OSSM : public Device {
         drawRightTabs();
 
         // Bottom bumpers - positioned with margin to prevent border cutoff
-        menuButton = draw<TextButton>("Menu", pins::BTN_UNDER_L, -5,
-                                      Display::HEIGHT - 30, 90);
-        draw<TextButton>("Patterns", pins::BTN_UNDER_R, DISPLAY_WIDTH - 85,
-                         Display::HEIGHT - 30, 90);
+        menuButton = draw<TextButton>(
+            "Menu", pins::BTN_UNDER_L, control_footer::kLeftX,
+            Display::HEIGHT - 30, control_footer::kSideWidth);
+        draw<TextButton>("Patterns", pins::BTN_UNDER_R, control_footer::kRightX,
+                         Display::HEIGHT - 30, control_footer::kSideWidth);
 
-        pauseStopButton =
-            draw<TextButton>("Pause", pins::BTN_UNDER_C, DISPLAY_WIDTH / 2 - 60,
-                             Display::HEIGHT - 30, 120);
+        pauseStopButton = draw<TextButton>(
+            "Pause", pins::BTN_UNDER_C, control_footer::kMiddleX,
+            Display::HEIGHT - 30, control_footer::kMiddleWidth);
 
         // Menu is enabled only when paused or at speed 0
         updateMenuButtonState();
@@ -472,7 +477,8 @@ class OSSM : public Device {
         // Change pause button to red STOP button
         if (pauseStopButton) {
             pauseStopButton->setText("Resume");
-            pauseStopButton->setColors(Colors::green, Colors::white);
+            pauseStopButton->setColors(Colors::resumeFill,
+                                       Colors::resumeLabel);
         }
 
         updateMenuButtonState();
@@ -641,7 +647,7 @@ class OSSM : public Device {
             button->clearFlash();
             button->setColors(Colors::textBackground, Colors::buttonLabel);
         } else {
-            button->setColors(Colors::disabled, Colors::black);
+            button->setColors(Colors::disabled, Colors::textUnfocused);
         }
     }
 
@@ -1094,11 +1100,12 @@ class OSSM : public Device {
 
         // Bottom buttons — Menu (left, enabled when paused or at speed 0),
         // Pause/Stop (center)
-        menuButton = draw<TextButton>("Menu", pins::BTN_UNDER_L, -5,
-                                      Display::HEIGHT - 30, 90);
-        pauseStopButton =
-            draw<TextButton>("Pause", pins::BTN_UNDER_C, DISPLAY_WIDTH / 2 - 60,
-                             Display::HEIGHT - 30, 120);
+        menuButton = draw<TextButton>(
+            "Menu", pins::BTN_UNDER_L, control_footer::kLeftX,
+            Display::HEIGHT - 30, control_footer::kSideWidth);
+        pauseStopButton = draw<TextButton>(
+            "Pause", pins::BTN_UNDER_C, control_footer::kMiddleX,
+            Display::HEIGHT - 30, control_footer::kMiddleWidth);
 
         updateMenuButtonState();
 
@@ -1156,13 +1163,14 @@ class OSSM : public Device {
         syncRightEncoder();
 
         // Menu always opens here: the state machine does not ask for a pause.
-        draw<TextButton>("Menu", pins::BTN_UNDER_L, -5, Display::HEIGHT - 30,
-                         90);
+        draw<TextButton>("Menu", pins::BTN_UNDER_L, control_footer::kLeftX,
+                         Display::HEIGHT - 30, control_footer::kSideWidth);
 
         // Stop: the middle button, pressed or held, stops the OSSM
         // (streaming_stop, rad-app#3392).
         draw<TextButton>(STREAMING_STOP_BUTTON, pins::BTN_UNDER_C,
-                         DISPLAY_WIDTH / 2 - 60, Display::HEIGHT - 30, 120);
+                         control_footer::kMiddleX, Display::HEIGHT - 30,
+                         control_footer::kMiddleWidth);
 
         // Mode label (must use member variable — DynamicText stores a
         // reference). The remote cannot see whether positions arrive, so it

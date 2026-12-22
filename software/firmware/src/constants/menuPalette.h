@@ -21,13 +21,15 @@ namespace MenuPalette {
     // screen dims, and 3.5:1 below the selected item's white. The control
     // screen's inactive setting tabs, its pattern name and the Speed header
     // above the pattern list and the machine settings use it too
-    // (rad-app#3385).
+    // (rad-app#3385), and so does the label of a button that cannot be used
+    // yet: Menu while the OSSM moves, with its "Pause First", and Restart
+    // (rad-app#3550).
     constexpr uint16_t unfocusedText = 0x8452;
 
-    // Fill of the control screen's inactive setting tabs (Colors::disabled),
-    // rgb(16 16 16): it keeps the tab's shape on the black page, and
-    // unfocusedText on it is 5.4:1. The lit tab is filled with its setting's
-    // colour and labelled in litTabLabel.
+    // Fill of the control screen's inactive setting tabs and of a button that
+    // cannot be used yet (Colors::disabled), rgb(16 16 16): it keeps their
+    // shape on the black page, and unfocusedText on it is 5.4:1. The lit tab
+    // is filled with its setting's colour and labelled in litTabLabel.
     constexpr uint16_t inactiveTab = 0x1082;
 
     // The right knob's settings (Colors::depth, force, sensation, stroke): the
@@ -46,6 +48,11 @@ namespace MenuPalette {
     // Black on it was 2.8:1; white is 7.6:1 (rad-app#3542).
     constexpr uint16_t buttonFill = 0x4aac;
     constexpr uint16_t buttonLabel = 0xffff;
+
+    // The Resume button's fill, rgb(0 255 0), and its label. White on it was
+    // 1.4:1; black is 15.3:1 (rad-app#3550).
+    constexpr uint16_t resumeFill = 0x07e0;
+    constexpr uint16_t resumeLabel = 0x0000;
 }
 
 #endif  // MENU_PALETTE_H
