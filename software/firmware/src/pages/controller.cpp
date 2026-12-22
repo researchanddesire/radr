@@ -10,6 +10,7 @@
 #include <state/remote.h>
 
 #include "displayUtils.h"
+#include "heldButtons.h"
 #include "menus.h"
 #include "ui/playPage.h"
 #include "utils/psramTask.h"
@@ -80,9 +81,7 @@ void drawControllerTask(void *pvParameters) {
         }
 
         ui::PlayLook look = shown->playLook();
-        look.pressed = {.left = digitalRead(pins::BTN_UNDER_L) == LOW,
-                        .middle = digitalRead(pins::BTN_UNDER_C) == LOW,
-                        .right = digitalRead(pins::BTN_UNDER_R) == LOW};
+        look.pressed = heldButtons();
         look.leftShoulder = leftShoulder == LOW;
         look.rightShoulder = rightShoulder == LOW;
 

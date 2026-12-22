@@ -9,6 +9,7 @@ void test_text_ends_above_the_buttons();
 void test_update_failed_says_what_to_do_next();
 void test_share_wifi_says_what_happened();
 void test_wifi_setup_pages_fit_beside_the_code();
+void test_the_code_for_a_phone_is_large();
 void test_a_status_replaces_the_text_before_it();
 
 // test_menu_list.cpp
@@ -45,6 +46,12 @@ void test_the_playing_screen_follows_its_device();
 void test_the_pairing_code_is_there_to_scan_and_to_type();
 void test_a_long_pairing_code_is_never_cut();
 void test_the_dots_walk_while_the_remote_waits();
+
+// test_form_pages.cpp
+void test_the_code_is_typed_box_by_box();
+void test_every_digit_stands_in_its_box();
+void test_every_machine_setting_fits();
+void test_every_change_shows_before_the_restart();
 
 // test_footer.cpp
 void test_footer_labels_fit_and_keep_apart();

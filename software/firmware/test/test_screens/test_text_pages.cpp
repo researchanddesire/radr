@@ -124,6 +124,26 @@ void test_share_wifi_says_what_happened() {
     }
 }
 
+// The code that a phone or computer asks for, with the widest digits.
+void test_the_code_for_a_phone_is_large() {
+    for (const char *code : {"123 456", "000 000", "111 111", "888 888"}) {
+        Screen screen;
+        ui::textPage(screen, blePairingCodePage, "");
+        const Screen::Rows text =
+            screen.textRows(0, 0, Display::WIDTH, 120);
+        ui::textPageCode(screen, code);
+        const std::string name =
+            std::string("text-phone-code-") + code[0] + code[4];
+        screen.save(name.c_str());
+        assertClean(screen, name);
+        TEST_ASSERT_TRUE_MESSAGE(screen.wrote(code), code);
+        const Screen::Rows digits =
+            screen.textRows(0, text.bottom + 2, Display::WIDTH, 208);
+        TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(30, digits.bottom - digits.top,
+                                             code);
+    }
+}
+
 // A text found out while the page shows takes the place of the description,
 // without a trace of it.
 void test_a_status_replaces_the_text_before_it() {

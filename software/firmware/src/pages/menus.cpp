@@ -18,6 +18,7 @@
 #include "controller.h"
 #include "deviceListView.h"
 #include "displayUtils.h"
+#include "heldButtons.h"
 #include "menuLook.h"
 #include "ui/textPage.h"
 #include "utils/psramTask.h"
@@ -137,10 +138,7 @@ void drawMenuTask(void *) {
         if (standStillAsked && millis() - standStillAskedMs >= kStandStillMs) {
             standStillAsked = false;
         }
-        const ui::Pressed pressed = {
-            .left = digitalRead(pins::BTN_UNDER_L) == LOW,
-            .middle = digitalRead(pins::BTN_UNDER_C) == LOW,
-            .right = digitalRead(pins::BTN_UNDER_R) == LOW};
+        const ui::Pressed pressed = heldButtons();
 
         // The first picture waits for the display as long as it takes: without
         // it the page would stay empty until something changes.

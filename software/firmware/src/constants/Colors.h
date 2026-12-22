@@ -9,7 +9,6 @@ namespace Colors {
     constexpr int black = 0x0000;
     constexpr int white = 0xFFFF;
     constexpr int red = MenuPalette::red;
-    constexpr int dimRed = 0x8000;
     constexpr int green = MenuPalette::green;
     constexpr int yellow = 0xFFE0;
 

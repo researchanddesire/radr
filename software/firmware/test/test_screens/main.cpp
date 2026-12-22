@@ -18,6 +18,7 @@ int main(int, char **) {
     RUN_TEST(test_update_failed_says_what_to_do_next);
     RUN_TEST(test_share_wifi_says_what_happened);
     RUN_TEST(test_wifi_setup_pages_fit_beside_the_code);
+    RUN_TEST(test_the_code_for_a_phone_is_large);
     RUN_TEST(test_a_status_replaces_the_text_before_it);
     RUN_TEST(test_every_menu_item_shows_when_selected);
     RUN_TEST(test_a_turned_menu_looks_like_a_fresh_one);
@@ -46,6 +47,10 @@ int main(int, char **) {
     RUN_TEST(test_the_pairing_code_is_there_to_scan_and_to_type);
     RUN_TEST(test_a_long_pairing_code_is_never_cut);
     RUN_TEST(test_the_dots_walk_while_the_remote_waits);
+    RUN_TEST(test_the_code_is_typed_box_by_box);
+    RUN_TEST(test_every_digit_stands_in_its_box);
+    RUN_TEST(test_every_machine_setting_fits);
+    RUN_TEST(test_every_change_shows_before_the_restart);
     RUN_TEST(test_footer_labels_fit_and_keep_apart);
     RUN_TEST(test_footer_middle_label_is_centred);
     return UNITY_END();

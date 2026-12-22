@@ -14,4 +14,8 @@ void textPage(Adafruit_GFX &gfx, const TextPage &page, const char *status);
 // The status alone, on a text page that is already there.
 void textPageStatus(Adafruit_GFX &gfx, const char *status);
 
+// A code to type elsewhere, in large digits, on a text page that is already
+// there. The page's description takes one line.
+void textPageCode(Adafruit_GFX &gfx, const char *code);
+
 }  // namespace ui

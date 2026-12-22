@@ -46,6 +46,13 @@ class PasskeyEntry {
 
     bool complete() const { return position >= kDigits; }
 
+    bool operator==(const PasskeyEntry &other) const {
+        for (int index = 0; index < kDigits; ++index) {
+            if (digits[index] != other.digits[index]) return false;
+        }
+        return position == other.position;
+    }
+
     // The code as NimBLE takes it (0..999999).
     uint32_t value() const {
         uint32_t code = 0;

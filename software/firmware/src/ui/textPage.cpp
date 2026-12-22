@@ -2,6 +2,7 @@
 
 #include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
+#include <Fonts/FreeSansBold24pt7b.h>
 
 #include "constants/Colors.h"
 #include "constants/Sizes.h"
@@ -19,6 +20,7 @@ constexpr int kTitleBaseline = 65;
 constexpr int kBodyTop = 86;
 constexpr int kBodyBaseline = 100;
 constexpr int kLineHeight = 22;
+constexpr int kCodeBaseline = 164;
 
 void body(Adafruit_GFX &gfx, const char *words, int width) {
     wrappedText(gfx, &FreeSans9pt7b, Colors::lightGray,
@@ -35,6 +37,11 @@ void textPageStatus(Adafruit_GFX &gfx, const char *status) {
     gfx.fillRect(0, kBodyTop, Display::WIDTH, kFooterTop - kBodyTop,
                  Colors::black);
     body(gfx, status, Display::WIDTH - 2 * kMargin);
+}
+
+void textPageCode(Adafruit_GFX &gfx, const char *code) {
+    text(gfx, &FreeSansBold24pt7b, Colors::white, Display::WIDTH / 2,
+         kCodeBaseline, code, Align::Center);
 }
 
 void textPage(Adafruit_GFX &gfx, const TextPage &page, const char *status) {

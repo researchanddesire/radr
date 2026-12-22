@@ -331,6 +331,11 @@ inline std::string formatField(int index, float value) {
     return std::string(kFields[index].label) + ": " + formatValue(index, value);
 }
 
+/// "Max stroke: 500 mm > 400 mm".
+inline std::string formatChange(int index, float from, float to) {
+    return formatField(index, from) + " > " + formatValue(index, to);
+}
+
 // ---------------------------------------------------------------------------
 // Write ordering
 // ---------------------------------------------------------------------------

@@ -11,6 +11,7 @@
 
 #include "constants/Strings.h"
 #include "pages/controlView.h"
+#include "pages/formFooters.h"
 #include "pages/mainMenuView.h"
 #include "pages/pageTexts.cpp"
 #include "ui/footerLabels.h"
@@ -104,6 +105,16 @@ std::vector<ui::Footer> controls(bool hasPatterns) {
             control_screen::footer(Middle::Resume, true, hasPatterns)};
 }
 
+// The labels while a code is typed, from the first digit to the last.
+std::vector<ui::Footer> codeEntry() {
+    std::vector<ui::Footer> all;
+    PasskeyEntry entry;
+    do {
+        all.push_back(form::codeFooter(entry));
+    } while (!entry.next());
+    return all;
+}
+
 std::vector<ui::Footer> operator+(std::vector<ui::Footer> all,
                                   const std::vector<ui::Footer> &more) {
     all.insert(all.end(), more.begin(), more.end());
@@ -124,9 +135,7 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         {"ossm_link_pair",
          {labels(ossmLinkPairPage), labels(ossmLinkPairRetryPage)}},
         {"ossm_link_connecting", {labels(ossmLinkConnectingPage)}},
-        // pages/linkPairing.cpp
-        {"ossm_link_code",
-         {{CANCEL_STRING, "", "Next"}, {GO_BACK, "", "Pair"}}},
+        {"ossm_link_code", codeEntry()},
         {"ossm_link_checking", {labels(ossmLinkCheckingPage)}},
 
         {"main_menu", {footer(Page::Main), footer(Page::Connected)}},
@@ -168,9 +177,9 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
          {footer(Page::MachineSetup),
           footer(Page::MachineSetup, {}, RETRY_STRING),
           footer(Page::MachineSetup, {}, EMPTY_STRING)}},
-        // pages/ossmSettings.cpp
-        {"ossm_setting_edit", {{CANCEL_STRING, "", "Keep"}}},
-        {"ossm_settings_confirm", {{CANCEL_STRING, "Edit", "Restart"}}},
+        {"ossm_setting_edit", {form::kSettingFooter}},
+        {"ossm_settings_confirm",
+         {form::changesFooter(true), form::changesFooter(false)}},
         {"ossm_settings_saving", {labels(ossmSettingsSavingPage)}},
 
         {"ossm_help", {labels(ossmHelpPage)}},

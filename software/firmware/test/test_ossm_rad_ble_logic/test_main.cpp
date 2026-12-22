@@ -201,6 +201,8 @@ void test_formats_labels_with_units() {
     TEST_ASSERT_EQUAL_STRING("Belt pitch: 2.5 mm",
                              formatField(2, 2.5f).c_str());
     TEST_ASSERT_EQUAL_STRING("Steps/rev: 800", formatField(0, 800.0f).c_str());
+    TEST_ASSERT_EQUAL_STRING("Max stroke: 500 mm > 400 mm",
+                             formatChange(4, 500.0f, 400.0f).c_str());
 }
 
 void test_plan_writes_skips_unchanged_fields() {
