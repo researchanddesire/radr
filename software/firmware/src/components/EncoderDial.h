@@ -10,6 +10,7 @@
 #include "DisplayObject.h"
 #include "constants/Sizes.h"
 #include "esp_log.h"
+#include "knobValue.h"
 #include "pins.h"
 #include "services/buzzer.h"
 #include "services/display.h"
@@ -30,6 +31,7 @@ class EncoderDial : public DisplayObject {
     int maxValue = 100;
     int *focusedIndex = nullptr;
     String offAtMax;
+    const knob::Writer writer;
     // The values on the dial, in the order of `parameters`. Empty: the whole
     // dial has to be drawn.
     std::vector<int> drawnValues;
@@ -82,12 +84,15 @@ class EncoderDial : public DisplayObject {
         // Name of a parameter drawn as "Off" at maxValue: a limit that
         // limits nothing there. Empty for none.
         String offAtMax;
+        // Who puts the knob's value into the focused parameter.
+        knob::Writer writer = knob::Writer::Dial;
     };
 
     explicit EncoderDial(const Props &props)
         : DisplayObject(props.x, props.y, props.width, props.height),
           parameters(props.parameters),
           color(ST77XX_WHITE),
+          writer(props.writer),
           encoder(*props.encoder),
           mapToLeftLed(props.mapToLeftLed),
           mapToRightLed(props.mapToRightLed) {
@@ -135,7 +140,8 @@ class EncoderDial : public DisplayObject {
             auto it = parameters.begin();
             std::advance(it, *focusedIndex);
             if (it != parameters.end() && it->second != nullptr) {
-                *(it->second) = constrain(currentValue, minValue, maxValue);
+                knob::refresh(writer, currentValue, minValue, maxValue,
+                              *(it->second));
             }
         }
 

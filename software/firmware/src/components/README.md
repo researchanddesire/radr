@@ -35,8 +35,13 @@ for (auto &displayObject : device->displayObjects) {
 
 One task at a time owns `device->displayObjects`. `drawMenu()` stops the controller task and clears them before a menu
 (the pattern list, the main menu, the OSSM machine settings) starts, and the controller task draws them again when the
-control screen comes back. A menu that kept them would tick an `EncoderDial` whose knob it has taken over: the dial
+control screen comes back. A menu that kept them would tick an `EncoderDial` whose knob it has taken over: a toy's dial
 writes the knob's value into its setting on every tick (rad-app#3384).
+
+An `EncoderDial` shows a setting; `writer` (`knobValue.h`) says who puts the knob's value into it. By default the dial
+does. A device that compares the knob with the setting before it sends a value has to write the setting itself, as it
+sends it: use `knob::Writer::Device`, as the OSSM does. Otherwise the dial can write a new value first, and it is never
+sent (rad-app#3554).
 
 ---
 
