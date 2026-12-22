@@ -5,6 +5,8 @@ on:
     branches:
       - main
       - staging
+  # By hand on a branch, before its pull request takes a turn on the Test Rig.
+  workflow_dispatch:
 
 # Native tests, both release builds with their web installers, the publisher
 # tests and pio check, which pr-firmware.yml does not all run. Not a required
@@ -28,7 +30,8 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq "^(software/firmware|\.github/scripts|\.github/workflows)/|^software/scripts/[^/]+\.sh$"; then
+          # Started by hand there is no base to compare with: run everything.
+          if [[ -z "$BASE_SHA" ]] || git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq "^(software/firmware|\.github/scripts|\.github/workflows)/|^software/scripts/[^/]+\.sh$"; then
             echo "Firmware-affecting changes detected"
             echo "changes_detected=true" >> "$GITHUB_OUTPUT"
           else
