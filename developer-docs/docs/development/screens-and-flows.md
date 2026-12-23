@@ -147,9 +147,9 @@ and Disconnect ends the connection. When the OSSM does not confirm the stop, the
 red and names what always works: its own knob and its power plug.
 
 A pause alone lets the OSSM brake as gently as it strokes. By the code of OSSM firmware
-1.0.81 that takes less than a second above 6 % speed, but at 1 % up to 2.5 seconds with
-a 50 mm stroke and 6 seconds with a 120 mm stroke. Holding the button stops it within
-about two seconds at any speed.
+1.0.81 that takes less than a second from 10 % speed on, but at 1 % up to 2.5 seconds
+with a 50 mm stroke and 8 seconds with 165 mm, the longest one on a standard rail.
+Holding the button stops it within about two seconds at any speed.
 
 While the OSSM streams the middle button is Stop: the OSSM goes back to its menu, and
 Resume on Streaming Stopped starts streaming again.
