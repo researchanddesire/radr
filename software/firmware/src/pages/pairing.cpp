@@ -17,6 +17,7 @@
 // header-static pages) out of this translation unit.
 void fireStateMachineOssmNoWifiEvent();
 void fireStateMachineOssmUnsupportedEvent();
+void fireStateMachineOssmBusyEvent();
 void fireStateMachineOssmLinkLostEvent();
 void fireStateMachineTaskFailedEvent();
 #include "utils/psramTask.h"
@@ -65,6 +66,9 @@ static const char *PAIRING_TAG = "PAIRING";
 // we assume its firmware does not know the command.
 static constexpr uint32_t OSSM_RESPONSE_TIMEOUT_MS = 10000;
 static constexpr uint32_t OSSM_POLL_INTERVAL_MS = 400;
+// An OSSM that has just started homes first, which takes up to 40 s on the
+// longest rail.
+static constexpr uint32_t OSSM_BUSY_TIMEOUT_MS = 45000;
 
 static void drawPairingCodeScreen(const String &pairingCode) {
     clearPage();
@@ -154,7 +158,8 @@ static std::string readOssmPairingInfo() {
 // Follows the OSSM's state characteristic by polling while this page's
 // follow generation is current and the OSSM stays connected. The first
 // OSSM_RESPONSE_TIMEOUT_MS decide whether the OSSM entered the requested flow
-// (state prefix); if it never does, its firmware predates the command.
+// (state prefix); if it never does, it is busy with something else or its
+// firmware predates the command.
 static const char *const TERMINAL_STATES[] = {"pairing.failed", "pairing.success", "pairing.success.idle"};
 
 static void followOssmFlow(const char *prefix) {
@@ -178,7 +183,11 @@ static void followOssmFlow(const char *prefix) {
             if (observed.valid && ossmStateStartsWith(observed.info.state, prefix)) {
                 entered = true;
             } else if ((int32_t)(responseDeadline - millis()) <= 0) {
-                fireStateMachineOssmUnsupportedEvent();
+                if (pairingInfoIsBusy(readOssmPairingInfo())) {
+                    fireStateMachineOssmBusyEvent();
+                } else {
+                    fireStateMachineOssmUnsupportedEvent();
+                }
                 return;
             }
         }
@@ -193,7 +202,16 @@ static void ossmPairingTaskSteps() {
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL |
                                                         MALLOC_CAP_8BIT));
-    const std::string pairingInfo = readOssmPairingInfo();
+    const uint32_t generation = ossmFollowGeneration();
+    const uint32_t busySince = millis();
+    std::string pairingInfo = readOssmPairingInfo();
+    while (pairingInfoIsBusy(pairingInfo) && ossmFollowGeneration() == generation &&
+           millis() - busySince < OSSM_BUSY_TIMEOUT_MS) {
+        vTaskDelay(pdMS_TO_TICKS(OSSM_POLL_INTERVAL_MS));
+        pairingInfo = readOssmPairingInfo();
+    }
+    // Left meanwhile: nobody asks for a code any more.
+    if (ossmFollowGeneration() != generation) return;
     if (pairingInfo.empty()) {
         ESP_LOGW(PAIRING_TAG, "Could not read OSSM pairing info");
         // A failed read on a "connected" OSSM means the link is dead (the

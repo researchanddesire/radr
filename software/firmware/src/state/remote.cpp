@@ -84,6 +84,12 @@ void fireStateMachineOssmUnsupportedEvent() {
     }
 }
 
+void fireStateMachineOssmBusyEvent() {
+    if (stateMachine) {
+        stateMachine->process_event(ossm_busy_event{});
+    }
+}
+
 void fireStateMachineOssmLinkLostEvent() {
     if (stateMachine) {
         stateMachine->process_event(disconnected_event{});

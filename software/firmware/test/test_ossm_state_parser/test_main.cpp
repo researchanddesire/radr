@@ -109,6 +109,13 @@ void test_error_reasons_are_user_text() {
     TEST_ASSERT_NOT_EQUAL(0, std::strlen(ossmErrorReason("something-new")));
 }
 
+void test_every_end_of_a_pairing_window_has_its_own_text() {
+    const char *unknown = ossmErrorReason("something-new");
+    for (const char *code : {"expired", "rate-limited", "replaced", "refused", "storage"}) {
+        TEST_ASSERT_NOT_EQUAL_MESSAGE(0, std::strcmp(unknown, ossmErrorReason(code)), code);
+    }
+}
+
 void test_pairing_info_fields() {
     const std::string info = "AA:BB:CC:DD:EE:FF;ESP32;1;0123456789abcdef0123456789abcdef;1.2.3";
     TEST_ASSERT_EQUAL_STRING("AA:BB:CC:DD:EE:FF", pairingInfoField(info, 0).c_str());
@@ -117,6 +124,15 @@ void test_pairing_info_fields() {
     TEST_ASSERT_TRUE(pairingInfoHasWifi(info));
     TEST_ASSERT_FALSE(pairingInfoHasWifi("AA;ESP32;0;md5;1.0.0"));
     TEST_ASSERT_FALSE(pairingInfoHasWifi(""));
+}
+
+void test_pairing_info_says_when_the_ossm_is_busy() {
+    const std::string five = "AA:BB:CC:DD:EE:FF;ESP32;1;0123456789abcdef0123456789abcdef;1.2.3";
+    TEST_ASSERT_FALSE(pairingInfoIsBusy(five));  // firmware without a pairing window
+    TEST_ASSERT_TRUE(pairingInfoIsBusy(five + ";busy;;0"));
+    TEST_ASSERT_FALSE(pairingInfoIsBusy(five + ";idle;;0"));
+    TEST_ASSERT_FALSE(pairingInfoIsBusy(five + ";code;A3F9XC;287"));
+    TEST_ASSERT_TRUE(pairingInfoHasWifi(five + ";busy;;0"));
 }
 
 void test_rejects_truncated_state() {
@@ -427,7 +443,9 @@ int main() {
     RUN_TEST(test_rejects_garbage_and_missing_state);
     RUN_TEST(test_state_prefix_helper);
     RUN_TEST(test_error_reasons_are_user_text);
+    RUN_TEST(test_every_end_of_a_pairing_window_has_its_own_text);
     RUN_TEST(test_pairing_info_fields);
+    RUN_TEST(test_pairing_info_says_when_the_ossm_is_busy);
     RUN_TEST(test_rejects_truncated_state);
     RUN_TEST(test_rejects_wrong_types);
     RUN_TEST(test_parses_unterminated_buffer_by_length);
