@@ -26,6 +26,8 @@ constexpr uint16_t kBattery = 0x1500;  // one byte, in percent
 
 // The stimulator is called "47L121000", DG-LAB's wireless sensor "47L120100".
 constexpr char kNamePrefix[] = "47L121";
+// What a person calls it.
+constexpr char kProductName[] = "Coyote 3.0";
 
 inline bool isStimulator(const char *name) {
     return name != nullptr &&

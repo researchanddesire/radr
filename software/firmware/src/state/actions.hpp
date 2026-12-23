@@ -24,7 +24,10 @@
 #include "events.hpp"
 #include "pages/TextPages.h"
 #include "pages/controller.h"
+#include "pages/estim.h"
+#include "pages/estimTexts.h"
 #include "pages/menus.h"
+#include "devices/dglab/coyoteDevice.hpp"
 #include "devices/researchAndDesire/ossm/ossm_state.h"
 #include "pages/linkPairing.h"
 #include "pages/ossmSettings.h"
@@ -62,6 +65,9 @@ namespace actions {
         stopControllerTask();
         ossmSettings::stopPage();
         linkCode::leave();
+#ifdef RADR_COYOTE
+        stopEstimPage();
+#endif
     };
 
     inline auto disconnectImpl = [](bool quiet) {
@@ -75,6 +81,9 @@ namespace actions {
             // OSSM went away while the control screen was open.
             closeMenu();
             stopControllerTask();
+#ifdef RADR_COYOTE
+            stopEstimPage();
+#endif
             // The connection task may still be using it; destroy() leaves
             // the delete to that task then.
             Device *leaving = device;
@@ -638,5 +647,36 @@ namespace actions {
     };
     inline auto discardOssmSettings = []() { ossmSettings::discardPending(); };
     inline auto saveOssmSettings = []() { ossmSettings::enterSaving(); };
+
+#ifdef RADR_COYOTE
+    // A DG-LAB Coyote. Its pages open only while one is connected; without one
+    // they would show nothing, so they leave the way a lost link does.
+    inline auto openEstimPage = [](void (*start)(CoyoteDevice *)) {
+        return [start]() {
+            stopPageTasks();
+            CoyoteDevice *const coyote = connectedCoyote();
+            if (coyote == nullptr) {
+                fireStateMachineNoDeviceEvent();
+                return;
+            }
+            start(coyote);
+        };
+    };
+    inline auto acceptEstimWarning = []() {
+        if (CoyoteDevice *const coyote = connectedCoyote())
+            coyote->acceptWarning();
+    };
+    inline auto startEstim = []() {
+        if (CoyoteDevice *const coyote = connectedCoyote()) coyote->start();
+    };
+    inline auto stopEstim = []() {
+        if (CoyoteDevice *const coyote = connectedCoyote())
+            coyote->stop(estim::StopReason::StopPressed);
+    };
+    // The page with the Stop button is left, whatever the reason.
+    inline auto leaveEstim = []() {
+        if (CoyoteDevice *const coyote = connectedCoyote()) coyote->halt();
+    };
+#endif  // RADR_COYOTE
 
 }  // namespace actions

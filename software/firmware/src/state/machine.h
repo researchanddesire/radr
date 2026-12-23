@@ -20,6 +20,51 @@ struct ossm_remote_state {
 
             "device_search"_s + on_entry<_> / (drawPage(deviceSearchPage), search, []() { setLed(LEDColors::logoBlue, 255, 1500); }),
             "device_search"_s + event<devices_found_event> = "device_list"_s,
+#ifdef RADR_COYOTE
+            // A Coyote puts current through a person: it never gets the control page of
+            // other devices, and its warning comes first (the rows at the end).
+            "device_search"_s + event<connected_event>[isCurrentCoyote] = "estim_warning"_s,
+            "device_connecting"_s + event<connected_event>[isCurrentCoyote] = "estim_warning"_s,
+            "main_menu"_s + event<connected_event>[isCurrentCoyote] = "estim_warning"_s,
+            "main_menu"_s + event<left_button_pressed>[isCoyoteWarned] = "estim_control"_s,
+            "main_menu"_s + event<left_button_pressed>[isCoyote] = "estim_warning"_s,
+            "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::ESTIM_MAXIMUMS) && isCoyote] = "estim_limits"_s,
+
+            // Read at every connection. Only a press of the remote's own button goes on.
+            "estim_warning"_s + on_entry<_> / drawPage(estimWarningPage),
+            "estim_warning"_s + event<right_button_pressed>[pressedByHand] = "estim_warning_who"_s,
+            "estim_warning"_s + event<left_button_pressed> / disconnect = "main_menu"_s,
+            "estim_warning"_s + event<main_menu_requested> = "main_menu"_s,
+            "estim_warning"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+            "estim_warning_who"_s + on_entry<_> / drawPage(estimWarningWhoPage),
+            "estim_warning_who"_s + event<right_button_pressed>[pressedByHand] = "estim_warning_end"_s,
+            "estim_warning_who"_s + event<left_button_pressed> / disconnect = "main_menu"_s,
+            "estim_warning_who"_s + event<main_menu_requested> = "main_menu"_s,
+            "estim_warning_who"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+            "estim_warning_end"_s + on_entry<_> / drawPage(estimWarningEndPage),
+            "estim_warning_end"_s + event<right_button_pressed>[pressedByHand && hasCoyoteMaximums] / acceptEstimWarning = "estim_control"_s,
+            "estim_warning_end"_s + event<right_button_pressed>[pressedByHand] / acceptEstimWarning = "estim_limits"_s,
+            "estim_warning_end"_s + event<left_button_pressed> / disconnect = "main_menu"_s,
+            "estim_warning_end"_s + event<main_menu_requested> = "main_menu"_s,
+            "estim_warning_end"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+
+            // Nothing plays on this page. Holding the middle button is read by the page.
+            "estim_limits"_s + on_entry<_> / openEstimPage(startEstimMaximumsPage),
+            "estim_limits"_s + event<left_button_pressed>[isCoyoteWarned && hasCoyoteMaximums] = "estim_control"_s,
+            "estim_limits"_s + event<left_button_pressed> = "main_menu"_s,
+            "estim_limits"_s + event<main_menu_requested> = "main_menu"_s,
+            "estim_limits"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+
+            // Whatever leaves this page ends the output.
+            "estim_control"_s + on_entry<_> / openEstimPage(startEstimPage),
+            "estim_control"_s + event<right_button_pressed>[pressedByHand && isCoyoteReady] / startEstim,
+            "estim_control"_s + event<middle_button_pressed> / stopEstim,
+            "estim_control"_s + event<middle_button_long_pressed> / stopEstim,
+            "estim_control"_s + event<left_button_pressed> = "main_menu"_s,
+            "estim_control"_s + event<main_menu_requested> = "main_menu"_s,
+            "estim_control"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+            "estim_control"_s + boost::sml::on_exit<_> / leaveEstim,
+#endif  // RADR_COYOTE
             "device_search"_s + event<connected_event>[isCurrentConnection] = "device_draw_control"_s,
             "device_search"_s + event<left_button_pressed> / disconnect = "main_menu"_s,
 

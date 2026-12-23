@@ -98,7 +98,10 @@ class Player {
     void obey() {
         const estim::StopReason reason =
             stopAsked_.exchange(estim::StopReason::None);
-        if (reason != estim::StopReason::None) safety_.stop(reason);
+        // Nothing plays otherwise, and the reason why it stopped first stays.
+        if (reason != estim::StopReason::None &&
+            safety_.state() == estim::State::Playing)
+            safety_.stop(reason);
     }
 
     template <typename Write>

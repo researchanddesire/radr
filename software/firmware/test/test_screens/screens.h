@@ -64,6 +64,7 @@ void test_the_coyote_shows_its_own_wheels();
 void test_every_waveform_and_strength_fits();
 void test_the_coyotes_screen_follows_it();
 void test_the_maximums_are_set_and_kept();
+void test_the_warning_fits_on_its_pages();
 
 // test_footer.cpp
 void test_footer_labels_fit_and_keep_apart();

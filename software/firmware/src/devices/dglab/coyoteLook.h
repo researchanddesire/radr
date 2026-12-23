@@ -3,47 +3,12 @@
 
 #include <array>
 
-#include "coyotePlayer.h"
+#include "coyoteStatus.h"
 #include "ui/estimPage.h"
 
 // What the screens over a Coyote say. No Bluetooth and no tasks, so the native
 // tests draw every one of them (test_screens).
 namespace coyote {
-
-// What there is to show, copied in one go: the page draws without waiting for
-// the task that talks to the Coyote.
-struct Status {
-    estim::State state = estim::State::Idle;
-    estim::StopReason reason = estim::StopReason::None;
-    estim::Levels limits{0, 0};
-    estim::Levels target{0, 0};
-    estim::Levels strength{0, 0};
-    estim::Levels wheels{-1, -1};  // -1: they are where the remote put them
-
-    bool playing() const { return state == estim::State::Playing; }
-    bool hasLimits() const {
-        return limits[estim::A] > 0 || limits[estim::B] > 0;
-    }
-};
-
-inline Status statusOf(const Player &player) {
-    const estim::Safety &safety = player.safety();
-    const estim::Output output = safety.output();
-    Status status;
-    status.state = safety.state();
-    status.reason = safety.stopReason();
-    status.limits = safety.limits();
-    status.target = safety.target();
-    status.strength = {output[estim::A], output[estim::B]};
-    estim::Levels reported;
-    if (player.link().turnedByHand() && player.link().reported(reported)) {
-        for (const estim::Channel channel : estim::kBoth) {
-            if (reported[channel] != status.strength[channel])
-                status.wheels[channel] = reported[channel];
-        }
-    }
-    return status;
-}
 
 // Why nothing plays, and what to do.
 inline const char *noteOf(const Status &status) {
@@ -87,17 +52,9 @@ inline ui::EstimLook look(const Status &status,
     }
     look.note = noteOf(status);
     look.noteIsProblem = status.reason == estim::StopReason::TaskSilent;
-    look.footer = {.left = "Menu",
-                   .middle = "Stop",
-                   .right = !status.playing() && status.hasLimits() ? "Start"
-                                                                    : "",
-                   .middleTone = status.playing() ? ui::Tone::Stop
-                                                  : ui::Tone::Plain};
+    look.footer = controlFooter(status);
     return look;
 }
-
-// How the page with the maximums is doing.
-enum class Saving : uint8_t { No, Holding, Done, Failed };
 
 inline ui::EstimMaximumsLook maximumsLook(const estim::Levels &most,
                                           Saving saving) {
@@ -120,7 +77,7 @@ inline ui::EstimMaximumsLook maximumsLook(const estim::Levels &most,
             look.noteIsProblem = true;
             break;
     }
-    look.footer = {.left = "Back", .middle = "Save"};
+    look.footer = kMaximumsFooter;
     return look;
 }
 

@@ -178,6 +178,29 @@ void test_a_stop_counts_before_anything_that_comes_after_it() {
     TEST_ASSERT_EQUAL_INT(5, coyote.strength[A]);
 }
 
+// The page says why it stopped. A press of Stop, or leaving the page, does not
+// hide that the remote had stopped it by itself.
+void test_the_first_reason_for_a_stop_stays() {
+    FakeCoyote coyote;
+    coyote.play(20, 0);
+    coyote.tick(12000);  // nobody was alive for 2 seconds
+    const auto reason = [&coyote] {
+        return coyote.player.safety().stopReason();
+    };
+    TEST_ASSERT_TRUE(reason() == StopReason::TaskSilent);
+    for (const StopReason later :
+         {StopReason::StopPressed, StopReason::ScreenLeft}) {
+        coyote.player.askToStop(later);
+        coyote.tick(12100);
+        TEST_ASSERT_TRUE(reason() == StopReason::TaskSilent);
+    }
+
+    TEST_ASSERT_TRUE(coyote.player.start(13000) == Start::Started);
+    coyote.player.askToStop(StopReason::StopPressed);
+    coyote.tick(13100);
+    TEST_ASSERT_TRUE(reason() == StopReason::StopPressed);
+}
+
 // What the Coyote hears when a task of the remote hangs.
 void test_the_coyote_is_silent_1500_ms_after_a_task_hangs() {
     for (const Task hangs : kEveryTask) {
@@ -288,6 +311,7 @@ void playerSuite() {
     RUN_TEST(test_a_new_connection_is_silent_and_sends_all_the_same);
     RUN_TEST(test_a_stop_goes_out_with_the_very_next_command);
     RUN_TEST(test_a_stop_counts_before_anything_that_comes_after_it);
+    RUN_TEST(test_the_first_reason_for_a_stop_stays);
     RUN_TEST(test_the_coyote_is_silent_1500_ms_after_a_task_hangs);
     RUN_TEST(test_nothing_starts_while_a_task_is_missing);
     RUN_TEST(test_a_sending_task_that_hung_comes_back_with_a_stop);

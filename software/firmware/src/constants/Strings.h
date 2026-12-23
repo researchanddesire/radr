@@ -52,6 +52,10 @@ static const char DEFAULT_OSSM_PATTERN_NAME[] PROGMEM = "Simple Stroke";
 // and as the shoulder buttons that jump to them, and everything in them.
 static const char OSSM_HEADING[] PROGMEM = "OSSM";
 static const char REMOTE_HEADING[] PROGMEM = "REMOTE";
+#ifdef RADR_COYOTE
+static const char ESTIM_HEADING[] PROGMEM = "COYOTE";
+static const char ESTIM_MAXIMUMS_NAME[] PROGMEM = "Maximums";
+#endif
 static const char OSSM_SHOULDER[] PROGMEM = "OSSM";
 static const char REMOTE_SHOULDER[] PROGMEM = "Remote";
 static const char STROKE_ENGINE_NAME[] PROGMEM = "Stroke Engine";

@@ -1,9 +1,14 @@
 #include "screens.h"  // first: it sets up the display library
 
+#include <algorithm>
 #include <string>
 
 #include "devices/dglab/coyoteLook.h"
 #include "devices/dglab/coyoteWaveforms.h"
+#include "ui/textPage.h"
+
+#define RADR_COYOTE
+#include "pages/estimTexts.h"
 
 // The screens over a DG-LAB Coyote as the remote draws them (ui/estimPage.h),
 // for everything it can say (devices/dglab/coyoteLook.h).
@@ -218,5 +223,46 @@ void test_the_maximums_are_set_and_kept() {
         assertWhole(fresh, it.name);
         assertWrote(fresh, {"Your maximums", "Channel A", "Channel B", "Back",
                             "Save"});
+    }
+}
+
+// The warning of the dashboard, on three pages. Its text is whole: a warning
+// that ends in dots, or behind a button, is none.
+void test_the_warning_fits_on_its_pages() {
+    const struct {
+        const TextPage &page;
+        const char *name;
+        const char *last;  // the end of its text
+        const char *button;
+    } kPages[] = {
+        {estimWarningPage, "estim-warning-1", "neck.", "Next"},
+        {estimWarningWhoPage, "estim-warning-2", "pregnant.", "Next"},
+        {estimWarningEndPage, "estim-warning-3", "too.", "Accept"},
+    };
+    for (const auto &it : kPages) {
+        Screen screen;
+        ui::textPage(screen, it.page, "");
+        screen.save(it.name);
+        assertClean(screen, it.name);
+        assertWhole(screen, it.name);
+        assertWrote(screen, {it.page.title, "Cancel", it.button});
+        const auto &lines = screen.written();
+        TEST_ASSERT_TRUE_MESSAGE(
+            std::any_of(lines.begin(), lines.end(),
+                        [&it](const std::string &line) {
+                            const std::string end = it.last;
+                            return line.size() >= end.size() &&
+                                   line.compare(line.size() - end.size(),
+                                                end.size(), end) == 0;
+                        }),
+            it.name);
+
+        TextPage text = it.page;
+        text.leftButtonText = text.rightButtonText = "";
+        Screen alone;
+        ui::textPage(alone, text, "");
+        TEST_ASSERT_LESS_THAN_MESSAGE(
+            208, alone.textRows(0, 0, Display::WIDTH, Display::HEIGHT).bottom,
+            it.name);
     }
 }

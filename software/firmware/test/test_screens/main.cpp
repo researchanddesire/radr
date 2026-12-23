@@ -61,6 +61,7 @@ int main(int, char **) {
     RUN_TEST(test_every_waveform_and_strength_fits);
     RUN_TEST(test_the_coyotes_screen_follows_it);
     RUN_TEST(test_the_maximums_are_set_and_kept);
+    RUN_TEST(test_the_warning_fits_on_its_pages);
     RUN_TEST(test_footer_labels_fit_and_keep_apart);
     RUN_TEST(test_footer_middle_label_is_centred);
     return UNITY_END();

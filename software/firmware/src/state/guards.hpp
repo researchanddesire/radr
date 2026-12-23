@@ -1,3 +1,4 @@
+#include "devices/dglab/coyoteDevice.hpp"
 #include "devices/researchAndDesire/ossm/ossm_state.h"
 #include "devices/stopResult.h"
 #include "events.hpp"
@@ -174,6 +175,33 @@ const auto isStreamingMode = []() -> bool {
 const auto isInMode = []() -> bool {
     return device != nullptr && device->isInMode();
 };
+
+#ifdef RADR_COYOTE
+// --- A DG-LAB Coyote, with pages of its own (pages/estim.h)
+
+const auto isCoyote = []() -> bool { return connectedCoyote() != nullptr; };
+
+const auto isCurrentCoyote = [](const connected_event &event) -> bool {
+    return isCoyote() && (event.source == nullptr || event.source == device);
+};
+
+// The warning was read since the Coyote connected.
+const auto isCoyoteWarned = []() -> bool {
+    CoyoteDevice *const coyote = connectedCoyote();
+    return coyote != nullptr && coyote->warningAccepted();
+};
+
+const auto hasCoyoteMaximums = []() -> bool {
+    CoyoteDevice *const coyote = connectedCoyote();
+    return coyote != nullptr && coyote->status().hasLimits();
+};
+
+// The page offers Start (coyote::offersStart).
+const auto isCoyoteReady = []() -> bool {
+    CoyoteDevice *const coyote = connectedCoyote();
+    return coyote != nullptr && coyote::offersStart(coyote->status());
+};
+#endif  // RADR_COYOTE
 
 // --- OSSM network jobs (pairing / update run on the OSSM, observed over BLE)
 

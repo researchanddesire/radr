@@ -4,3 +4,6 @@
 #include "screen.h"
 
 #include "ui/estimPage.cpp"
+
+#define RADR_COYOTE
+#include "pages/estimTexts.cpp"

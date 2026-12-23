@@ -6,6 +6,7 @@
 #include "FirmwareProvenance.h"
 #include "constants/Version.h"
 #include "devices/device.h"
+#include "devices/dglab/coyoteDevice.hpp"
 #include "devices/registry.h"
 #include "display.h"
 #include "encoder.h"
@@ -707,6 +708,13 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
             (operation != "encoder.delta" && !args["value"].is<int>()))
             return radble::Result::failure("invalid_value",
                                            "An integer encoder value is required");
+#ifdef RADR_COYOTE
+        // Nobody but the person who holds the remote turns up a Coyote. An app
+        // may stop it, with the remote's buttons.
+        if (connectedCoyote() != nullptr)
+            return radble::Result::failure(
+                "invalid_state", "Only the remote's own knobs change a Coyote");
+#endif
         const int current = path == "encoder.left" ? leftEncoder.readEncoder()
                                                      : rightEncoder.readEncoder();
         const int requested = operation == "encoder.delta"
