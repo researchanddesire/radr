@@ -574,7 +574,7 @@ void test_the_remote_sends_speed_0_before_anything_that_waits() {
                   {"device->onPause()", "stopLeftEncoderMonitoring()",
                    "device->halt()"});
     assertInOrder(bodyOf(ossm, "void onPause() override"),
-                  {"pausedAt = ", "isPaused = true", "halt()",
+                  {"knobRestsSince = ", "isPaused = true", "halt()",
                    "playBuzzerPattern("});
     assertInOrder(bodyOf(ossm, "void halt() override"),
                   {"settings.speed = 0", "setEncoderValue(0)", "Speed, 0)"});

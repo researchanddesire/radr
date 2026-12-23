@@ -369,7 +369,7 @@ class OSSM : public Device {
     }
 
     void onPause() override {
-        pausedAt = millis();  // in this order: see ossm_speed_logic.h
+        knobRestsSince = millis();  // in this order: see ossm_speed_logic.h
         isPaused = true;
         halt();
         playBuzzerPattern(BuzzerPattern::PAUSED);
@@ -861,7 +861,11 @@ class OSSM : public Device {
     struct SpeedLink {
         OSSM &ossm;
         bool paused() const { return ossm.isPaused; }
-        uint32_t pausedForMs() const { return millis() - ossm.pausedAt; }
+        uint32_t knobRestedMs() const { return millis() - ossm.knobRestsSince; }
+        void holdKnob() const {
+            ossm.knobRestsSince = millis();
+            knobTo(0);
+        }
         bool setSpeed(int speed) const { return ossm.setSpeed(speed); }
         void knobTo(int speed) const {
             hasLeftEncoderChanged(true);
@@ -871,7 +875,7 @@ class OSSM : public Device {
         void resume() const { ossm.onResume(); }
     };
 
-    std::atomic<uint32_t> pausedAt{0};
+    std::atomic<uint32_t> knobRestsSince{0};
     ossm_command::Refused refused;
     bool wasHoming = false;  // when sendDue last looked
 

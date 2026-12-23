@@ -15,7 +15,7 @@
 
 using ossm_command::Refused;
 using ossm_command::Setting;
-using ossm_speed::kPauseHoldMs;
+using ossm_speed::kRestMs;
 using ossm_speed::setFromApp;
 using ossm_speed::turnKnob;
 
@@ -29,7 +29,7 @@ namespace {
 struct FakeOssm {
     // The remote.
     bool isPaused = false;
-    uint32_t pausedAt = 0;
+    uint32_t knobRestsSince = 0;
     int copy = 0;
     int knob = 0;
     Refused refused;
@@ -55,7 +55,7 @@ struct FakeOssm {
     // that the source has the same order.
     std::vector<std::function<void()>> pauseSteps() {
         auto sent = std::make_shared<bool>(false);
-        return {[this] { pausedAt = now; },
+        return {[this] { knobRestsSince = now; },
                 [this] { isPaused = true; },
                 [this] { copy = 0; },
                 [this] { knob = 0; },
@@ -76,7 +76,12 @@ struct FakeOssm {
     }
 
     bool paused() { return step(), isPaused; }
-    uint32_t pausedForMs() { return step(), now - pausedAt; }
+    uint32_t knobRestedMs() { return step(), now - knobRestsSince; }
+    void holdKnob() {
+        step();
+        knobRestsSince = now;
+        knobTo(0);
+    }
     bool setSpeed(int percent) {
         step();
         copy = percent;
@@ -221,22 +226,23 @@ void test_a_pause_holds_against_a_speed_that_goes_out_again() {
 
 // --- One after the other ---------------------------------------------------
 
+// However long it goes on. Slower than this, it is a turn of its own.
 void test_the_hand_that_pauses_may_still_turn_the_knob() {
     FakeOssm ossm(40);
     ossm.pause();
-    for (uint32_t ms = 0; ms < kPauseHoldMs; ms += 16) {
+    for (int turn = 0; turn < 20; ++turn) {
+        ossm.now += turn % 2 == 0 ? 16 : kRestMs - 1;
         ossm.knob = 3;
         turnKnob(ossm, ossm.knob);
         assertPaused(ossm, "still turning");
         TEST_ASSERT_EQUAL(1, ossm.messages);  // the pause's own
-        ossm.now += 16;
     }
 }
 
 void test_turning_the_knob_up_ends_a_pause() {
     FakeOssm ossm(40);
     ossm.pause();
-    ossm.now += kPauseHoldMs;
+    ossm.now += kRestMs;
     turnKnob(ossm, 0);
     assertPaused(ossm, "at 0");
     ossm.knob = 1;
@@ -364,10 +370,10 @@ void test_the_clock_may_start_again_during_a_pause() {
     FakeOssm ossm(40);
     ossm.now = UINT32_MAX - 100;
     ossm.pause();
-    ossm.now += kPauseHoldMs - 1;
+    ossm.now += kRestMs - 1;
     turnKnob(ossm, 1);
     assertPaused(ossm, "just before");
-    ossm.now += 1;
+    ossm.now += kRestMs;
     turnKnob(ossm, 1);
     TEST_ASSERT_FALSE(ossm.isPaused);
 }
