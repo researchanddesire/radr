@@ -7,7 +7,8 @@ section.
 
 The map is read from the firmware source. The transition table in
 `software/firmware/src/state/machine.h` is the source of truth; when it changes,
-update this page. Screen names in `code` are the state names used there.
+update this page. The `estim_` states there are in no build and not in this map; the
+`README.md` beside their code (`software/firmware/src/devices/dglab/`) describes them. Screen names in `code` are the state names used there.
 Screenshots are not included yet: a development build can capture any screen over
 USB (see [Display Capture](screen-capture.md)).
 

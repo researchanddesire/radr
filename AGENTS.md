@@ -130,6 +130,16 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - Every screen and menu over an OSSM that homes keeps Stop on the middle button (`isHoming` rows in `state/machine.h`, `test_button_labels`). Opening a menu never cancels a homing, and after a stop only a press starts one again.
 - Never send more than three Bluetooth messages to the OSSM without a wait in between, and start no long read right before a mode change: released OSSM firmware drops the link when its Bluetooth gets too much at once (researchanddesire/OSSM#134). `test_ossm_stop` counts the packets.
 
+## DG-LAB Coyote (rad-app#2462)
+
+It puts current through a person. `software/firmware/src/devices/dglab/README.md` describes the code and its screens. The published guides do not mention it while no build has it.
+
+- `RADR_COYOTE` stays off in every profile and every workflow: only a development build made by hand has it. `coyoteDevice.hpp` refuses to compile it without `VERSIONDEV`, and `software/scripts/check_bench_build.py` fails every build and the release when an image holds a trace of it. Switching it on for a release needs AJ's approval.
+- `estim::Safety` (`devices/dglab/estimSafety.h`) alone decides the strength, and only it makes an `estim::Output`, from which a command that sets a strength is built. Never add a second way. Its rules, the protocol, the link and the waveforms are the dashboard's, with its tests: change both together.
+- Every task that a person needs to stop the output reports to `Safety`, and the output stops 1.5 seconds after one of them went silent. `askToStop` never waits, from any task.
+- The warning, Start and the maximums take the remote's own buttons and knobs. An app can only stop the output. Whatever leaves `estim_control` ends it.
+- Maximums begin at 0, and what cannot be read back exactly is 0.
+
 ## OSSM Pairing and Wi-Fi Sharing
 
 - The RADR sends its Wi-Fi name and password to an OSSM only from Share Wi-Fi pressed on the remote's own Right button (`pressedByHand`), and only to an OSSM that reports `"security":"paired"` over a link encrypted with a key from code pairing (`Device::canShareWiFi`, `ossm_link::maySendWifiPassword`). An OSSM on older, open firmware never gets it; it sets up Wi-Fi itself. Never share on connect or on joining a network, and never log the value.
