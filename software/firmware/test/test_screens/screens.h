@@ -28,6 +28,8 @@ void test_a_menu_over_a_homing_ossm();
 void test_machine_setup_asks_for_a_pause();
 void test_main_menu_over_a_toy();
 void test_pattern_list();
+void test_settings_end_with_the_version();
+void test_the_version_row_names_other_builds();
 void test_lists_that_lie_over_nothing();
 void test_a_menu_page_follows_its_device();
 

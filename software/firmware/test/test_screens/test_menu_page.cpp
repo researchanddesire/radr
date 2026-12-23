@@ -4,7 +4,9 @@
 #include <vector>
 
 #include "constants/Strings.h"
+#include "constants/Version.h"
 #include "pages/menuLook.h"
+#include "pages/versionRow.h"
 #include "structs/Menus.h"
 
 // Every menu page as the remote draws it (pages/menuLook.h), over a device
@@ -223,16 +225,59 @@ void test_pattern_list() {
     }
 }
 
-void test_lists_that_lie_over_nothing() {
-    const Items settings = {{WIFI_SETTINGS, WIFI_SETTINGS_NAME},
-                            {UPDATE, UPDATE_NAME},
-                            {RESTART, RESTART_NAME}};
-    Screen settingsScreen;
-    draw(settingsScreen, {Page::Settings, settings, nullptr}, 0,
-         "page-settings");
-    TEST_ASSERT_TRUE(settingsScreen.wrote("SETTINGS"));
-    TEST_ASSERT_TRUE(settingsScreen.wrote("Back"));
+// Support and testers read the version here, without Wi-Fi and without a
+// computer (rad-app#3701).
+void test_settings_end_with_the_version() {
+    const Items settings = {
+        {WIFI_SETTINGS, WIFI_SETTINGS_NAME},
+        {UPDATE, UPDATE_NAME},
+        {RESTART, RESTART_NAME},
+        version_row::make(VERSION, "RADR-N16R8", "main", "1a2b3c4d5e6f")};
+    Screen opened;
+    draw(opened, {Page::Settings, settings, nullptr}, 0, "page-settings");
+    for (const char *text : {"SETTINGS", "Version " VERSION, "Back", "Select"}) {
+        TEST_ASSERT_TRUE_MESSAGE(opened.wrote(text), text);
+    }
+    Screen onVersion;
+    draw(onVersion, {Page::Settings, settings, nullptr}, 3,
+         "page-settings-version");
+    for (const char *text : {"Version " VERSION,
+                             "Board RADR-N16R8, release build", "Back"}) {
+        TEST_ASSERT_TRUE_MESSAGE(onVersion.wrote(text), text);
+    }
+    // The row opens nothing.
+    TEST_ASSERT_FALSE(onVersion.wrote("Select"));
 
+    // An OSSM that homes can be stopped from here too.
+    Screen homing;
+    draw(homing, {Page::Settings, settings, nullptr, true}, 3,
+         "page-settings-version-homing");
+    TEST_ASSERT_TRUE(homing.wrote("Stop"));
+}
+
+// The number alone does not name these builds.
+void test_the_version_row_names_other_builds() {
+    const struct {
+        const char *track, *build, *text;
+    } builds[] = {
+        {"main", "unknown", "Board RADR-N16R8, local build"},
+        {"staging", "1a2b3c4d5e6f", "Board RADR-N16R8, staging build 1a2b3c4d"},
+        {"dev", "1a2b3c4d5e6f", "Board RADR-N16R8, dev build 1a2b3c4d"},
+        {"dev", "unknown", "Board RADR-N16R8, local build"},
+    };
+    for (const auto &build : builds) {
+        const Items row = {version_row::make("10.20.300", "RADR-N16R8",
+                                             build.track, build.build)};
+        Screen screen;
+        draw(screen, {Page::Settings, row, nullptr}, 0,
+             std::string("page-settings-version-") + build.track + "-" +
+                 build.build[0]);
+        TEST_ASSERT_TRUE(screen.wrote("Version 10.20.300"));
+        TEST_ASSERT_TRUE_MESSAGE(screen.wrote(build.text), build.text);
+    }
+}
+
+void test_lists_that_lie_over_nothing() {
     const Items unread = {{.id = OSSM_SETTINGS_INFO,
                            .name = "Could not read them",
                            .description = "Press Retry to try again."}};

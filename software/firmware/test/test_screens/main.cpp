@@ -33,6 +33,8 @@ int main(int, char **) {
     RUN_TEST(test_machine_setup_asks_for_a_pause);
     RUN_TEST(test_main_menu_over_a_toy);
     RUN_TEST(test_pattern_list);
+    RUN_TEST(test_settings_end_with_the_version);
+    RUN_TEST(test_the_version_row_names_other_builds);
     RUN_TEST(test_lists_that_lie_over_nothing);
     RUN_TEST(test_a_menu_page_follows_its_device);
     RUN_TEST(test_stroke_engine_shows_every_setting);
