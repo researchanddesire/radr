@@ -71,7 +71,7 @@ struct ossm_remote_state {
             "ossm_link_checking"_s + event<left_button_pressed> / disconnect = "device_list"_s,
 
             "main_menu"_s + on_entry<_> / drawMainMenu,
-            "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::DEVICE_SEARCH)] = "device_search"_s,
+            "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::DEVICE_SEARCH)] / letGo = "device_search"_s,
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::SETTINGS)] = "settings_menu"_s,
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::DEEP_SLEEP)] = "deep_sleep"_s,
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_STROKE_ENGINE)] / sendStrokeEngine = "device_draw_control"_s,
@@ -118,7 +118,7 @@ struct ossm_remote_state {
             "play_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_UPDATE)] / stopPlay = "ossm_update_check"_s,
             "play_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_RESTART)] / stopPlay = "ossm_restart_confirm"_s,
             "play_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_HELP)] / stopPlay = "ossm_help"_s,
-            "play_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::DEVICE_SEARCH)] / stopPlay = "device_search"_s,
+            "play_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::DEVICE_SEARCH)] / (stopPlay, letGo) = "device_search"_s,
             "play_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::SETTINGS)] / stopPlay = "settings_menu"_s,
             "play_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::DEEP_SLEEP)] / stopPlay = "deep_sleep"_s,
             "play_menu"_s + event<ble_consent_requested>[isStill] / stopPlay = "ble_consent"_s,

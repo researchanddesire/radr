@@ -363,6 +363,24 @@ void test_leaving_a_running_device_stops_it() {
     }
 }
 
+// A connected device does not advertise, so a search that keeps its link never
+// lists it. No device is connected when the remote starts, or in the list.
+void test_a_search_lets_go_of_the_connected_device() {
+    int searches = 0;
+    for (const auto &state : table()) {
+        if (state.first == "init" || state.first == "device_list") continue;
+        for (const Transition &transition : state.second) {
+            if (transition.target != "device_search") continue;
+            ++searches;
+            TEST_ASSERT_TRUE_MESSAGE(
+                contains(transition.action, "letGo") ||
+                    contains(transition.action, "disconnect"),
+                (state.first + " searches with its device connected").c_str());
+        }
+    }
+    TEST_ASSERT_EQUAL(4, searches);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_table_is_read);
@@ -370,5 +388,6 @@ int main(int, char **) {
     RUN_TEST(test_a_button_does_something_exactly_when_it_has_a_label);
     RUN_TEST(test_every_screen_over_a_running_device_can_stop_it);
     RUN_TEST(test_leaving_a_running_device_stops_it);
+    RUN_TEST(test_a_search_lets_go_of_the_connected_device);
     return UNITY_END();
 }

@@ -93,6 +93,13 @@ namespace actions {
 
     inline auto disconnect = []() { disconnectImpl(false); };
 
+    // Before a search. A connected device does not advertise, so its own
+    // search would leave it out of the list, and leaving the list ends its
+    // link anyway.
+    inline auto letGo = []() {
+        if (device != nullptr) disconnect();
+    };
+
     // A toy went out of reach. It is told to stop as soon as it answers again,
     // and starts from 0 (VibratorDevice::onConnect).
     inline auto reconnect = []() {

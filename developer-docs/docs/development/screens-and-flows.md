@@ -37,7 +37,7 @@ item puts the RADR to sleep.
 
 | Screen | Shows | Controls | Leads to |
 | --- | --- | --- | --- |
-| Device Search (`device_search`) | "Searching for nearby devices..." for 5 seconds. The RADR starts here after power on, a restart or waking from sleep. | Left (Cancel): main menu. | Device list when the 5-second scan ends. |
+| Device Search (`device_search`) | "Searching for nearby devices..." for 5 seconds. The RADR starts here after power on, a restart or waking from sleep. A device that was connected is disconnected first: it stops, and it is in the list again, because only a device without a connection can be found. | Left (Cancel): main menu. | Device list when the 5-second scan ends. |
 | Device list (`device_list`) | Every supported device found, by its Bluetooth name. When the search found nothing, a "No Devices Found" message asks to turn the OSSM or toy on, keep it close and press Retry; there is no Select then. | Right knob: choose. Right (Select): connect, only when a device is listed. Middle (Retry): search again. Left (Menu): main menu. | Connecting. |
 | Connecting (`device_connecting`) | Connection progress lines ("Initializing connection...", "Connected! Setting up device...", ...). | Left (Cancel): device list. | The control screen for that device; the device list if it fails or the device goes away. |
 | Connection lost (`device_connecting` after a toy went out of reach) | "Trying to reach the toy again. Bring the remote closer to it." | Left (Cancel): device list. | The toy's screen at strength 0 once it is found; the device list after about 35 seconds. |
