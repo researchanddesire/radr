@@ -1051,7 +1051,7 @@ class OSSM : public Device {
             return;
         }
 
-        // "MAC;chip;wifiConnected;md5;version[;efuseMacHex]"
+        // "MAC;chip;wifiConnected;md5;version[;phase;detail;expiresIn]"
         const std::string pairingInfo = readString("pairing");
         if (pairingInfo.empty()) {
             ESP_LOGW(TAG, "Could not read pairing characteristic");

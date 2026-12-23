@@ -153,12 +153,19 @@ inline const char *ossmErrorReason(const std::string &code) {
     if (code == "check-failed") return "The OSSM could not reach the update server.";
     if (code == "install-failed") return "The OSSM could not install the update.";
     if (code == "pairing-failed") return "The OSSM could not reach the dashboard.";
+    if (code == "expired") return "Nobody used the code in time. Try again for a new one.";
+    if (code == "rate-limited") return "Too many tries. Wait a few minutes, then try again.";
+    if (code == "replaced") return "The OSSM has made a newer code. Try again.";
+    if (code == "refused") {
+        return "This OSSM is still linked to an account. Unpair it on the dashboard, then try again.";
+    }
     if (code.empty()) return "The OSSM reported an error.";
     return "The OSSM reported an error.";
 }
 
 // Field N of the OSSM pairing characteristic
-// "MAC;chipModel;wifiConnected;md5;version[;efuseMacHex]".
+// "MAC;chipModel;wifiConnected;md5;version[;phase;detail;expiresIn]". Firmware
+// without a pairing window ends after the version.
 inline std::string pairingInfoField(const std::string &data, int fieldIndex) {
     int currentField = 0;
     size_t fieldStart = 0;
@@ -176,4 +183,10 @@ inline std::string pairingInfoField(const std::string &data, int fieldIndex) {
 
 inline bool pairingInfoHasWifi(const std::string &data) {
     return pairingInfoField(data, 2) == "1";
+}
+
+// The OSSM homes, plays, updates or shows an error, and refuses to pair until
+// that is over.
+inline bool pairingInfoIsBusy(const std::string &data) {
+    return pairingInfoField(data, 5) == "busy";
 }
