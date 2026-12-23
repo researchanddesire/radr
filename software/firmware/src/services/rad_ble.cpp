@@ -21,6 +21,7 @@
 #include "directOtaPolicy.h"
 #include "vibrator.h"
 #include "pages/menus.h"
+#include "remote_raise_limit.h"
 #include "state/events.hpp"
 #include "state/remote.h"
 #include "utils/psramTask.h"
@@ -762,6 +763,10 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
             return radble::Result::failure(
                 "invalid_state", "OSSM controls are not active");
         const String name = path.substring(strlen("peripheral.ossm."));
+        if (name == "speed" &&
+            raise_limit::heldByPause(device->isPaused, value))
+            return radble::Result::failure("invalid_state",
+                                           "Paused: resume first");
         BleRaiseControl control;
         bool limited = false;
         int applied = value;

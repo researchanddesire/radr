@@ -575,6 +575,20 @@ void test_the_wait_pages_say_what_helps() {
     TEST_ASSERT_EQUAL_MESSAGE(waitReasons().size(), titles.size(), "titles");
 }
 
+// The screen says "Paused" until somebody resumes: the speed of an app is
+// refused before it reaches the OSSM (raise_limit::heldByPause).
+void test_an_app_cannot_move_a_paused_ossm() {
+    const std::string source = readSource("services/rad_ble.cpp");
+    const size_t held =
+        source.find("raise_limit::heldByPause(device->isPaused, value)");
+    const size_t written = source.find("device->writeControlSetting(");
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, held);
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, written);
+    TEST_ASSERT_TRUE(held < written);
+    TEST_ASSERT_EQUAL(std::string::npos,
+                      source.find("device->writeControlSetting(", written + 1));
+}
+
 // The app can stop the OSSM there, and cannot start it.
 void test_an_app_can_only_stop_from_the_wait_page() {
     const std::string source = readSource("services/rad_ble.cpp");
@@ -703,6 +717,7 @@ int main(int, char **) {
     RUN_TEST(test_the_button_of_the_wait_page_helps);
     RUN_TEST(test_the_wait_pages_say_what_helps);
     RUN_TEST(test_an_app_can_only_stop_from_the_wait_page);
+    RUN_TEST(test_an_app_cannot_move_a_paused_ossm);
     RUN_TEST(test_the_wait_page_asks_for_nothing_by_itself);
     RUN_TEST(test_leaving_a_running_device_stops_it);
     RUN_TEST(test_a_search_lets_go_of_the_connected_device);
