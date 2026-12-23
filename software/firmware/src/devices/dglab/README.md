@@ -22,6 +22,17 @@ Every build of a pull request and of a release goes through the same check witho
 `--coyote`, which fails when it finds a trace of the Coyote. A test also fails when
 `platformio.ini` or a workflow sets the flag.
 
+## Trying it without a Coyote and without current
+
+A Lockbox board can stand in for one: flash `software/dev/lovense-emulator` and send it
+`profile coyote`. It answers like a Coyote 3.0 over Bluetooth and prints every change with
+the strength that a real one would play. It has no power box, so nothing can be felt.
+
+A bench build (`-D RADR_COYOTE -D RADR_BENCH_BUTTON_HOOK`) also takes `bench-hang <task>
+<ms>` over USB. It stops one of the remote's tasks for that long, as if it hung. With
+`buttonTask`, `estimPage` or `showFrame` the stand-in has to be told 0 after 1.5 seconds,
+and with `coyote` it has to fall silent after 0.1 seconds.
+
 ## What decides the strength
 
 One class, `estim::Safety` in `estimSafety.h`. A command that sets a strength can only be
