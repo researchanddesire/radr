@@ -131,6 +131,7 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 
 ## Logs, Diagnostics and the State Machine Lock
 
+- The battery gauge and the motion sensor share one I2C bus, and two tasks read them. Hold `sensorBus()` (`services/sensorBus.h`) around a whole reading, from its first message to its last byte. `test_sensor_bus` fails when another file uses `Wire` or a sensor.
 - The BLE scan logs only supported devices, by service and RSSI, never an advertised name; other people's devices are not logged at all.
 - `device.firmwareProvenance` over Bluetooth is a summary (origin, key id, provenance id, image hash, empty `compactJws`). The signed token goes to the dashboard with the update check only.
 - The staging observer (`services/radHil.cpp`) recognises the bench network by the SHA-256 of its name (`services/radHilReport.h`, `test_rad_hil_report`) and reports `192.0.2.1` for any usable station address. Keep the bench network's name and the unit's address out of source and logs.
