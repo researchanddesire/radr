@@ -6,12 +6,14 @@
 #endif
 
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <NimBLEDevice.h>
 
 #include <cstdlib>
 #include <cstring>
 #include <strings.h>
 
+#include "pages/menus.h"
 #include "services/coms.h"
 #include "services/encoder.h"
 #include "services/lastInteraction.h"
@@ -91,6 +93,32 @@ void link() {
                   share, bonded, NimBLEDevice::getNumBonds());
 }
 
+// What the right button would do in a menu, and one long read of the state
+// the connected OSSM reports, as a client that follows it does. Only its
+// state and its settings are printed, not the pairing code or the session
+// that come with them.
+void look() {
+    JsonDocument seen;
+    seen["state"] = stateName();
+    const long row = rightEncoder.readEncoder();
+    if (activeMenu != nullptr && row >= 0 && row < activeMenuCount)
+        seen["item"] = activeMenu->at(row).name;
+    Device* current = device;
+    if (current != nullptr && current->isConnected) {
+        JsonDocument reported;
+        if (deserializeJson(reported, current->readRawState()) ==
+            DeserializationError::Ok) {
+            for (const char* key : {"state", "speed", "stroke", "depth",
+                                    "sensation", "pattern", "force"}) {
+                if (!reported[key].isNull()) seen["ossm"][key] = reported[key];
+            }
+        }
+    }
+    Serial.print("RADR_BENCH look ");
+    serializeJson(seen, Serial);
+    Serial.println();
+}
+
 // What the RAD BLE state.disconnect target does: the control page leaves
 // for the main menu and the link is closed.
 void disconnectDevice() {
@@ -100,6 +128,24 @@ void disconnectDevice() {
     }
     const bool handled = stateMachine->process_event(disconnected_event{});
     Serial.printf("RADR_BENCH disconnect %s\n", handled ? "handled" : "ignored");
+}
+
+// What going out of range does to the other side: the link stops without a
+// goodbye. The Bluetooth host starts again (its reset ends every link in
+// silence), the remote runs on and still knows the device, so the next
+// connection to it is the short one.
+void away() {
+    const unsigned links = NimBLEDevice::getConnectedClients().size();
+    Serial.printf("RADR_BENCH away %u\n", links);
+    ble_hs_sched_reset(BLE_HS_ECONTROLLER);
+}
+
+// The packet size both sides agreed on.
+void packet() {
+    const auto clients = NimBLEDevice::getConnectedClients();
+    Serial.printf("RADR_BENCH packet %u of %u\n",
+                  clients.empty() ? 0U : static_cast<unsigned>(clients.front()->getMTU()),
+                  static_cast<unsigned>(clients.size()));
 }
 
 }  // namespace
@@ -117,10 +163,16 @@ bool command(const char* text) {
         press(which);
     } else if (const char* address = argument(text, "bench-pick")) {
         pick(address);
+    } else if (argument(text, "bench-look")) {
+        look();
     } else if (argument(text, "bench-link")) {
         link();
     } else if (argument(text, "bench-disconnect")) {
         disconnectDevice();
+    } else if (argument(text, "bench-away")) {
+        away();
+    } else if (argument(text, "bench-packet")) {
+        packet();
     } else {
         return false;
     }
