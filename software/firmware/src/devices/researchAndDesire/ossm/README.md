@@ -340,8 +340,8 @@ The pattern is not reset.
 On connect the remote keeps the settings it just read when the OSSM is
 already in a play mode, and takes the entry settings when the OSSM has yet to
 enter one (`ossm_mode_follow::connectSettings`). If the state cannot be read,
-it takes them too but leaves Speed alone: a Speed shown as 0 is not sent
-again, so Pause would not stop an OSSM that is moving.
+it takes them too but leaves Speed alone, because an OSSM that may be moving
+must not be shown at speed 0.
 
 When a mode is picked and the OSSM is already in it, the remote reads the
 settings again instead of taking the entry settings: the OSSM did not reset

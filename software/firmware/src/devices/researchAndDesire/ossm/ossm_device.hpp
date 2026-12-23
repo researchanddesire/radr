@@ -5,6 +5,7 @@
 
 #include <ArduinoJson.h>
 #include <algorithm>
+#include <atomic>
 #include <components/Icons.h>
 #include <constants/Colors.h>
 #include <constants/Strings.h>
@@ -24,6 +25,7 @@
 #include "ossm_play_look.h"
 #include "ossm_rad_ble.h"
 #include "ossm_screen_label_logic.h"
+#include "ossm_speed_logic.h"
 #include "ossm_state.h"
 #include "ossm_stop.h"
 #include "ossm_wifi_share.h"
@@ -367,6 +369,7 @@ class OSSM : public Device {
     }
 
     void onPause() override {
+        pausedAt = millis();  // in this order: see ossm_speed_logic.h
         isPaused = true;
         halt();
         playBuzzerPattern(BuzzerPattern::PAUSED);
@@ -573,8 +576,8 @@ class OSSM : public Device {
         if (isHoming() && name != "pattern") return false;
         bool sent = false;
         if (name == "speed") {
-            sent = setSpeed(value);
-            leftEncoder.setEncoderValue(getLeftEncoderPercent());
+            SpeedLink link{*this};
+            sent = ossm_speed::setFromApp(link, value);
         } else if (name == "stroke") {
             sent = setStroke(value);
         } else if (name == "depth") {
@@ -759,10 +762,8 @@ class OSSM : public Device {
             holdDials();
             return;
         }
-        setSpeed(value);
-        if (isPaused && value > 0) {
-            onResume();
-        }
+        SpeedLink link{*this};
+        ossm_speed::turnKnob(link, value);
     }
 
     // The OSSM resets its settings when it enters the mode at the end of a
@@ -834,6 +835,21 @@ class OSSM : public Device {
         }
     };
 
+    // The speed, as the knob and an app set it (ossm_speed_logic.h).
+    struct SpeedLink {
+        OSSM &ossm;
+        bool paused() const { return ossm.isPaused; }
+        uint32_t pausedForMs() const { return millis() - ossm.pausedAt; }
+        bool setSpeed(int speed) const { return ossm.setSpeed(speed); }
+        void knobTo(int speed) const {
+            hasLeftEncoderChanged(true);
+            leftEncoder.setEncoderValue(speed);
+        }
+        void halt() const { ossm.halt(); }
+        void resume() const { ossm.onResume(); }
+    };
+
+    std::atomic<uint32_t> pausedAt{0};
     bool wasHoming = false;  // when sendDue last looked
 
     // The mode of the control screen, as the OSSM is asked for it.

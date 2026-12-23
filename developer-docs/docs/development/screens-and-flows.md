@@ -147,6 +147,9 @@ for longer than 1.5 seconds, and then opens Device Stopped, where Back returns t
 and Disconnect ends the connection. When the OSSM does not confirm the stop, the page is
 red and names what always works: its own knob and its power plug.
 
+Turning the speed knob up ends a pause. For a quarter of a second after the press the
+knob does not count, because the hand that pressed may still be turning it.
+
 A pause alone lets the OSSM brake as gently as it strokes. By the code of OSSM firmware
 1.0.81 that takes less than a second from 10 % speed on, but at 1 % up to 2.5 seconds
 with a 50 mm stroke and 8 seconds with 165 mm, the longest one on a standard rail.
