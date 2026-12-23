@@ -155,11 +155,11 @@ static std::string readOssmPairingInfo() {
 // Follows the OSSM's state characteristic by polling while this page's
 // follow generation is current and the OSSM stays connected. The first
 // OSSM_RESPONSE_TIMEOUT_MS decide whether the OSSM entered the requested flow
-// (state prefix); if it never does, somebody has started something on it in
-// this moment, or its firmware predates the command.
+// (state prefix). If it never does, its firmware predates the command; or, when
+// it knows the command, somebody has started something on it in this moment.
 static const char *const TERMINAL_STATES[] = {"pairing.failed", "pairing.success", "pairing.success.idle"};
 
-static void followOssmFlow(const char *prefix) {
+static void followOssmFlow(const char *prefix, bool knowsCommand) {
     const uint32_t generation = ossmFollowGeneration();
     const uint32_t responseDeadline = millis() + OSSM_RESPONSE_TIMEOUT_MS;
     bool entered = false;
@@ -180,7 +180,7 @@ static void followOssmFlow(const char *prefix) {
             if (observed.valid && ossmStateStartsWith(observed.info.state, prefix)) {
                 entered = true;
             } else if ((int32_t)(responseDeadline - millis()) <= 0) {
-                if (pairingInfoHasPhase(readOssmPairingInfo())) {
+                if (knowsCommand) {
                     fireStateMachineOssmBusyEvent();
                 } else {
                     fireStateMachineOssmUnsupportedEvent();
@@ -232,7 +232,7 @@ static void ossmPairingTaskSteps() {
     }
 
     if (device != nullptr) device->onPairing();
-    followOssmFlow("pairing");
+    followOssmFlow("pairing", pairingInfoHasPhase(pairingInfo));
 }
 
 static void ossmPairingTask(void *) {
