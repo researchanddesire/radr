@@ -5,7 +5,7 @@
 // the name begins and how long it is ("%.*s").
 //
 // Boost.SML's own get_type_name copies every name into internal RAM and keeps
-// it there. For the events of the state machine that was 2.3 KB.
+// it there. In this firmware that was 5.4 KB.
 struct TypeName {
     const char *text;
     int length;
