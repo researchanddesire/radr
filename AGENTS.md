@@ -128,6 +128,7 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - Speed 0 goes out first and at once, before anything that can wait: a held middle button (`stop`, `stopStreaming`), Pause, and a change of mode (`OSSM::requestMode`). `test_ossm_stop` checks the order in the source.
 - A page may say "stopped" only for a result that `standsStill` (`devices/stopResult.h`). The OSSM has to report it (`ossm_stop::stop`): a state in which nothing moves (`motionIn`), or speed 0 and an unchanged position. A state that is not in `motionIn` counts as motion, so add a new state of the OSSM there and to the test.
 - Every screen and menu over an OSSM that homes keeps Stop on the middle button (`isHoming` rows in `state/machine.h`, `test_button_labels`). Opening a menu never cancels a homing, and after a stop only a press starts one again.
+- An OSSM that stopped by itself, or waits at its own screen, gets a page of its own in place of the control screen (`device_waits`, `devices/waitReason.h`, `ossm_wait.h`, rad-app#3706). Only a press on that page starts anything, and Stop is on every one of them. Add a new state of the OSSM to the table of `test_ossm_wait`; until then its page is "Look at your OSSM".
 - Never send more than three Bluetooth messages to the OSSM without a wait in between, and start no long read right before a mode change: released OSSM firmware drops the link when its Bluetooth gets too much at once (researchanddesire/OSSM#134). `test_ossm_stop` counts the packets.
 
 ## OSSM Pairing and Wi-Fi Sharing

@@ -342,7 +342,7 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
         // Every page of a running device takes it, Streaming's included.
         const String state = stateName();
         if (!drivesDevice(state) && state != "play_menu" &&
-            state != "streaming_screen")
+            state != "streaming_screen" && state != "device_waits")
             return radble::Result::failure("invalid_state",
                                            "Device controls must be active");
         return targetResult(

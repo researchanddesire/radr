@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "devices/stopResult.h"
+#include "devices/waitReason.h"
 
 // A page of text (ui/textPage.h draws it, genericPages.h shows it). The texts
 // are plain pointers, so a page takes no RAM; a text put together while the
@@ -49,6 +50,25 @@ extern const TextPage stopLostPage;
 // The one for `result`; the first two are the pages of the mode.
 const TextPage &stopPage(StopResult result, const TextPage &stopped,
                          const TextPage &unhomed);
+
+// An OSSM that stopped by itself, or waits at its own screen
+// (devices/waitReason.h, rad-app#3706). `homes`: it homes again before it
+// plays, so the button that starts it says that.
+extern const TextPage waitLeftPage;
+extern const TextPage waitLeftUnhomedPage;
+extern const TextPage waitNotStartedPage;
+extern const TextPage waitNotStartedUnhomedPage;
+extern const TextPage waitReadyPage;
+extern const TextPage waitReadyUnhomedPage;
+extern const TextPage waitTooHotPage;
+extern const TextPage waitBeltPage;
+extern const TextPage waitErrorPage;
+extern const TextPage waitSpeedKnobPage;
+extern const TextPage waitOtherModePage;
+extern const TextPage waitOwnPagePage;
+extern const TextPage waitHomesPage;
+extern const TextPage waitPlaysPage;
+const TextPage &waitPage(WaitReason reason, bool homes);
 
 // Self-update result pages. Bluetooth is off by then, so both end in a
 // restart: on the button, or by itself after 10 seconds (startAutoRestart).

@@ -175,6 +175,28 @@ const auto isInMode = []() -> bool {
     return device != nullptr && device->isInMode();
 };
 
+// --- The device does not play what the remote asked for (devices/waitReason.h)
+
+// The page that says why has to open. The device is asked again here: a press
+// may have asked it for the mode since the event was sent.
+const auto mustSayWhy = []() -> bool {
+    return device != nullptr && device->waits.opens(device->waitReason());
+};
+
+// That page has done its work: the device plays.
+const auto playsNow = []() -> bool {
+    return device != nullptr && device->waits.due() == WaitReason::None;
+};
+
+// What its right button does about the reason it gives.
+const auto canPlayAgain = []() -> bool {
+    return device != nullptr && canResume(device->waits.saying());
+};
+
+const auto needsRestart = []() -> bool {
+    return device != nullptr && canRestart(device->waits.saying());
+};
+
 // --- OSSM network jobs (pairing / update run on the OSSM, observed over BLE)
 
 // The OSSM is in exactly this state (SML leaf name, e.g. "update.idle").

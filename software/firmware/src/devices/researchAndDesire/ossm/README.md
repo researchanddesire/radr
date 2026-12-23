@@ -238,6 +238,53 @@ every state, slow strokes, lost answers, a lease held elsewhere, old firmware,
 and the packet counter of its Bluetooth. A new state of the OSSM belongs into
 `motionIn` and that test; until then it counts as motion.
 
+### When the OSSM does not play
+
+An OSSM can end a mode by itself: its motor got too hot, its belt slipped while
+it homed, it shows an error, or somebody used its own knob. It can also wait at
+its own screen before it plays. The knobs of the remote do nothing then, so a
+page takes the place of the screen that drives the OSSM (`device_waits` in
+`state/machine.h`) and says why and what helps.
+
+The remote knows it from the OSSM's RAD BLE status notification
+(characteristic `...2010...`), which starts with the name of its state. The
+OSSM sends it when something changes, four times a second at most, and the
+remote subscribes to it on every connect (`subscribeStatus`). The callback only
+copies the name (`ossm_wait::readState`). The buttons' task compares it with the
+wanted mode five times a second (`ossm_wait::reasonFor`, `WaitWatch` in
+`devices/waitReason.h`):
+
+| The OSSM's state | The page says | The right button |
+| --- | --- | --- |
+| `menu`, after it played the mode | OSSM stopped | Resume, or Start Homing |
+| `menu`, although the follower asked for the mode | OSSM didn't start | Retry, or Start Homing |
+| `coolDown` | Motor too hot | None |
+| `beltSlipAlert`, `beltTension` | Belt slipping | None |
+| `error` | OSSM error | Restart, which asks first |
+| the mode's `preflight` | Turn its knob to 0 | None: the controls open when it is there |
+| another mode | Another mode is on | Resume |
+| any other | Look at your OSSM | None |
+| `menu`, after a page of its own | OSSM is ready | Resume, or Start Homing |
+| the mode, started without the remote | OSSM is playing | Controls |
+
+- The first three pages for the person (`coolDown`, the belt, `error`) open at
+  once. Every other reason has to last 0.6 s, because the OSSM passes through
+  its menu on the way from one page to the next.
+- Nothing starts by itself. Only the right button asks for the mode again, and
+  the mode then starts at speed 0. Start Homing stands there when
+  `motion.homed` does not say that the OSSM is homed.
+- Stop is on the middle button of every one of these pages, pressed or held: the
+  OSSM may move in a mode, or on a page, that the remote knows nothing about.
+- An app cannot press the right button for the person. It can stop the OSSM and
+  open the main menu.
+- While the mode follower asks for the mode, only the pages that wait for a
+  person open. A homing opens none: the control screen says "Homing".
+- OSSM firmware without the status notification changes nothing here: the
+  remote then says nothing by itself.
+
+A new state of the OSSM belongs into the table of `test/test_ossm_wait`. Until
+then its page is "Look at your OSSM".
+
 ### Force limit and Warm Up Mode
 
 An OSSM with an OSSM HAT can limit its stroke force. The limit is a
@@ -260,13 +307,11 @@ on connect has `"hat": true`. Without that, every screen is as it was.
   to 100 on one scale, so the OSSM backs off where the fill reaches the tick;
   there is no tick while the limit is off. The tick follows the remote's own
   copy of the limit, so it moves with the knob. The reading is `forceLoad` in
-  the OSSM's RAD BLE status notification (characteristic `...2010...`), which
-  the remote subscribes to on connect, only for an OSSM with an OSSM HAT, and
-  reads once so the bar is right before the OSSM moves. That characteristic is
-  looked up after every other one, not through `characteristics` (see
-  `subscribeForceGauge` for why the order matters). The notification arrives
-  when the OSSM's status changes, four times a second at most; the callback
-  reads the one number without building a JSON document
+  the OSSM's status notification (see "When the OSSM does not play"). The remote
+  also reads it once on connect, so the bar is right before the OSSM moves. That
+  characteristic is looked up after every other one, not through
+  `characteristics` (see `subscribeStatus` for why the order matters). The
+  callback reads the one number without building a JSON document
   (`force_gauge::readInt`). OSSM firmware from before the reading sends none,
   and the bar shows the limit itself, like the bars of the other settings.
 - The OSSM resets the limit each time it enters a mode: to 100 in Stroke

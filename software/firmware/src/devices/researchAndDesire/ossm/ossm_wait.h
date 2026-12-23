@@ -64,9 +64,8 @@ inline bool plays(const std::string &state, const std::string &mode) {
 inline WaitReason reasonFor(const std::string &state, const std::string &mode,
                             bool played, bool asking) {
     using ossm_mode_follow::startsWith;
-    // One that restarts takes the link with it, and the remote says that.
-    if (state.empty() || mode.empty() || startsWith(state, "restart"))
-        return WaitReason::None;
+    if (state.empty() || mode.empty()) return WaitReason::None;
+    if (startsWith(state, "restart")) return WaitReason::Restarts;
     if (ossm_mode_follow::isHoming(state)) return WaitReason::Homes;
     if (startsWith(state, "coolDown")) return WaitReason::TooHot;
     if (startsWith(state, "beltSlipAlert") || startsWith(state, "beltTension"))
@@ -78,39 +77,6 @@ inline WaitReason reasonFor(const std::string &state, const std::string &mode,
         return played ? WaitReason::Left : WaitReason::NotStarted;
     if (ossm_mode_follow::showsMode(state)) return WaitReason::OtherMode;
     return WaitReason::OwnPage;
-}
-
-/// What the page says next, when it said `shown` and the OSSM gives `now`. One
-/// that waited for something and is in its menu now is ready: nobody left the
-/// mode there, and nothing went wrong.
-inline WaitReason next(WaitReason shown, WaitReason now) {
-    if (now != WaitReason::Left && now != WaitReason::NotStarted) return now;
-    switch (shown) {
-        case WaitReason::TooHot:
-        case WaitReason::BeltSlipped:
-        case WaitReason::Error:
-        case WaitReason::SpeedKnob:
-        case WaitReason::OwnPage:
-        case WaitReason::Homes:
-        case WaitReason::Ready:
-            return WaitReason::Ready;
-        case WaitReason::None:
-        case WaitReason::Left:
-        case WaitReason::NotStarted:
-        case WaitReason::Unhomed:
-        case WaitReason::OtherMode:
-            break;
-    }
-    return now;
-}
-
-/// In its menu, and it said that it has not homed: the next request starts a
-/// homing, so the button says that.
-inline WaitReason withHoming(WaitReason reason, bool unhomed) {
-    const bool inMenu = reason == WaitReason::Left ||
-                        reason == WaitReason::NotStarted ||
-                        reason == WaitReason::Ready;
-    return inMenu && unhomed ? WaitReason::Unhomed : reason;
 }
 
 }  // namespace ossm_wait

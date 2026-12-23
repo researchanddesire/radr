@@ -18,6 +18,7 @@
 
 #include "devices/serviceUUIDs.h"
 #include "devices/stopResult.h"
+#include "devices/waitReason.h"
 #include "pages/TextPages.h"
 #include "pages/mainMenuView.h"
 #include "ui/playLook.h"
@@ -227,6 +228,22 @@ class Device : public NimBLEClientCallbacks {
     // opened, and not in a menu of its own.
     virtual bool isInMode() const { return true; }
 
+    // --- The device does not play what the remote asked it for
+    // (devices/waitReason.h, rad-app#3706)
+
+    // Why, at this moment. Asked for a few times a second on the buttons'
+    // task, so it must not wait for the device.
+    virtual WaitReason waitReason() { return WaitReason::None; }
+    // What the screen says about it.
+    WaitWatch waits;
+    // The page that says it opens. What plays next starts at speed 0, so the
+    // remote's own copy goes there and its knobs too; nothing is sent.
+    virtual void onWaits() {}
+    // The device homes before it plays again, or did not say that it does not.
+    virtual bool homesFirst() { return false; }
+    // Asks for the mode again, as its item in the main menu does.
+    virtual void playAgain() {}
+
     // What the device adds to the main menu, and which of the items there, or
     // of `menu`, is the one it plays.
     virtual main_menu::Features menuFeatures() const { return {}; }
@@ -357,6 +374,9 @@ class Device : public NimBLEClientCallbacks {
     // Frees `target` after a short grace period (see destroy()).
     static void deleteLater(Device *target);
     static void deleteTask(void *pvParameter);
+    // Tells the state machine when the device does not play what the remote
+    // asked for, or no longer for the same reason. Part of serviceCurrent().
+    void watchWaits();
     // Drops the link and NimBLE's callbacks into this device.
     void releaseClient();
     // Waits for the connection task to finish. False when it still runs.
@@ -374,6 +394,7 @@ class Device : public NimBLEClientCallbacks {
     volatile bool reconnecting = false;
     volatile bool contactLost = false;
     LinkCheck linkCheck = LinkCheck::Ready;
+    uint32_t waitLookedAtMs = 0;  // when watchWaits() last asked
     // Set while secureLink() runs: a link the peripheral drops then (a
     // pairing it refused) is reported through the connection result, not
     // as a lost device.
