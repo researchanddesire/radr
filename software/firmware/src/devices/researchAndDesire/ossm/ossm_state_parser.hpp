@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -191,3 +192,41 @@ inline bool pairingInfoHasWifi(const std::string &data) {
 inline bool pairingInfoIsBusy(const std::string &data) {
     return pairingInfoField(data, 5) == "busy";
 }
+
+// Firmware that reports a phase knows go:pairing: an OSSM that doesn't open
+// its pairing page is busy then, not too old.
+inline bool pairingInfoHasPhase(const std::string &data) {
+    const std::string phase = pairingInfoField(data, 5);
+    for (const char *known : {"idle", "busy", "connecting", "code", "paired", "failed", "expired"}) {
+        if (phase == known) return true;
+    }
+    return false;
+}
+
+// The remote's wait for an OSSM that is busy, before it asks for a code.
+class OssmPairingWait {
+   public:
+    // An OSSM that has just started homes first, which takes up to 40 s on the
+    // longest rail.
+    static constexpr uint32_t LONGEST_MS = 45000;
+    // An OSSM that homes may miss a read. This many in a row: the link is dead.
+    static constexpr int FAILED_READS = 3;
+
+    enum class Step {
+        Ask,       // it can pair, or its firmware doesn't say
+        Wait,      // read again in a moment
+        Busy,      // it won't be free soon
+        LinkLost,  // it no longer answers
+    };
+
+    // `info`: the pairing characteristic, empty when it could not be read.
+    Step next(const std::string &info, uint32_t waitedMs) {
+        if (info.empty()) return ++failedReads_ < FAILED_READS ? Step::Wait : Step::LinkLost;
+        failedReads_ = 0;
+        if (!pairingInfoIsBusy(info)) return Step::Ask;
+        return waitedMs < LONGEST_MS ? Step::Wait : Step::Busy;
+    }
+
+   private:
+    int failedReads_ = 0;
+};

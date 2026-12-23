@@ -135,6 +135,56 @@ void test_pairing_info_says_when_the_ossm_is_busy() {
     TEST_ASSERT_TRUE(pairingInfoHasWifi(five + ";busy;;0"));
 }
 
+void test_only_firmware_with_a_pairing_window_reports_a_phase() {
+    const std::string five = "AA:BB:CC:DD:EE:FF;ESP32;1;0123456789abcdef0123456789abcdef;1.2.3";
+    TEST_ASSERT_FALSE(pairingInfoHasPhase(five));
+    TEST_ASSERT_FALSE(pairingInfoHasPhase(five + ";"));
+    TEST_ASSERT_FALSE(pairingInfoHasPhase(five + ";a1b2c3d4e5f6"));  // some other sixth field
+    TEST_ASSERT_FALSE(pairingInfoHasPhase(""));
+    for (const char *phase : {"idle", "busy", "connecting", "code", "paired", "failed", "expired"}) {
+        TEST_ASSERT_TRUE_MESSAGE(pairingInfoHasPhase(five + ";" + phase + ";;0"), phase);
+    }
+}
+
+using Step = OssmPairingWait::Step;
+static const std::string kInfo = "AA:BB:CC:DD:EE:FF;ESP32;1;0123456789abcdef0123456789abcdef;1.2.3";
+
+void test_the_remote_asks_a_free_ossm_at_once() {
+    TEST_ASSERT_TRUE(OssmPairingWait().next(kInfo, 0) == Step::Ask);  // firmware without a pairing window
+    TEST_ASSERT_TRUE(OssmPairingWait().next(kInfo + ";idle;;0", 0) == Step::Ask);
+    // A window that somebody has opened with the OSSM's knob.
+    TEST_ASSERT_TRUE(OssmPairingWait().next(kInfo + ";code;A3F9XC;287", 0) == Step::Ask);
+}
+
+void test_the_remote_waits_for_a_busy_ossm_but_not_for_ever() {
+    OssmPairingWait wait;
+    const std::string busy = kInfo + ";busy;;0";
+    TEST_ASSERT_TRUE(wait.next(busy, 0) == Step::Wait);
+    TEST_ASSERT_TRUE(wait.next(busy, 11000) == Step::Wait);
+    TEST_ASSERT_TRUE(wait.next(busy, OssmPairingWait::LONGEST_MS - 1) == Step::Wait);
+    TEST_ASSERT_TRUE(wait.next(busy, OssmPairingWait::LONGEST_MS) == Step::Busy);
+    // Free in its last moment: it is asked.
+    TEST_ASSERT_TRUE(wait.next(kInfo + ";idle;;0", OssmPairingWait::LONGEST_MS) == Step::Ask);
+}
+
+void test_a_missed_read_does_not_end_the_wait() {
+    OssmPairingWait wait;
+    const std::string busy = kInfo + ";busy;;0";
+    for (int round = 0; round < 3; round++) {
+        TEST_ASSERT_TRUE(wait.next(busy, 1000) == Step::Wait);
+        TEST_ASSERT_TRUE(wait.next("", 1400) == Step::Wait);
+        TEST_ASSERT_TRUE(wait.next("", 1800) == Step::Wait);
+    }
+    TEST_ASSERT_TRUE(wait.next(kInfo + ";idle;;0", 2200) == Step::Ask);
+}
+
+void test_an_ossm_that_no_longer_answers_is_lost() {
+    OssmPairingWait wait;
+    TEST_ASSERT_TRUE(wait.next("", 0) == Step::Wait);
+    TEST_ASSERT_TRUE(wait.next("", 400) == Step::Wait);
+    TEST_ASSERT_TRUE(wait.next("", 800) == Step::LinkLost);
+}
+
 void test_rejects_truncated_state() {
     const char *full = R"({"state":"strokeEngine.idle","speed":10,"error":"wifi"})";
     OssmStateInfo info;
@@ -446,6 +496,11 @@ int main() {
     RUN_TEST(test_every_end_of_a_pairing_window_has_its_own_text);
     RUN_TEST(test_pairing_info_fields);
     RUN_TEST(test_pairing_info_says_when_the_ossm_is_busy);
+    RUN_TEST(test_only_firmware_with_a_pairing_window_reports_a_phase);
+    RUN_TEST(test_the_remote_asks_a_free_ossm_at_once);
+    RUN_TEST(test_the_remote_waits_for_a_busy_ossm_but_not_for_ever);
+    RUN_TEST(test_a_missed_read_does_not_end_the_wait);
+    RUN_TEST(test_an_ossm_that_no_longer_answers_is_lost);
     RUN_TEST(test_rejects_truncated_state);
     RUN_TEST(test_rejects_wrong_types);
     RUN_TEST(test_parses_unterminated_buffer_by_length);
