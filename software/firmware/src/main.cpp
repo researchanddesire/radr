@@ -153,6 +153,7 @@ void setup() {
                 underRightBtn.tick();
                 serviceSetupPortal();
                 serviceScanTimeout();
+                serviceAdvertising();
                 Device::serviceCurrent();
             }
         },

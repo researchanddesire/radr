@@ -8,11 +8,11 @@ This document covers the Bluetooth Low Energy (BLE) communication protocols used
 
 ## BLE Overview
 
-RADR uses Bluetooth Low Energy (BLE) for all device communication. As a BLE central device, RADR scans for and connects to peripheral devices like the OSSM and Lovense toys.
+RADR uses Bluetooth Low Energy (BLE) for all device communication. As a BLE central device, RADR scans for and connects to peripheral devices like the OSSM and Lovense toys. It is a peripheral as well: apps such as the dashboard connect to it.
 
 | Parameter | Value |
 |-----------|-------|
-| BLE Role | Central |
+| BLE Role | Central for devices, peripheral for apps |
 | Device Name | OSSM-REMOTE |
 | Transmit Power | 9 dBm |
 | Stack | NimBLE |
@@ -27,6 +27,10 @@ RADR uses Bluetooth Low Energy (BLE) for all device communication. As a BLE cent
 | Scan Duration | 5000ms (5 seconds) |
 
 During active scanning, RADR sends scan request packets to devices to retrieve their full advertising data, including device names.
+
+## Being Found by Apps
+
+RADR advertises whenever no app is connected to it. Advertising ends when an app connects and starts again when it leaves. NimBLE reports neither for a connection that breaks while it is being set up, for example with a phone at the edge of its range. So RADR starts advertising again when it has been silent for two seconds without an app (`services/advertisingKeeper.h`).
 
 ## Connection Parameters
 

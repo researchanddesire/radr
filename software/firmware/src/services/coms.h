@@ -40,4 +40,10 @@ bool startScanWithTimeout(int timeoutMs, void (*onComplete)());
 // Ends the search whose time has passed. Called from the button task's loop.
 void serviceScanTimeout();
 
+// Starts advertising again when it has ended and nobody is connected
+// (services/advertisingKeeper.h). Called from the button task's loop.
+void serviceAdvertising();
+// Ends advertising for good, before Bluetooth is taken down.
+void endAdvertising();
+
 #endif

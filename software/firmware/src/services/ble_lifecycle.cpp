@@ -7,6 +7,7 @@
 #include "devices/device.h"
 #include "pages/controller.h"
 #include "pages/menus.h"
+#include "services/coms.h"
 #include "services/leftEncoderMonitor.h"
 #include "services/rad_ble.h"
 
@@ -47,8 +48,7 @@ BleShutdownResult shutdownBleForNetwork() {
 
     NimBLEScan *scan = NimBLEDevice::getScan();
     if (scan != nullptr && scan->isScanning()) scan->stop();
-    NimBLEAdvertising *advertising = NimBLEDevice::getAdvertising();
-    if (advertising != nullptr) advertising->stop();
+    endAdvertising();
     radBleServer.end();
     vTaskDelay(pdMS_TO_TICKS(100));
     logInternal("after peripheral/server stopped");
