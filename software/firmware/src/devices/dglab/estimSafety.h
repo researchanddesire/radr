@@ -103,6 +103,9 @@ class Safety {
     const Levels &limits() const { return limits_; }
     // The strength each channel is on its way to.
     const Levels &target() const { return target_; }
+    // How often Start was pressed. What a knob asked for before the last one
+    // counts no more (coyote::Player::request).
+    uint32_t run() const { return run_; }
 
     Output output() const {
         return Output({level_[A] / kParts, level_[B] / kParts});
@@ -128,6 +131,7 @@ class Safety {
         if (limits_[A] <= 0 && limits_[B] <= 0) return Start::NoLimits;
         state_ = State::Playing;
         reason_ = StopReason::None;
+        ++run_;
         silence();
         alive_.fill(now);
         touchedAt_ = now;
@@ -205,6 +209,7 @@ class Safety {
 
     State state_ = State::Idle;
     StopReason reason_ = StopReason::None;
+    uint32_t run_ = 0;
     bool warningAccepted_ = false;
     Levels limits_{0, 0};
     Levels target_{0, 0};

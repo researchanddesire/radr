@@ -16,6 +16,7 @@ namespace coyote {
 struct Status {
     estim::State state = estim::State::Idle;
     estim::StopReason reason = estim::StopReason::None;
+    uint32_t run = 0;  // how often Start was pressed
     estim::Levels limits{0, 0};
     estim::Levels target{0, 0};
     estim::Levels strength{0, 0};
@@ -33,6 +34,7 @@ inline Status statusOf(const Player &player) {
     Status status;
     status.state = safety.state();
     status.reason = safety.stopReason();
+    status.run = safety.run();
     status.limits = safety.limits();
     status.target = safety.target();
     status.strength = {output[estim::A], output[estim::B]};

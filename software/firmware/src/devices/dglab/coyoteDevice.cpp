@@ -209,11 +209,10 @@ void CoyoteDevice::stop(estim::StopReason reason) {
     wake();
 }
 
-bool CoyoteDevice::request(estim::Channel channel, int strength) {
+bool CoyoteDevice::request(estim::Channel channel, int strength,
+                           uint32_t run) {
     const Locked lock(*this, kPatience);
-    if (!lock) return false;
-    player.request(channel, strength, millis());
-    return true;
+    return lock && player.request(channel, strength, run, millis());
 }
 
 bool CoyoteDevice::write(const coyote::Command &command) const {

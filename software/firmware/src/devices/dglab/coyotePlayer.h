@@ -52,10 +52,16 @@ class Player {
         return safety_.start(now);
     }
 
-    void request(estim::Channel channel, float strength, uint32_t now) {
+    // A knob asks for a strength. `run` is the one it was put to 0 for
+    // (estim::Safety::run). After a stop and a new Start it still stands where
+    // it was, and that must not play: false then.
+    bool request(estim::Channel channel, float strength, uint32_t run,
+                 uint32_t now) {
         obey();
         touched(now);
+        if (run != safety_.run()) return false;
         safety_.request(channel, strength, now);
+        return true;
     }
 
     // Ends the output: whatever comes next, a tick above all, obeys it first.

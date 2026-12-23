@@ -106,6 +106,7 @@ void playPage(void *parameter) {
     Shoulder right(pins::BTN_R_SHOULDER);
     estim::Levels asked{0, 0};
     bool played = false;
+    uint32_t run = 0;  // the knobs were put to 0 for this one
     setKnobs(asked, coyote->status().limits);
     lightKnobs(false, false);
 
@@ -115,9 +116,11 @@ void playPage(void *parameter) {
         const coyote::Status status = coyote->status();
 
         const estim::Levels turned = readKnobs();
-        if (status.playing() != played) {
-            // Start and stop both put the knobs back to 0.
+        if (status.playing() != played || status.run != run) {
+            // Start and stop both put the knobs back to 0, also when both came
+            // since the last pass.
             played = status.playing();
+            run = status.run;
             asked = {0, 0};
             setKnobs(asked, status.limits);
             lightKnobs(played && status.limits[estim::A] > 0,
@@ -129,7 +132,7 @@ void playPage(void *parameter) {
             } else {
                 for (const estim::Channel channel : estim::kBoth) {
                     if (turned[channel] != asked[channel] &&
-                        coyote->request(channel, turned[channel]))
+                        coyote->request(channel, turned[channel], run))
                         asked[channel] = turned[channel];
                 }
             }

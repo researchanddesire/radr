@@ -79,9 +79,10 @@ class CoyoteDevice : public Device {
     // screen shows what plays.
     void knobsAlive() { player.alive(estim::Task::Knobs, millis()); }
     void screenAlive() { player.alive(estim::Task::Screen, millis()); }
-    // A knob asks for a strength. False when the player was busy: ask again
-    // with the next pass.
-    bool request(estim::Channel channel, int strength);
+    // A knob asks for a strength, in the run it was put to 0 for
+    // (coyote::Status::run). False when the player was busy, or that run is
+    // over: look at status() and ask again with the next pass.
+    bool request(estim::Channel channel, int strength, uint32_t run);
     void nextWaveform(estim::Channel channel);
 
     // The page with the maximums. They are kept with the next pass of the

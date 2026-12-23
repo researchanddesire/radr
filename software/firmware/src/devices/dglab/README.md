@@ -43,7 +43,8 @@ dashboard, and its tests are the dashboard's, one by one. Change both together
 - Never above the maximum that the wearer has set for the channel.
 - Up by at most 10 steps of 200 per second, down at once.
 - 0 until the person has accepted the warning on this connection and pressed Start.
-- 0 after every stop, until Start is pressed again. Start always begins at 0.
+- 0 after every stop, until Start is pressed again. Start always begins at 0, and so do
+  both knobs: where they stood before it does not count.
 
 Two rules are the remote's own:
 

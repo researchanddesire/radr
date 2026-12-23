@@ -4,6 +4,7 @@
 
 #include "../../../dev/lovense-emulator/src/coyote.h"
 #include "devices/dglab/coyotePlayer.h"
+#include "devices/dglab/coyoteStatus.h"
 #include "devices/dglab/estimLimits.h"
 #include "suites.h"
 
@@ -59,13 +60,19 @@ struct FakeCoyote {
         }
     }
 
+    // A knob of a page that knows about every start.
+    void request(Channel channel, int strength, uint32_t now) {
+        TEST_ASSERT_TRUE(
+            player.request(channel, strength, statusOf(player).run, now));
+    }
+
     // Playing at these strengths since a while, at 10 s.
     void play(int a, int b) {
         player.acceptWarning();
         player.setLimits({100, 100}, 0, writer());
         TEST_ASSERT_TRUE(player.start(0) == Start::Started);
-        player.request(A, a, 0);
-        player.request(B, b, 0);
+        request(A, a, 0);
+        request(B, b, 0);
         run(100, 10000);
         TEST_ASSERT_TRUE(strength == (Levels{a, b}));
     }
@@ -148,7 +155,7 @@ void test_a_stop_goes_out_with_the_very_next_command() {
     FakeCoyote coyote;
     coyote.play(60, 40);
     coyote.answers = false;  // a change before it was never confirmed
-    coyote.player.request(A, 50, 10000);
+    coyote.request(A, 50, 10000);
     coyote.tick(10050);
 
     coyote.player.askToStop(StopReason::StopPressed);
@@ -164,15 +171,35 @@ void test_a_stop_counts_before_anything_that_comes_after_it() {
     FakeCoyote coyote;
     coyote.play(20, 0);
     coyote.player.askToStop(StopReason::StopPressed);
-    coyote.player.request(A, 90, 10010);
+    coyote.request(A, 90, 10010);
     TEST_ASSERT_TRUE(coyote.player.safety().target() == (Levels{0, 0}));
     coyote.run(10100, 15000);
     expectSilent(coyote);
 
     TEST_ASSERT_TRUE(coyote.player.start(15000) == Start::Started);
-    coyote.player.request(A, 5, 15000);
+    coyote.request(A, 5, 15000);
     coyote.run(15100, 16000);
     TEST_ASSERT_EQUAL_INT(5, coyote.strength[A]);
+}
+
+// Stop and Start both came while the page was busy, so its knobs still stand
+// where they were. They ask for nothing until the page has put them to 0.
+void test_a_knob_from_before_a_new_start_asks_for_nothing() {
+    FakeCoyote coyote;
+    coyote.play(60, 40);
+    const uint32_t before = statusOf(coyote.player).run;
+    coyote.player.askToStop(StopReason::StopPressed);
+    TEST_ASSERT_TRUE(coyote.player.start(10001) == Start::Started);
+    TEST_ASSERT_TRUE(statusOf(coyote.player).playing());
+    TEST_ASSERT_FALSE(coyote.player.request(A, 61, before, 10002));
+    TEST_ASSERT_FALSE(coyote.player.request(B, 39, before, 10002));
+    coyote.run(10100, 20000);
+    expectSilent(coyote);
+
+    TEST_ASSERT_EQUAL_UINT32(before + 1, statusOf(coyote.player).run);
+    coyote.request(A, 3, 20000);
+    coyote.run(20100, 21000);
+    TEST_ASSERT_EQUAL_INT(3, coyote.strength[A]);
 }
 
 // The page says why it stopped. A press of Stop, or leaving the page, does not
@@ -227,7 +254,7 @@ void test_nothing_starts_while_a_task_is_missing() {
             coyote.player.acceptWarning();
             coyote.player.setLimits({100, 100}, start, coyote.writer());
             TEST_ASSERT_TRUE(coyote.player.start(start) == Start::Started);
-            coyote.player.request(A, 50, start);
+            coyote.request(A, 50, start);
             for (const Task task : kEveryTask) {
                 if (task != missing) coyote.player.alive(task, start + 100);
             }
@@ -308,6 +335,7 @@ void playerSuite() {
     RUN_TEST(test_a_new_connection_is_silent_and_sends_all_the_same);
     RUN_TEST(test_a_stop_goes_out_with_the_very_next_command);
     RUN_TEST(test_a_stop_counts_before_anything_that_comes_after_it);
+    RUN_TEST(test_a_knob_from_before_a_new_start_asks_for_nothing);
     RUN_TEST(test_the_first_reason_for_a_stop_stays);
     RUN_TEST(test_the_coyote_is_silent_1500_ms_after_a_task_hangs);
     RUN_TEST(test_nothing_starts_while_a_task_is_missing);
