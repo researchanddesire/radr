@@ -15,5 +15,6 @@ int main(int, char **) {
     waveformSuite();
     linkSuite();
     playerSuite();
+    standInSuite();
     return UNITY_END();
 }

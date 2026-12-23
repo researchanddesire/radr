@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "../../../dev/lovense-emulator/src/coyote.h"
 #include "devices/dglab/coyotePlayer.h"
 #include "devices/dglab/estimLimits.h"
 #include "suites.h"
@@ -17,7 +18,7 @@ namespace {
 
 constexpr Task kEveryTask[] = {Task::Buttons, Task::Knobs, Task::Screen};
 
-// The other side: does what the commands say, as DG-LAB describes it.
+// The other side is the stand-in that a test board plays.
 struct FakeCoyote {
     Player player;
     std::vector<Command> written;
@@ -25,36 +26,30 @@ struct FakeCoyote {
     Levels limits{200, 200};
     Levels strength{0, 0};
     bool answers = true;
+    stand_in::Coyote box;
+    uint32_t time = 0;
 
     auto writer() {
         return [this](const Command &command) {
             if (!takesCommands) return false;
             written.push_back(command);
-            const auto &bytes = command.bytes;
-            if (bytes[0] == 0xBF) {
-                limits = {bytes[1], bytes[2]};
-                return true;
-            }
+            const auto result =
+                box.write(command.bytes.data(), command.length, time);
+            TEST_ASSERT_TRUE(result.understood);
             for (const Channel channel : kBoth) {
-                if ((bytes[1] >> (channel == A ? 2 : 0) & 0b11) != 0b11)
-                    continue;
-                const int asked = bytes[2 + channel];
-                strength[channel] =
-                    asked < limits[channel] ? asked : limits[channel];
+                limits[channel] = box.limit(channel);
+                strength[channel] = box.strength(channel);
             }
-            const int number = bytes[1] >> 4;
-            if (number > 0 && answers) {
-                const uint8_t answer[] = {
-                    0xB1, static_cast<uint8_t>(number),
-                    static_cast<uint8_t>(strength[A]),
-                    static_cast<uint8_t>(strength[B])};
-                player.heard(answer, sizeof(answer));
-            }
+            if (result.answered && answers)
+                player.heard(result.answer.data(), result.answer.size());
             return true;
         };
     }
 
-    void tick(uint32_t now) { player.tick(now, writer()); }
+    void tick(uint32_t now) {
+        time = now;
+        player.tick(now, writer());
+    }
 
     // The remote with every task alive, from `from` to `to`.
     void run(uint32_t from, uint32_t to) {
@@ -85,6 +80,8 @@ void expectSilent(const FakeCoyote &coyote) {
     TEST_ASSERT_TRUE(coyote.strength == (Levels{0, 0}));
     TEST_ASSERT_FALSE(coyote.plays(A));
     TEST_ASSERT_FALSE(coyote.plays(B));
+    TEST_ASSERT_EQUAL_INT(0, coyote.box.playing(A, coyote.time));
+    TEST_ASSERT_EQUAL_INT(0, coyote.box.playing(B, coyote.time));
 }
 
 void test_sends_nothing_once_the_link_is_gone() {
