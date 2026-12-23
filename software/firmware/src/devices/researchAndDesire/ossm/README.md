@@ -340,8 +340,8 @@ The pattern is not reset.
 On connect the remote keeps the settings it just read when the OSSM is
 already in a play mode, and takes the entry settings when the OSSM has yet to
 enter one (`ossm_mode_follow::connectSettings`). If the state cannot be read,
-it takes them too but leaves Speed alone: a Speed shown as 0 is not sent
-again, so Pause would not stop an OSSM that is moving.
+it takes them too but leaves Speed alone, because an OSSM that may be moving
+must not be shown at speed 0.
 
 When a mode is picked and the OSSM is already in it, the remote reads the
 settings again instead of taking the entry settings: the OSSM did not reset
@@ -360,6 +360,13 @@ only when the knob is turned against its end stop, so turning Speed down at 0
 repeats the stop (`ossm_command::shouldWriteSetting`, native test
 `test/test_ossm_command_encoding`). The quarter steps between two detents do
 not send anything (radr#134).
+
+Bluetooth can refuse a message: when the OSSM is out of reach for a moment and
+a knob is turned meanwhile, the remote's queue is full after a few of them. The
+setting then goes out again until it is taken, one every 40 ms and the speed
+first, with the value it has by then (`ossm_command::sendAgain`, called from
+`sendDue`; native test `test/test_ossm_speed`). Otherwise a pause could get
+lost there while the speeds sent before it still arrive.
 
 ## RAD BLE Requests (Machine Settings)
 

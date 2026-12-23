@@ -574,7 +574,10 @@ void test_the_remote_sends_speed_0_before_anything_that_waits() {
                   {"device->onPause()", "stopLeftEncoderMonitoring()",
                    "device->halt()"});
     assertInOrder(bodyOf(ossm, "void onPause() override"),
-                  {"halt()", "playBuzzerPattern("});
+                  {"pausedAt = ", "isPaused = true", "halt()",
+                   "playBuzzerPattern("});
+    assertInOrder(bodyOf(ossm, "void halt() override"),
+                  {"settings.speed = 0", "setEncoderValue(0)", "Speed, 0)"});
     assertInOrder(bodyOf(ossm, "void onStreamingStop() override"),
                   {"halt()", "go(\"menu\")", "playBuzzerPattern("});
     assertInOrder(bodyOf(ossm, "void requestMode(const char *mode)"),
@@ -592,6 +595,35 @@ void test_the_remote_sends_speed_0_before_anything_that_waits() {
     TEST_ASSERT_TRUE(bodyOf("state/machine.h", "auto operator()()")
                          .find("\"streaming_stop\"_s + on_entry<_> / "
                                "(stopStreaming, showStop(") != std::string::npos);
+}
+
+// The knob and an app set the speed only through the rule that keeps a pause
+// (ossm_speed_logic.h, test_ossm_speed).
+void test_no_speed_goes_out_past_a_pause() {
+    const char *const ossm = "devices/researchAndDesire/ossm/ossm_device.hpp";
+    assertInOrder(bodyOf(ossm, "void onLeftEncoderChange(int value) override"),
+                  {"isHoming()", "ossm_speed::turnKnob("});
+    assertInOrder(
+        bodyOf(ossm, "bool writeControlSetting(const String &name, int value)"),
+        {"isHoming()", "\"speed\"", "ossm_speed::setFromApp("});
+    const std::string source = bodyOf(ossm, "class OSSM : public Device");
+    const auto count = [&source](const char *text) {
+        int found = 0;
+        for (size_t at = source.find(text); at != std::string::npos;
+             at = source.find(text, at + 1)) {
+            ++found;
+        }
+        return found;
+    };
+    TEST_ASSERT_EQUAL(3, count("setSpeed("));  // its definition, SpeedLink's two
+
+    // What Bluetooth refuses goes out again, so every setting is sent in one
+    // place.
+    TEST_ASSERT_EQUAL(1, count("ossm_command::set("));
+    assertInOrder(bodyOf(ossm, "bool sendSetting("),
+                  {"ossm_command::set(", "if (!sent) refused.add(setting)"});
+    assertInOrder(bodyOf(ossm, "void sendDue() override"),
+                  {"startOver()", "ossm_command::sendAgain("});
 }
 
 // The remote stops the mode, reads the state, leaves the mode and asks for the
@@ -752,6 +784,7 @@ int main(int, char **) {
     RUN_TEST(test_an_ossm_without_replies_goes_to_its_menu);
     RUN_TEST(test_speed_0_goes_out_first_and_at_once);
     RUN_TEST(test_the_remote_sends_speed_0_before_anything_that_waits);
+    RUN_TEST(test_no_speed_goes_out_past_a_pause);
     RUN_TEST(test_a_mode_change_never_floods_the_ossm);
     RUN_TEST(test_a_stop_never_floods_the_ossm);
     RUN_TEST(test_reads_where_the_ossm_is);
