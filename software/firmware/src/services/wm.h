@@ -20,7 +20,12 @@ String setupPortalQrValue();
 void startSetupPortal();
 void stopSetupPortal();
 
-// Runs the portal's web and DNS servers; called from the button task.
+// Somebody may want the Wi-Fi now: a remote that is off its saved network
+// tries again at once (services/wifiKeeper.h).
+void lookForWifi();
+
+// Runs the portal's web and DNS servers, and brings a remote that lost its
+// network back onto it; called from the button task.
 void serviceSetupPortal();
 
 #endif  // LOCKBOX_WM_H

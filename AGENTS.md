@@ -114,6 +114,11 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - The portal closes after five minutes without a browser request, on Exit, and when its page is left; the page then returns to Settings (`wifi_portal_closed`).
 - It opens only on the remote's own Right button (`pressedByHand`); Bluetooth requests never open it.
 
+## Wi-Fi Connection
+
+- The remote looks for its saved network with growing pauses, two seconds to ten minutes, whatever ended the connection (`services/wifiKeeper.h`, covered by `test_wifi_keeper`; `keepStationLocked` in `services/wm.cpp` runs it in the button task). Opening Settings and closing the setup page ask for a try at once.
+- Never search for a network while a device moves: a search takes the radio from Bluetooth, and the remote answers late or loses its device. That is why the Arduino core's automatic reconnect, which searches without a pause, is on only during the first seconds of a try, on the setup page and during an update, which runs without Bluetooth. Code that calls `WiFi.begin()` or `WiFi.setAutoReconnect()` elsewhere works against this.
+
 ## Bluetooth Control
 
 - Holding the RAD BLE control lease never lets an app act on its own. Every operation that is not read-only goes through `checkBleControlConsent` (`src/services/bleControl.cpp`): rad-ble's `authorizeHandler` (`authorizeBleAccess` in `src/services/rad_ble.cpp`) calls it before every operation that needs the lease, the library's own `wifi.*`, `device.name`, `system.restart` and `ota.*` included, and `handleCommand` checks again. `prepareOta` (direct OTA and `system.restart`) requires `bleControlApproved()`. A person approves the lease on the RADR's "Allow Bluetooth control?" prompt (`ble_consent` state), which opens only from the main menu, settings or device list with the screen awake, and over a connected device only while that stands still (the state machine then stops it before the prompt shows). Do not add a control path, state target or library hook that skips it, and keep `lib/BleControlGuard` covered by `test_ble_control_guard`.

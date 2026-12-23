@@ -167,6 +167,11 @@ class Device : public NimBLEClientCallbacks {
     // button task's loop.
     static void serviceCurrent();
 
+    // For work that needs the radio, such as a search for Wi-Fi: a device
+    // moves, or a connection to one is being made. Asked by the button task.
+    static bool currentMoves();
+    static bool isBeingConnected() { return runningConnectionTasks.load() > 0; }
+
     // Waits until no connection task is running (a destroyed device's task
     // can outlive it briefly). False on timeout. NimBLE must not be
     // deinitialised while one runs: it deletes the clients the task uses.
