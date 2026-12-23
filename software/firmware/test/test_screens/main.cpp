@@ -54,6 +54,13 @@ int main(int, char **) {
     RUN_TEST(test_every_digit_stands_in_its_box);
     RUN_TEST(test_every_machine_setting_fits);
     RUN_TEST(test_every_change_shows_before_the_restart);
+    RUN_TEST(test_the_coyote_shows_what_plays_and_what_comes);
+    RUN_TEST(test_the_coyote_offers_start_only_when_it_may_play);
+    RUN_TEST(test_the_coyote_says_why_it_stopped);
+    RUN_TEST(test_the_coyote_shows_its_own_wheels);
+    RUN_TEST(test_every_waveform_and_strength_fits);
+    RUN_TEST(test_the_coyotes_screen_follows_it);
+    RUN_TEST(test_the_maximums_are_set_and_kept);
     RUN_TEST(test_footer_labels_fit_and_keep_apart);
     RUN_TEST(test_footer_middle_label_is_centred);
     return UNITY_END();

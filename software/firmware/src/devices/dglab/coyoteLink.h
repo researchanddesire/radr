@@ -74,6 +74,11 @@ class Link {
         return hasReported_;
     }
 
+    // Its own wheels made something else of what was set last.
+    bool turnedByHand() const {
+        return hasSent_ && hasReported_ && pending_ == 0 && reported_ != sent_;
+    }
+
     // The next command to write, one at a time. Its length is 0 when there is
     // nothing to say. It holds the newest strengths, however long the one
     // before it took.

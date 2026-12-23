@@ -192,10 +192,10 @@ class Safety {
         if (value > most) value = most;
     }
 
-    // 0 for a time that another task read a moment later.
+    // 0 for a time that another task read a moment later than this one.
     static uint32_t since(uint32_t then, uint32_t now) {
-        const int32_t passed = static_cast<int32_t>(now - then);
-        return passed > 0 ? static_cast<uint32_t>(passed) : 0;
+        constexpr uint32_t kMomentMs = 1000;
+        return then - now < kMomentMs ? 0 : now - then;
     }
 
     void silence() {

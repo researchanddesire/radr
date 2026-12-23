@@ -1,7 +1,9 @@
 #ifndef DGLAB_COYOTE_PLAYER_H
 #define DGLAB_COYOTE_PLAYER_H
 
+#include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 
 #include "coyoteLink.h"
@@ -11,7 +13,8 @@
 // it. The device class (coyoteDevice.hpp) adds only Bluetooth, the tasks and
 // the screen, so all the rules run in the native tests (test/test_coyote).
 //
-// One task at a time, except for askToStop().
+// One task at a time, except for askToStop(), alive() and touched(): every task
+// may call these three at any time, and they never wait.
 //
 // `write(command)` hands one command to Bluetooth and returns false when it
 // was not taken. The connection is of no use then, and is given up: without
@@ -45,26 +48,36 @@ class Player {
 
     estim::Start start(uint32_t now) {
         obey();
+        touched(now);
         return safety_.start(now);
     }
 
     void request(estim::Channel channel, float strength, uint32_t now) {
         obey();
+        touched(now);
         safety_.request(channel, strength, now);
     }
 
-    void alive(estim::Task task, uint32_t now) { safety_.alive(task, now); }
-    void touched(uint32_t now) { safety_.touched(now); }
-
-    // Ends the output. Every task may call it at any time, and it never waits:
-    // whatever comes next, a tick above all, obeys it first. After it, only
-    // start() lets the output leave 0.
+    // Ends the output: whatever comes next, a tick above all, obeys it first.
+    // After it, only start() lets the output leave 0.
     void askToStop(estim::StopReason reason) { stopAsked_ = reason; }
+
+    // This task has just done its work. A task that never said so counts as
+    // hanging from the start.
+    void alive(estim::Task task, uint32_t now) {
+        seen_[static_cast<size_t>(task)] = now;
+    }
+
+    // The person pressed or turned something.
+    void touched(uint32_t now) { touchedAt_ = now; }
 
     // Says what the Coyote must play for the next kFrameMs.
     template <typename Write>
     void tick(uint32_t now, Write write) {
         obey();
+        for (size_t task = 0; task < estim::kTasks; ++task)
+            safety_.alive(static_cast<estim::Task>(task), seen_[task]);
+        safety_.touched(touchedAt_);
         link_.play(safety_.tick(now));
         flush(now, write);
     }
@@ -101,6 +114,8 @@ class Player {
     Link link_;
     bool connected_ = true;
     std::atomic<estim::StopReason> stopAsked_{estim::StopReason::None};
+    std::array<std::atomic<uint32_t>, estim::kTasks> seen_{};
+    std::atomic<uint32_t> touchedAt_{0};
 };
 
 }  // namespace coyote

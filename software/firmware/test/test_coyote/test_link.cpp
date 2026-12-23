@@ -244,6 +244,30 @@ void test_the_numbers_go_from_1_to_15_and_never_to_0() {
     }
 }
 
+void test_knows_when_a_wheel_was_turned() {
+    FakeCoyote coyote;
+    TEST_ASSERT_FALSE(coyote.link.turnedByHand());
+    coyote.send(0, 0);
+    coyote.report(1, 0, 0);
+    coyote.send(12, 40);
+    // What it plays before it took the change is not a turned wheel.
+    TEST_ASSERT_FALSE(coyote.link.turnedByHand());
+    coyote.report(0, 0, 0);
+    TEST_ASSERT_FALSE(coyote.link.turnedByHand());
+    coyote.report(2, 12, 40);
+    TEST_ASSERT_FALSE(coyote.link.turnedByHand());
+
+    coyote.report(0, 31, 40);
+    TEST_ASSERT_TRUE(coyote.link.turnedByHand());
+
+    // The remote's next strength takes it back.
+    coyote.send(13, 40);
+    TEST_ASSERT_TRUE(coyote.sets(A));
+    TEST_ASSERT_EQUAL_INT(13, coyote.strength(A));
+    coyote.report(3, 13, 40);
+    TEST_ASSERT_FALSE(coyote.link.turnedByHand());
+}
+
 }  // namespace
 
 void linkSuite() {
@@ -260,4 +284,5 @@ void linkSuite() {
     RUN_TEST(test_knows_the_strengths_the_coyote_reports);
     RUN_TEST(test_has_nothing_to_say_until_it_is_told_to_play);
     RUN_TEST(test_the_numbers_go_from_1_to_15_and_never_to_0);
+    RUN_TEST(test_knows_when_a_wheel_was_turned);
 }

@@ -198,6 +198,29 @@ void test_the_coyote_is_silent_1500_ms_after_a_task_hangs() {
     }
 }
 
+// Start with a task that hangs already, or that was never there.
+void test_nothing_starts_while_a_task_is_missing() {
+    // Long ago, also when the clock went over its end in between.
+    for (const uint32_t start : {5000u, 0x80000000u, 0xFFFFF000u, 1000000u}) {
+        for (const Task missing : kEveryTask) {
+            FakeCoyote coyote;
+            coyote.player.acceptWarning();
+            coyote.player.setLimits({100, 100}, start, coyote.writer());
+            TEST_ASSERT_TRUE(coyote.player.start(start) == Start::Started);
+            coyote.player.request(A, 50, start);
+            for (const Task task : kEveryTask) {
+                if (task != missing) coyote.player.alive(task, start + 100);
+            }
+            // The page takes part in every pass, but no knob is read.
+            if (missing == Task::Knobs) coyote.player.alive(missing, start - 1501);
+            coyote.tick(start + 100);
+            expectSilent(coyote);
+            TEST_ASSERT_TRUE(coyote.player.safety().stopReason() ==
+                             StopReason::TaskSilent);
+        }
+    }
+}
+
 // Without commands the Coyote plays nothing after 100 ms. When the task that
 // sends them comes back, the first one it sends is a stop.
 void test_a_sending_task_that_hung_comes_back_with_a_stop() {
@@ -266,6 +289,7 @@ void playerSuite() {
     RUN_TEST(test_a_stop_goes_out_with_the_very_next_command);
     RUN_TEST(test_a_stop_counts_before_anything_that_comes_after_it);
     RUN_TEST(test_the_coyote_is_silent_1500_ms_after_a_task_hangs);
+    RUN_TEST(test_nothing_starts_while_a_task_is_missing);
     RUN_TEST(test_a_sending_task_that_hung_comes_back_with_a_stop);
     RUN_TEST(test_a_lower_maximum_reaches_the_coyote_at_once);
     RUN_TEST(test_the_maximums_come_back_from_flash_as_they_were);
