@@ -32,7 +32,7 @@ constexpr TickType_t kDisplayPatience = pdMS_TO_TICKS(50);
 constexpr uint32_t kSaveHoldMs = 3000;
 
 // The strongest maximum the remote offers. DG-LAB's scale goes to 200, but
-// nobody has tried the remote with a real Coyote yet (rad-app#2456).
+// nobody has tried the remote with a real Coyote yet (rad-app#2462).
 constexpr int kHighestMaximum = 100;
 
 void setKnobs(const estim::Levels &values, const estim::Levels &most) {

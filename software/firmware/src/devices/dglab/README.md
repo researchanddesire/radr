@@ -59,10 +59,13 @@ command for 0.1 seconds and is silent without the next one, so it also falls sil
 the remote crashes or its battery runs out.
 
 **The maximums** are set on the remote, for each channel, while nothing plays, and Save
-has to be held for 3 seconds. They begin at 0. The Coyote gets them as its own limits,
-which its wheels cannot pass either. They are kept in flash with a checksum. Maximums that
-do not read back exactly as they were written count as 0, never as a default. The remote
-offers at most 100 of 200 for now.
+has to be held for 3 seconds. They begin at 0. They are kept in flash with a checksum.
+Maximums that do not read back exactly as they were written count as 0, never as a
+default. The remote offers at most 100 of 200 for now.
+
+The Coyote gets the maximums as its own limits at every connection, so its wheels cannot
+pass them either. The same command also sets how it balances its pulses, to the middle.
+The Coyote keeps both when it is switched off, until another app writes its own.
 
 **Apps:** an app that a person has approved can press Stop. It cannot accept the warning,
 press Start, set a maximum or change a strength, because these take the remote's own
