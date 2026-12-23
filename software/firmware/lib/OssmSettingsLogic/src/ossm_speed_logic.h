@@ -11,23 +11,25 @@
 //
 // Pure, covered natively by test/test_ossm_speed. Ossm supplies
 // (OSSM::SpeedLink in ossm_device.hpp; a fake in the test):
-//   bool paused()          true before the pause's 0 goes out
-//   uint32_t pausedForMs() set before paused() is
-//   bool setSpeed(int)     the remote's copy, and out to the OSSM
-//   void knobTo(int)       puts the knob there; nothing goes out
-//   void halt()            copy, knob and OSSM to 0
+//   bool paused()            true before the pause's 0 goes out
+//   uint32_t knobRestedMs()  since the pause or the last holdKnob(); set
+//                            before paused() is
+//   void holdKnob()          the knob to 0, and its rest starts again
+//   bool setSpeed(int)       the remote's copy, and out to the OSSM
+//   void knobTo(int)         puts the knob there; nothing goes out
+//   void halt()              copy, knob and OSSM to 0
 //   void resume()
 namespace ossm_speed {
 
-constexpr uint32_t kPauseHoldMs = 250;
+constexpr uint32_t kRestMs = 250;
 
-// The knob was turned to `speed`. Turned up, it ends a pause, but not one that
-// has just begun: the hand that presses Pause may still be turning the knob.
+// The knob was turned to `speed`. Turned up, it ends a pause, but only once it
+// has rested: the hand that presses Pause may still be turning it.
 template <typename Ossm>
 void turnKnob(Ossm &ossm, int speed) {
     const bool paused = ossm.paused();
-    if (paused && ossm.pausedForMs() < kPauseHoldMs) {
-        ossm.knobTo(0);
+    if (paused && ossm.knobRestedMs() < kRestMs) {
+        ossm.holdKnob();
         return;
     }
     const bool sent = ossm.setSpeed(speed);
