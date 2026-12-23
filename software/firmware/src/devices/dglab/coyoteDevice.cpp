@@ -40,10 +40,11 @@ bool store(const estim::Levels &limits) {
     if (nvs_open(kNvsNamespace, NVS_READWRITE, &handle) != ESP_OK) return false;
     const estim::StoredLimits bytes = estim::packLimits(limits);
     // The old ones go first: when the new ones cannot be written, there are
-    // none.
+    // none. Two maximums of 0 are the same as none, so nothing is kept then.
     nvs_erase_key(handle, kNvsKey);
     const bool written =
-        nvs_set_blob(handle, kNvsKey, bytes.data(), bytes.size()) == ESP_OK &&
+        (limits == estim::Levels{0, 0} ||
+         nvs_set_blob(handle, kNvsKey, bytes.data(), bytes.size()) == ESP_OK) &&
         nvs_commit(handle) == ESP_OK;
     nvs_close(handle);
     return written && readStored() == limits;
