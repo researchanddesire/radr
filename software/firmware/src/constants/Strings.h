@@ -16,21 +16,27 @@ static const char NO_DEVICES_FOUND_DESCRIPTION[] PROGMEM =
 static const char DEVICE_STOP_TITLE[] PROGMEM = "Device Stopped";
 static const char DEVICE_STOP_DESCRIPTION[] PROGMEM =
     "Your device has stopped.\n"
-    "Back opens its controls again. Home disconnects it.";
+    "Back opens its controls again.";
 
-// The Streaming screen's Stop and the page it opens (rad-app#3392).
-static const char STREAMING_STOP_BUTTON[] PROGMEM = "Stop";
+// The Streaming screen and the page that its Stop opens (rad-app#3392).
 static const char STREAMING_NOTE[] PROGMEM = "Another app moves your OSSM.";
 static const char STREAMING_STOP_TITLE[] PROGMEM = "Streaming Stopped";
 static const char STREAMING_STOP_DESCRIPTION[] PROGMEM =
     "Your OSSM stopped and went back to its menu. It is still connected.";
+
+// The OSSM looks for its end stops, and the button that lets it do so again
+// after a stop.
+static const char HOMING_NAME[] PROGMEM = "Homing";
+static const char START_HOMING_STRING[] PROGMEM = "Start Homing";
+
+static const char STOP_STRING[] PROGMEM = "Stop";
 static const char PAUSE_STRING[] PROGMEM = "Pause";
 static const char RESUME_STRING[] PROGMEM = "Resume";
 static const char PAUSE_FIRST_STRING[] PROGMEM = "Pause First";
 static const char STOP_FIRST_STRING[] PROGMEM = "Stop First";
 
 static const char GO_BACK[] PROGMEM = "Back";
-static const char GO_HOME[] PROGMEM = "Home";
+static const char DISCONNECT_STRING[] PROGMEM = "Disconnect";
 static const char CANCEL_STRING[] PROGMEM = "Cancel";
 static const char RETRY_STRING[] PROGMEM = "Retry";
 static const char SELECT_STRING[] PROGMEM = "Select";
@@ -65,6 +71,7 @@ static const char DEEP_SLEEP_NAME[] PROGMEM = "Sleep";
 // Beside the mode the OSSM is in, and its pattern.
 static const char PLAYING_NOTE[] PROGMEM = "playing";
 static const char PAUSED_NOTE[] PROGMEM = "paused";
+static const char HOMING_NOTE[] PROGMEM = "homing";
 
 // Headings of the other lists
 static const char PATTERNS_HEADING[] PROGMEM = "PATTERNS";

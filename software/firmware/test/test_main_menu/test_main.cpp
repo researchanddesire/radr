@@ -205,6 +205,39 @@ void test_a_menu_over_a_running_device_can_pause_it() {
     TEST_ASSERT_FALSE(overDevice(Page::Devices));
 }
 
+// The other menus open over a device that they stopped. An OSSM that homes goes
+// on under them, and the middle button stops it (rad-app#2897).
+void test_a_menu_over_a_homing_ossm_can_stop_it() {
+    for (const Page page : {Page::Connected, Page::Settings}) {
+        TEST_ASSERT_TRUE(overHoming(page));
+        TEST_ASSERT_FALSE(overDevice(page));
+        TEST_ASSERT_EQUAL_STRING("Stop", footer(page, Middle::Stop).middle);
+    }
+    for (const Page page : {Page::Main, Page::Playing, Page::Patterns,
+                            Page::MachineSetup, Page::Devices}) {
+        TEST_ASSERT_FALSE(overHoming(page));
+    }
+}
+
+// A pause sets the speed, so it holds only a device that follows the speed.
+void test_the_middle_button_stops_what_a_pause_does_not_hold() {
+    struct {
+        bool streams = false;
+        bool homes = false;
+        bool isPaused = false;
+        bool isStreaming() const { return streams; }
+        bool isHoming() const { return homes; }
+    } device;
+    TEST_ASSERT_TRUE(middleOver(device) == Middle::Pause);
+    device.isPaused = true;
+    TEST_ASSERT_TRUE(middleOver(device) == Middle::Resume);
+    device.homes = true;
+    TEST_ASSERT_TRUE(middleOver(device) == Middle::Stop);
+    device.homes = false;
+    device.streams = true;
+    TEST_ASSERT_TRUE(middleOver(device) == Middle::Stop);
+}
+
 // Its colour says what a press does: red only while the device may move, green
 // to start it again.
 void test_the_middle_button_is_red_while_the_device_may_move() {
@@ -213,6 +246,7 @@ void test_the_middle_button_is_red_while_the_device_may_move() {
     TEST_ASSERT_TRUE(middleTone(Middle::Stop, false) == ui::Tone::Stop);
     for (const bool still : {false, true}) {
         TEST_ASSERT_TRUE(middleTone(Middle::Resume, still) == ui::Tone::Go);
+        TEST_ASSERT_TRUE(middleTone(Middle::None, still) == ui::Tone::Plain);
     }
 }
 
@@ -237,6 +271,8 @@ int main(int, char **) {
     RUN_TEST(test_knob_covers_every_item);
     RUN_TEST(test_labels_of_the_menus);
     RUN_TEST(test_a_menu_over_a_running_device_can_pause_it);
+    RUN_TEST(test_a_menu_over_a_homing_ossm_can_stop_it);
+    RUN_TEST(test_the_middle_button_stops_what_a_pause_does_not_hold);
     RUN_TEST(test_the_middle_button_is_red_while_the_device_may_move);
     RUN_TEST(test_machine_setup_names_the_button_to_press_first);
     return UNITY_END();

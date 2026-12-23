@@ -25,6 +25,7 @@
 #include "ossm_rad_ble.h"
 #include "ossm_screen_label_logic.h"
 #include "ossm_state.h"
+#include "ossm_stop.h"
 #include "ossm_wifi_share.h"
 #include "state/remote.h"
 #include "utils/psramTask.h"
@@ -177,6 +178,7 @@ class OSSM : public Device {
              .streaming = streaming,
              .simplePenetration = isInSimplePenetrationMode(),
              .warmUp = operationMode == OssmMode::WarmUp,
+             .homing = isHoming(),
              .hasHat = hasHat,
              .paused = isPaused,
              .still = isStill(),
@@ -304,11 +306,7 @@ class OSSM : public Device {
         // let two presses restart an OSSM on its error page).
         streaming = false;
         isPaused = false;
-        const char *wanted = operationMode == OssmMode::SimplePenetration
-                                 ? "simplePenetration"
-                                 : operationMode == OssmMode::WarmUp
-                                       ? "warmUp"
-                                       : "strokeEngine";
+        const char *wanted = playedMode();
         std::string ossmState;
         const bool stateKnown = readOssmState(ossmState);
         switch (ossm_mode_follow::connectAction(stateKnown, ossmState, wanted,
@@ -319,15 +317,15 @@ class OSSM : public Device {
                          wanted);
                 break;
             case ossm_mode_follow::ConnectAction::PressOnce:
-                send("command", ossm_command::go(wanted));
+                askForMode(wanted);
                 break;
             case ossm_mode_follow::ConnectAction::PressTwice:
-                send("command", ossm_command::go(wanted));
+                askForMode(wanted);
                 vTaskDelay(pdMS_TO_TICKS(250));
                 // TODO: A bug on AJ's dev unit requires two "go:strokeEngine"
                 // commands. Only for OSSM firmware without RAD BLE replies,
                 // where no follower can ask again.
-                send("command", ossm_command::go(wanted));
+                askForMode(wanted);
                 break;
         }
         // The OSSM resets its settings when it enters a mode (see
@@ -435,16 +433,31 @@ class OSSM : public Device {
         send("command", "go:menu");
     }
 
-    // Stop on the Streaming screen (rad-app#3392). The OSSM follows no
-    // speed of the remote's while it streams, so a pause would not hold it:
-    // its menu is the stop it honours there. Leaving streaming for the menu
-    // switches its motor off and ends the stream (ReturnToMenu in its
-    // streaming.idle runs emergencyStop). onMenuOpen also clears the wanted
-    // mode, so the mode follower does not ask for streaming again, and leaves
-    // an OSSM that is homing to end in its menu by itself.
+    // Stop on the Streaming screen (rad-app#3392). A pause would not hold an
+    // OSSM that streams: its menu is the stop it honours there. Leaving
+    // streaming for the menu switches its motor off and ends the stream
+    // (ReturnToMenu in its streaming.idle runs emergencyStop).
     void onStreamingStop() override {
+        // First, so that the mode follower does not ask for streaming again.
+        radBle->setWantedMode(nullptr);
+        halt();
+        send("command", ossm_command::go("menu"));
         playBuzzerPattern(BuzzerPattern::PAUSED);
-        onMenuOpen();
+    }
+
+    // Speed 0 is out (onPause, onStreamingStop). It does not end a homing, and
+    // a slow stroke brakes for seconds, so the remote asks the OSSM what it
+    // does and says "stopped" only when nothing moves (ossm_stop.h). No mode is
+    // wanted from here on: the OSSM homes or plays again only after a press.
+    StopResult confirmStop() override {
+        radBle->setWantedMode(nullptr);
+        radBle->beginStop();
+        showTextPage(stoppingPage);
+        StopLink link{*this};
+        const StopResult result = ossm_stop::stop(link);
+        radBle->endStop(result == StopResult::Unhomed);
+        ESP_LOGI(TAG, "Stop: %s", stopResultName(result));
+        return result;
     }
 
     void onRestart() override {
@@ -529,8 +542,10 @@ class OSSM : public Device {
     }
 
     bool isStill() const override {
-        return !streaming && (isPaused || settings.speed <= 0);
+        return !streaming && !isHoming() && (isPaused || settings.speed <= 0);
     }
+
+    bool isHoming() const override { return radBle->isHoming(); }
 
     bool hasMachineSettings() const override {
         return ossm_rad_ble::mayHaveMachineSettings(radBle->isAvailable(),
@@ -552,8 +567,10 @@ class OSSM : public Device {
     // From an app. The knobs go along: one left where it was sends the old
     // value plus one on its next step, however far that is from what the app
     // set. In a menu the right knob is the place in the list, and the control
-    // screen puts it right when it opens.
+    // screen puts it right when it opens. An OSSM that homes forgets all it is
+    // sent but the pattern (see sendDue).
     bool writeControlSetting(const String &name, int value) override {
+        if (isHoming() && name != "pattern") return false;
         bool sent = false;
         if (name == "speed") {
             sent = setSpeed(value);
@@ -711,6 +728,10 @@ class OSSM : public Device {
     }
 
     void onRightEncoderChange(int value) override {
+        if (isHoming()) {
+            holdDials();
+            return;
+        }
         switch (focusedRightSetting()) {
             case RightSetting::Depth:
                 setDepth(value);
@@ -734,10 +755,29 @@ class OSSM : public Device {
     }
 
     void onLeftEncoderChange(int value) override {
+        if (isHoming()) {
+            holdDials();
+            return;
+        }
         setSpeed(value);
         if (isPaused && value > 0) {
             onResume();
         }
+    }
+
+    // The OSSM resets its settings when it enters the mode at the end of a
+    // homing, so whatever the dials were turned to before counts for nothing.
+    // The remote takes the entry settings as soon as it sees the homing, and
+    // the dials stay there until it is over: a dial that kept its value would
+    // send it with its next step, to an OSSM that stands at 0.
+    void sendDue() override {
+        const bool homes = isHoming();
+        if (homes && !wasHoming) {
+            applyEntrySettings(streaming ? "streaming" : playedMode());
+            holdDials();
+            if (isPaused) onResume();
+        }
+        wasHoming = homes;
     }
 
     const char *getLeftEncoderParameterName() const override { return "Speed"; }
@@ -748,6 +788,87 @@ class OSSM : public Device {
     WifiShare shareWiFi() override { return shareWiFiCredentials(); }
 
   private:
+    // The link, as the stop works with it (ossm_stop.h).
+    struct StopLink {
+        OSSM &ossm;
+
+        uint32_t now() const { return millis(); }
+        void wait(uint32_t ms) const { vTaskDelay(pdMS_TO_TICKS(ms)); }
+        bool connected() const {
+            return ossm.pClient != nullptr && ossm.pClient->isConnected() &&
+                   !ossm.connectionAborted();
+        }
+        // It has RAD BLE replies.
+        bool answers() const { return ossm.radBle->isAvailable(); }
+        uint32_t sinceModeRequest() const {
+            return ossm.radBle->sinceModeRequest();
+        }
+
+        void sendSpeedZero() const { ossm.halt(); }
+        void sendMenu() const { ossm.send("command", ossm_command::go("menu")); }
+        bool emergencyStop(uint32_t timeoutMs) const {
+            return ossm.radBle->emergencyStop(timeoutMs);
+        }
+
+        ossm_stop::Look look(uint32_t timeoutMs) const {
+            if (answers()) return ossm.radBle->look(timeoutMs);
+            ossm_stop::Look seen;
+            seen.answered = ossm.readLegacyState(seen.state);
+            return seen;
+        }
+        bool readState(std::string &state, uint32_t timeoutMs) const {
+            return ossm.radBle->readStateName(state, timeoutMs);
+        }
+        bool readSpeed(float &percent, uint32_t timeoutMs) const {
+            return ossm.radBle->readSpeed(percent, timeoutMs);
+        }
+        bool readHomed(bool &homed, uint32_t timeoutMs) const {
+            return ossm.radBle->readHomed(homed, timeoutMs);
+        }
+    };
+
+    bool wasHoming = false;  // when sendDue last looked
+
+    // The mode of the control screen, as the OSSM is asked for it.
+    const char *playedMode() const {
+        switch (operationMode) {
+            case OssmMode::SimplePenetration:
+                return "simplePenetration";
+            case OssmMode::WarmUp:
+                return "warmUp";
+            case OssmMode::StrokeEngine:
+                break;
+        }
+        return "strokeEngine";
+    }
+
+    // Puts both dials back to the settings; nothing is sent.
+    void holdDials() {
+        hasLeftEncoderChanged(true);
+        leftEncoder.setEncoderValue(getLeftEncoderPercent());
+        if (!isControlScreenOpen()) return;  // it is the place in a list
+        hasRightEncoderChanged(true);
+        syncRightEncoder();
+    }
+
+    void askForMode(const char *mode) {
+        radBle->noteModeRequest();
+        send("command", ossm_command::go(mode));
+    }
+
+    // The state from the characteristic of OSSM firmware without RAD BLE
+    // replies.
+    bool readLegacyState(std::string &state) {
+        const std::string json = readString("state");
+        OssmStateInfo info;
+        if (!parseOssmState(json.c_str(), json.size(), info) ||
+            info.state.empty()) {
+            return false;
+        }
+        state = info.state;
+        return true;
+    }
+
     // The OSSM's state name ("menu.idle", "error.idle", ...). Uses a RAD BLE
     // state.read when the OSSM answers those: a short indication that
     // arrives whole. The legacy state characteristic needs a long read,
@@ -759,13 +880,7 @@ class OSSM : public Device {
             if (attempt > 0) vTaskDelay(pdMS_TO_TICKS(400));
             if (radBle->isAvailable()) {
                 if (radBle->readStateName(state)) return true;
-                continue;
-            }
-            const std::string json = readString("state");
-            OssmStateInfo info;
-            if (parseOssmState(json.c_str(), json.size(), info) &&
-                !info.state.empty()) {
-                state = info.state;
+            } else if (readLegacyState(state)) {
                 return true;
             }
         }
@@ -773,31 +888,16 @@ class OSSM : public Device {
     }
 
     // Sends the OSSM to its menu and waits until it is out of the mode it
-    // plays (ossm_mode_follow::leaveFirst). Speed 0 goes first, so that an
-    // OSSM that misses the menu command does not run on behind the next
-    // screen. False when the OSSM did not say where it is now.
+    // plays (ossm_mode_follow::leaveFirst). False when it did not say where it
+    // is now.
     bool leaveMode(std::string &ossmState) {
-        using namespace ossm_mode_follow;
         radBle->setWantedMode(nullptr);
-        halt();
-        bool stateKnown = false;
-        for (int attempt = 0; attempt < kLeaveAttempts; ++attempt) {
-            send("command", ossm_command::go("menu"));
-            if (!radBle->isAvailable()) {
-                vTaskDelay(pdMS_TO_TICKS(kLeaveBlindMs));
-                return false;
-            }
-            const uint32_t asked = millis();
-            for (uint32_t waited = 0; waited < kLeaveWaitMs;
-                 waited = millis() - asked) {
-                stateKnown =
-                    radBle->readStateName(ossmState, kLeaveWaitMs - waited);
-                if (stateKnown && !showsMode(ossmState)) return true;
-                vTaskDelay(pdMS_TO_TICKS(kLeavePollMs));
-            }
+        StopLink link{*this};
+        const bool stateKnown = ossm_stop::leaveMode(link, ossmState);
+        if (!stateKnown || ossm_mode_follow::showsMode(ossmState)) {
+            ESP_LOGW(TAG, "OSSM still shows %s after go:menu",
+                     stateKnown ? ossmState.c_str() : "an unknown state");
         }
-        ESP_LOGW(TAG, "OSSM still shows %s after go:menu",
-                 stateKnown ? ossmState.c_str() : "an unknown state");
         return stateKnown;
     }
 
@@ -819,6 +919,8 @@ class OSSM : public Device {
         // screen that opens next starts the knob again.
         stopLeftEncoderMonitoring();
         const std::string current = radBle->wantedMode();
+        // The mode that is left stops at once: the question below may wait.
+        if (!current.empty() && current != mode) halt();
         streaming = strcmp(mode, "streaming") == 0;
         std::string ossmState;
         bool stateKnown =
@@ -854,7 +956,7 @@ class OSSM : public Device {
         isPaused = isPaused && action == PickAction::AlreadyThere &&
                    settings.speed <= 0;
         if (action == PickAction::Press) {
-            send("command", ossm_command::go(mode));
+            askForMode(mode);
         } else {
             ESP_LOGW(TAG, "OSSM shows %s; not requesting %s now",
                      ossmState.c_str(), mode);
@@ -908,7 +1010,7 @@ class OSSM : public Device {
         // Let the request that started this follower and the rest of the
         // connection setup finish first.
         vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kStartDelayMs));
-        const uint32_t started = millis();
+        uint32_t started = millis();
         std::string mode;
         int requests = 0;
         int failedReads = 0;
@@ -919,6 +1021,7 @@ class OSSM : public Device {
             if (wanted != mode) {
                 mode = wanted;
                 requests = 0;
+                started = millis();
             }
             std::string state;
             if (!client->readStateName(state)) {
@@ -929,25 +1032,27 @@ class OSSM : public Device {
             failedReads = 0;
             const Step step = ossm_mode_follow::next(state, mode, requests);
             if (step == Step::Ready || step == Step::GiveUp) {
+                // A mode picked just now found this follower running.
+                if (!client->endFollowOf(mode)) continue;
                 if (waitedForHoming || requests > 0)
                     ESP_LOGI("OSSM_FOLLOW", "OSSM %s (wanted %s, %d requests)",
                              state.c_str(), mode.empty() ? "none" : mode.c_str(),
                              requests);
-                break;
+                return;
             }
             if (step == Step::WaitForHoming) {
                 waitedForHoming = true;
                 vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kHomingPollMs));
                 continue;
             }
-            // The RADR menu may have opened while the state was being read
-            // (it clears the wanted mode and sends go:menu). A request sent
-            // now would start the mode, or a second home, behind the menu.
-            if (client->wantedMode() != mode) continue;
-            ESP_LOGI("OSSM_FOLLOW", "OSSM %s: asking for %s again", state.c_str(),
-                     mode.c_str());
+            // The RADR menu may have opened, or the OSSM been stopped, while
+            // the state was being read (both clear the wanted mode). A request
+            // sent now would start the mode, or a second home, behind them.
             const std::string command = ossm_command::go(mode);
-            if (command.empty() || !client->sendCommand(command)) break;
+            if (command.empty()) break;
+            if (!client->requestWanted(mode, command)) continue;
+            ESP_LOGI("OSSM_FOLLOW", "OSSM %s: asked for %s again", state.c_str(),
+                     mode.c_str());
             ++requests;
             vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kRequestSettleMs));
         }

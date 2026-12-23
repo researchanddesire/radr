@@ -3,6 +3,8 @@
 
 #include <cstdint>
 
+#include "devices/stopResult.h"
+
 // A page of text (ui/textPage.h draws it, genericPages.h shows it). The texts
 // are plain pointers, so a page takes no RAM; a text put together while the
 // remote runs has to live as long as the page shows.
@@ -14,6 +16,9 @@ struct TextPage {
     const char *leftButtonText = "";
     const char *rightButtonText = "";
     const char *middleButtonText = "";
+
+    // Something may move that should not: a red title and a red middle button.
+    bool alarm = false;
 };
 
 // Every page below is defined once, in pageTexts.cpp. A page defined in this
@@ -32,6 +37,18 @@ extern const TextPage deviceConnectingPage;
 extern const TextPage deviceReconnectingPage;
 extern const TextPage deviceStopPage;
 extern const TextPage wifiConnectedPage;
+
+// While the OSSM comes to a stop, and what became of it: it homes again before
+// it plays, or the remote does not know that it stands still.
+extern const TextPage stoppingPage;
+extern const TextPage deviceUnhomedPage;
+extern const TextPage streamingUnhomedPage;
+extern const TextPage stopFailedPage;
+extern const TextPage stopNoAnswerPage;
+extern const TextPage stopLostPage;
+// The one for `result`; the first two are the pages of the mode.
+const TextPage &stopPage(StopResult result, const TextPage &stopped,
+                         const TextPage &unhomed);
 
 // Self-update result pages. Bluetooth is off by then, so both end in a
 // restart: on the button, or by itself after 10 seconds (startAutoRestart).

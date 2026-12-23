@@ -123,6 +123,13 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - The remote advertises whenever no app is connected to it. `onDisconnect` starts it again, and when a connection broke before NimBLE reported it, `serviceAdvertising` does after two seconds (button task, `services/advertisingKeeper.h`, `test_advertising_keeper`). End advertising only through `endAdvertising`, or it comes back.
 - NimBLE's bond and subscription store is small and fixed (3 bonds, 8 subscriptions in the precompiled configuration). `installBleStoreGuard` keeps a full subscription table from unpairing another device; keep it installed before `NimBLEDevice::init`.
 
+## Stopping the OSSM
+
+- Speed 0 goes out first and at once, before anything that can wait: a held middle button (`stop`, `stopStreaming`), Pause, and a change of mode (`OSSM::requestMode`). `test_ossm_stop` checks the order in the source.
+- A page may say "stopped" only for a result that `standsStill` (`devices/stopResult.h`). The OSSM has to report it (`ossm_stop::stop`): a state in which nothing moves (`motionIn`), or speed 0 and an unchanged position. A state that is not in `motionIn` counts as motion, so add a new state of the OSSM there and to the test.
+- Every screen and menu over an OSSM that homes keeps Stop on the middle button (`isHoming` rows in `state/machine.h`, `test_button_labels`). Opening a menu never cancels a homing, and after a stop only a press starts one again.
+- Never send more than three Bluetooth messages to the OSSM without a wait in between, and start no long read right before a mode change: released OSSM firmware drops the link when its Bluetooth gets too much at once (researchanddesire/OSSM#134). `test_ossm_stop` counts the packets.
+
 ## OSSM Pairing and Wi-Fi Sharing
 
 - The RADR sends its Wi-Fi name and password to an OSSM only from Share Wi-Fi pressed on the remote's own Right button (`pressedByHand`), and only to an OSSM that reports `"security":"paired"` over a link encrypted with a key from code pairing (`Device::canShareWiFi`, `ossm_link::maySendWifiPassword`). An OSSM on older, open firmware never gets it; it sets up Wi-Fi itself. Never share on connect or on joining a network, and never log the value.

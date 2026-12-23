@@ -462,6 +462,39 @@ void test_lease_and_setting_reads_reject_wrong_types() {
     TEST_ASSERT_FALSE(parseSettingRead(R"({"value":)", read));
 }
 
+// "Homed" only when the OSSM says so in as many words; anything else leaves
+// the answer as it was.
+void test_reads_whether_the_ossm_is_homed() {
+    bool homed = false;
+    TEST_ASSERT_TRUE(
+        parseHomed(R"({"path":"motion.homed","value":true})", homed));
+    TEST_ASSERT_TRUE(homed);
+    TEST_ASSERT_TRUE(
+        parseHomed(R"({"path":"motion.homed","value":false})", homed));
+    TEST_ASSERT_FALSE(homed);
+    for (const char *json : {"", "null", "{}", R"({"value":null})",
+                             R"({"value":1})", R"({"value":"true"})",
+                             R"({"value":tru)"}) {
+        TEST_ASSERT_FALSE_MESSAGE(parseHomed(json, homed), json);
+        TEST_ASSERT_FALSE_MESSAGE(homed, json);
+    }
+}
+
+// The emergency stop as every OSSM release takes it. Without a lease the
+// request goes out as well, and the OSSM decides.
+void test_builds_the_emergency_stop() {
+    TEST_ASSERT_EQUAL_STRING(
+        R"({"v":1,"id":8,"op":"target.set","path":"target.emergencyStop","lease":99})",
+        buildRequest(8, "target.set", "target.emergencyStop", "", 99).c_str());
+    TEST_ASSERT_EQUAL_STRING(
+        R"({"v":1,"id":9,"op":"target.set","path":"target.emergencyStop"})",
+        buildRequest(9, "target.set", "target.emergencyStop", "", 0).c_str());
+    TEST_ASSERT_EQUAL_STRING(
+        R"({"v":1,"id":7,"op":"control.acquire","args":{"ttl":2}})",
+        buildRequest(7, "control.acquire", "", ttlArgs(kStopLeaseTtlSeconds), 0)
+            .c_str());
+}
+
 void test_request_escapes_hostile_paths() {
     const std::string request =
         buildRequest(11, "setting.read", "a\"b\\c\n", "", 0);
@@ -515,6 +548,8 @@ int main(int, char **) {
     RUN_TEST(test_deeply_nested_reply_is_ignored);
     RUN_TEST(test_binary_garbage_is_ignored);
     RUN_TEST(test_lease_and_setting_reads_reject_wrong_types);
+    RUN_TEST(test_reads_whether_the_ossm_is_homed);
+    RUN_TEST(test_builds_the_emergency_stop);
     RUN_TEST(test_request_escapes_hostile_paths);
     return UNITY_END();
 }

@@ -160,10 +160,19 @@ never enters a mode on its own afterwards. So every mode request also records
 the wanted mode on the RAD BLE client and starts a follower task
 (`ossm_mode_follow_logic.h`, native test `test/test_ossm_mode_follow`). It
 polls `state.read` while the OSSM homes, asks for the mode again when homing
-ends (at most 3 times), and stops on an error page, on a menu, restart,
-update or pairing request, on disconnect, or after 150 s. It holds only the
-shared RAD BLE client, never the device, and does nothing on OSSM firmware
+ends (at most 3 times), and stops on an error page, on a restart, update or
+pairing request, on disconnect, or after 150 s. A menu request takes back the
+wanted mode, but the follower stays until a homing has ended. It holds only
+the shared RAD BLE client, never the device, and does nothing on OSSM firmware
 without RAD BLE replies.
+
+The follower is also how the remote knows that the OSSM homes
+(`OssmRadBle::isHoming`, `ossm_mode_follow::homesAfter`): from its first read
+that finds a homing, about 1.5 s after the mode request, until the OSSM is in
+the mode. The screens then say "Homing" and offer Stop. After a stop that lost
+the OSSM's position they say so from the request on. The OSSM throws away
+every setting but the pattern that it gets during a homing, so the remote
+keeps its knobs at the entry settings until the homing has ended.
 
 A mode request is a press of the OSSM's button, so the remote reads the
 OSSM's state before it sends one, both on connect and when a mode is picked
@@ -180,6 +189,54 @@ The remote sends `go:menu` each time its own menu opens. It skips it while
 the OSSM is known to be homing (`menuCommandNeeded`), because on OSSM firmware
 up to 1.0.77 that cancels the home. If the last state read said "homing" but
 is more than 2 s old, the state is read again first (`menuStateReadNeeded`).
+
+### Leaving a mode
+
+The OSSM takes a mode request only in its menu, so a change of mode goes
+through it (`ossm_stop::leaveMode`): `set:speed:0` at once, then `go:menu`,
+then reads of the state until the OSSM has left the old mode, then the next
+mode. The waits between them are part of the design. The OSSM's Bluetooth
+counts every packet and starts again when more than 12 pile up
+(researchanddesire/OSSM#134), which drops the link. So the remote never sends
+more than three messages without a wait in between, and starts no long read
+right before a mode change.
+
+### Stopping
+
+Speed 0 alone does not stop every OSSM. One that homes ignores it. One that
+strokes very slowly brakes for seconds, because released firmware brakes as
+gently as it strokes. One that streams is moved by another app. So a held
+middle button, and Stop, do this (`OSSM::confirmStop`, `ossm_stop::stop`):
+
+1. `set:speed:0` goes out at once, before anything that can wait. The wanted
+   mode is taken back, and the page says "Stopping".
+2. The remote reads `sensor.read essential.live`, which names the OSSM's state
+   and position, every 100 ms, and answers what it finds:
+
+| The OSSM | The remote |
+| --- | --- |
+| is in its menu, on an error page or on another page where nothing moves (`motionIn`) | Done. `motion.homed` says whether it has to home again. |
+| strokes at a speed above 0 | Sends speed 0 again. |
+| stands at speed 0 and reports the same position for 150 ms (300 ms with an OSSM HAT) | Done, still homed and in its mode. |
+| still brakes after 1.5 s, streams, or does not say where it is | `go:menu`, which stops the motor at once and keeps the OSSM homed. |
+| homes, or moves on 0.5 s after `go:menu` | The emergency stop: `control.acquire`, `target.set` with the path `target.emergencyStop`, `control.release`. The OSSM has to home again. |
+| is in a state that this remote does not know, or does not answer | `go:menu`, then the emergency stop. |
+
+3. After 2.5 s, plus the time of the question that is still open, the remote
+   gives up. Only `Stopped` and `Unhomed` (`devices/stopResult.h`) lead to a
+   page that says "stopped"; `Moves`, `NoAnswer` and `Lost` lead to a red page
+   that names the OSSM's own knob and its power plug.
+
+The OSSM refuses the emergency stop while an app holds its control lease
+(researchanddesire/rad-app#3641). The remote sends it anyway, and the page then
+says "The OSSM didn't stop". Nothing starts by itself after a stop: a new
+homing takes a press on Start Homing. After a stop through the menu, Back asks
+for the mode again, and its settings start from the entry values below.
+
+The native test `test/test_ossm_stop` runs the loop against a simulated OSSM:
+every state, slow strokes, lost answers, a lease held elsewhere, old firmware,
+and the packet counter of its Bluetooth. A new state of the OSSM belongs into
+`motionIn` and that test; until then it counts as motion.
 
 ### Force limit and Warm Up Mode
 

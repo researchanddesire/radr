@@ -17,10 +17,14 @@ struct PageView {
     Page page;
     const Items &items;
     const Under *under;
+    // An OSSM homes under a page that lies over no running device
+    // (overHoming).
+    bool homing = false;
 
     // What the middle button does to the device under the page.
     Middle middle() const {
-        return under == nullptr ? Middle::Pause : middleOver(*under);
+        if (under != nullptr) return middleOver(*under);
+        return homing ? Middle::Stop : Middle::None;
     }
 
     ui::MenuRow row(int index) const {
@@ -32,7 +36,9 @@ struct PageView {
         if (item.color >= 0) row.color = item.color;
         if (under != nullptr && under->isPlaying(item)) {
             row.marked = true;
-            row.note = under->isPaused ? PAUSED_NOTE : PLAYING_NOTE;
+            row.note = under->isHoming() ? HOMING_NOTE
+                       : under->isPaused ? PAUSED_NOTE
+                                         : PLAYING_NOTE;
         }
         return row;
     }
@@ -60,11 +66,13 @@ struct PageView {
             look.knob = {.name = under->getLeftEncoderParameterName(),
                          .percent = under->getLeftEncoderPercent()};
         }
-        look.footer = footer(page, middle(), select);
-        if (under != nullptr) {
-            look.footer.middleTone = middleTone(middle(), under->isStill());
+        const Middle button = middle();
+        look.footer = footer(page, button, select);
+        look.footer.middleTone =
+            middleTone(button, under != nullptr && under->isStill());
+        if (standStillAsked && button != Middle::None) {
+            look.footer.middle = standStillFirst(button);
         }
-        if (standStillAsked) look.footer.middle = standStillFirst(middle());
         look.pressed = pressed;
         return look;
     }

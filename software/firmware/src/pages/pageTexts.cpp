@@ -58,7 +58,72 @@ const TextPage deviceReconnectingPage = {
 const TextPage deviceStopPage = {.title = DEVICE_STOP_TITLE,
                                  .description = DEVICE_STOP_DESCRIPTION,
                                  .leftButtonText = GO_BACK,
-                                 .rightButtonText = GO_HOME};
+                                 .rightButtonText = DISCONNECT_STRING};
+
+const TextPage stoppingPage = {
+    .title = "Stopping",
+    .description = "Waiting for your OSSM to stop...",
+};
+
+#define HOMES_AGAIN "Your OSSM has stopped. It has to home again before it "
+
+const TextPage deviceUnhomedPage = {
+    .title = DEVICE_STOP_TITLE,
+    .description = HOMES_AGAIN "plays.",
+    .leftButtonText = START_HOMING_STRING,
+    .rightButtonText = DISCONNECT_STRING,
+};
+
+const TextPage streamingUnhomedPage = {
+    .title = STREAMING_STOP_TITLE,
+    .description = HOMES_AGAIN "streams.",
+    .leftButtonText = MENU_STRING,
+    .rightButtonText = START_HOMING_STRING,
+};
+
+const TextPage stopFailedPage = {
+    .title = "The OSSM didn't stop",
+    .description = "Press and hold the knob on the OSSM. If it still moves, "
+                   "pull its power plug.",
+    .rightButtonText = DISCONNECT_STRING,
+    .middleButtonText = STOP_STRING,
+    .alarm = true,
+};
+
+#define IF_IT_MOVES \
+    "If it moves, press and hold its knob, or pull its power plug."
+
+const TextPage stopNoAnswerPage = {
+    .title = "The OSSM didn't answer",
+    .description = "It may still be moving. " IF_IT_MOVES,
+    .rightButtonText = DISCONNECT_STRING,
+    .middleButtonText = STOP_STRING,
+    .alarm = true,
+};
+
+const TextPage stopLostPage = {
+    .title = "Connection lost",
+    .description = "The OSSM didn't say that it has stopped. " IF_IT_MOVES,
+    .rightButtonText = MENU_STRING,
+    .alarm = true,
+};
+
+const TextPage &stopPage(StopResult result, const TextPage &stopped,
+                         const TextPage &unhomed) {
+    switch (result) {
+        case StopResult::Stopped:
+            return stopped;
+        case StopResult::Unhomed:
+            return unhomed;
+        case StopResult::Moves:
+            return stopFailedPage;
+        case StopResult::NoAnswer:
+            return stopNoAnswerPage;
+        case StopResult::Lost:
+            break;
+    }
+    return stopLostPage;
+}
 
 const TextPage wifiConnectedPage = {.title = WIFI_CONNECTED_TITLE,
                                     .description = WIFI_CONNECTED_DESCRIPTION,
@@ -137,7 +202,7 @@ const TextPage streamingPage = {
     .description =
         "Your OSSM follows positions sent by another app. Press Stop to stop it.",
     .leftButtonText = MENU_STRING,
-    .middleButtonText = STREAMING_STOP_BUTTON,
+    .middleButtonText = STOP_STRING,
 };
 
 const TextPage streamingStopPage = {
@@ -450,5 +515,11 @@ const TextPage *const textPages[] = {
     &bleForgetFailedPage,
     &bleForgetPage,
     &ossmSettingsSavingPage,
+    &stoppingPage,
+    &deviceUnhomedPage,
+    &streamingUnhomedPage,
+    &stopFailedPage,
+    &stopNoAnswerPage,
+    &stopLostPage,
 };
 const int textPageCount = sizeof(textPages) / sizeof(textPages[0]);

@@ -54,6 +54,7 @@ struct FakeToy {
     const char *name = "Lovense";
 
     bool isStreaming() const { return false; }
+    bool isHoming() const { return false; }
     bool isStill() const { return isPaused || percent <= 0; }
     const char *getLeftEncoderParameterName() const { return "Vibrate"; }
     int getLeftEncoderPercent() const { return percent; }
@@ -152,6 +153,39 @@ void test_a_pause_shows_over_the_speed() {
     Screen simple;
     draw(simple, ossm_play::look(ossm), "play-paused-simple-penetration");
     assertWrote(simple, {"Paused", "Simple Penetration", "Resume"});
+}
+
+// It looks for its end stops before the mode begins: the name says so, the
+// dials show what the mode starts with, and Stop is the button for it.
+void test_a_homing_shows_instead_of_the_mode() {
+    SettingPercents settings{
+        .speed = 0, .stroke = 50, .sensation = 50, .depth = 10, .force = 100};
+    ossm_play::State ossm = withHat(strokeEngine(settings), 0);
+    ossm.homing = true;
+    Screen screen;
+    draw(screen, ossm_play::look(ossm), "play-homing");
+    assertWrote(screen, {"Homing", "STROKE ENGINE", "Speed", "0", "Menu",
+                         "Stop", "Patterns"});
+    assertNotWritten(screen, {"Pause", "Paused", "Simple Stroke"});
+    TEST_ASSERT_EQUAL_HEX16(Colors::stopFill,
+                            screen.getPixel(Display::WIDTH / 2 - 40,
+                                            Display::HEIGHT - 4));
+
+    // A pause does not hold it, so the screen does not say "Paused".
+    ossm.paused = true;
+    ossm.hasHat = false;
+    ossm.simplePenetration = true;
+    Screen simple;
+    draw(simple, ossm_play::look(ossm), "play-homing-simple-penetration");
+    assertWrote(simple, {"Homing", "Speed", "Stop"});
+    assertNotWritten(simple, {"Paused", "Resume", "Simple Penetration"});
+
+    ossm.simplePenetration = false;
+    ossm.hasHat = ossm.streaming = true;
+    Screen streaming;
+    draw(streaming, ossm_play::look(ossm), "play-homing-streaming");
+    assertWrote(streaming, {"Homing", "Stop"});
+    assertNotWritten(streaming, {"Streaming", "Another app moves"});
 }
 
 // Red only while the device may move, as on the menus over it.
@@ -292,7 +326,10 @@ void test_the_playing_screen_follows_its_device() {
     step("another pattern");
     ossm.paused = false;
     step("resumed");
-    settings.speed = 20;
+    ossm.homing = true;
     ossm.still = false;
+    step("homing");
+    ossm.homing = false;
+    settings.speed = 20;
     step("moving");
 }

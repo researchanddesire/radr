@@ -18,6 +18,8 @@ namespace ossm_rad_ble {
 
 constexpr uint32_t kRequestTimeoutMs = 2000;
 constexpr uint32_t kLeaseTtlSeconds = 5;
+// For the emergency stop, which is one command.
+constexpr uint32_t kStopLeaseTtlSeconds = 2;
 
 // ---------------------------------------------------------------------------
 // Requests and replies
@@ -120,6 +122,16 @@ inline bool parseSettingRead(const std::string &resultJson, SettingRead &out) {
     out.active = document["active"].is<float>() ? document["active"].as<float>()
                                                 : out.value;
     out.restartRequired = document["restartRequired"] | false;
+    return true;
+}
+
+/// Result of sensor.read motion.homed: {"value":true,...}.
+inline bool parseHomed(const std::string &resultJson, bool &homed) {
+    JsonDocument document;
+    if (deserializeJson(document, resultJson) != DeserializationError::Ok)
+        return false;
+    if (!document["value"].is<bool>()) return false;
+    homed = document["value"].as<bool>();
     return true;
 }
 

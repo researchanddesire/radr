@@ -45,8 +45,8 @@ void textPageCode(Adafruit_GFX &gfx, const char *code) {
 }
 
 void textPage(Adafruit_GFX &gfx, const TextPage &page, const char *status) {
-    text(gfx, &FreeSansBold12pt7b, Colors::white, Display::WIDTH / 2,
-         kTitleBaseline, page.title, Align::Center);
+    text(gfx, &FreeSansBold12pt7b, page.alarm ? Colors::red : Colors::white,
+         Display::WIDTH / 2, kTitleBaseline, page.title, Align::Center);
 
     // The code's light square starts level with the top of the first line of
     // text and ends above the buttons.
@@ -62,7 +62,8 @@ void textPage(Adafruit_GFX &gfx, const TextPage &page, const char *status) {
 
     footer(gfx, {.left = page.leftButtonText,
                  .middle = page.middleButtonText,
-                 .right = page.rightButtonText});
+                 .right = page.rightButtonText,
+                 .middleTone = page.alarm ? Tone::Stop : Tone::Plain});
 }
 
 }  // namespace ui

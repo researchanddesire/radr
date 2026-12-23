@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "devices/serviceUUIDs.h"
+#include "devices/stopResult.h"
 #include "pages/TextPages.h"
 #include "pages/mainMenuView.h"
 #include "ui/playLook.h"
@@ -198,10 +199,17 @@ class Device : public NimBLEClientCallbacks {
     // Speed or strength 0, sent whatever the remote's copy of it says and
     // without the pause that onPause() adds.
     virtual void halt() {}
+    // Waits after a stop until the device reports that nothing moves, and
+    // sends it more than speed 0 when that is not enough. It runs in the state
+    // machine, for a few seconds at most. A toy has nothing to report.
+    virtual StopResult confirmStop() { return StopResult::Stopped; }
     // Nothing moves the device now, and nothing but the remote will: what the
     // machine settings and the Bluetooth prompt ask for, which have no button
     // to pause it.
     virtual bool isStill() const { return isPaused; }
+    // It looks for its end stops, whatever the knobs say. A pause does not
+    // hold it: only a stop does.
+    virtual bool isHoming() const { return false; }
     // Stop on the Streaming screen. A device that streams stops the stream
     // and its motor; any other stops the way a held middle button does.
     virtual void onStreamingStop() { onPause(); }

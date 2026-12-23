@@ -242,6 +242,24 @@ namespace actions {
         device->onStreamingStop();
     };
 
+    // The page after a stop. It says "stopped" only when the device has
+    // reported that nothing moves (Device::confirmStop); otherwise what the
+    // person can do now. `unhomed` is for an OSSM that homes again first.
+    inline auto showStop = [](const TextPage &stopped,
+                              const TextPage &unhomed) {
+        return [&stopped, &unhomed]() {
+            stopPageTasks();
+            const uint32_t began = millis();
+            lastStop.result = device != nullptr ? device->confirmStop()
+                                                : StopResult::Lost;
+            lastStop.tookMs = millis() - began;
+            if (!standsStill(lastStop.result)) {
+                playBuzzerPattern(BuzzerPattern::ERROR_BEEP);
+            }
+            showTextPage(stopPage(lastStop.result, stopped, unhomed));
+        };
+    };
+
     inline auto softPause = []() {
         if (device == nullptr) {
             return;

@@ -72,16 +72,29 @@ inline bool inMode(const std::string &state, const std::string &mode) {
 /// Next step for an OSSM in `state` when the RADR wants `mode`
 /// ("strokeEngine", "simplePenetration", "streaming" or "warmUp"; empty for
 /// none). `requestsSent` counts requests since `mode` was set.
+///
+/// A homing is followed to its end also when no mode is wanted: the RADR's
+/// menus offer Stop for as long as it lasts (rad-app#2897).
 inline Step next(const std::string &state, const std::string &mode,
                  int requestsSent) {
+    if (isHoming(state)) return Step::WaitForHoming;
     if (mode.empty()) return Step::GiveUp;
     if (inMode(state, mode)) return Step::Ready;
     // The OSSM shows an error or an update; never press through it from
     // here (see neverPress).
     if (neverPress(state)) return Step::GiveUp;
-    if (isHoming(state)) return Step::WaitForHoming;
     if (requestsSent >= kMaxRequests) return Step::GiveUp;
     return Step::Request;
+}
+
+/// Whether the OSSM homes on its way into `mode`, after a read that found it
+/// in `state`. Homing ends in the OSSM's menu, where it waits for the next
+/// request, so one that homed `before` still does until it is in the mode.
+inline bool homesAfter(bool before, const std::string &state,
+                       const std::string &mode) {
+    if (isHoming(state)) return true;
+    return before && !mode.empty() && !inMode(state, mode) &&
+           !neverPress(state);
 }
 
 enum class ConnectAction {

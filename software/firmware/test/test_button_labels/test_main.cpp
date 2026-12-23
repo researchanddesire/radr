@@ -98,11 +98,33 @@ using main_menu::footer;
 using main_menu::Middle;
 using main_menu::Page;
 
-// The labels of a control screen, moving, at rest and paused.
+// The labels of a control screen, moving, at rest, paused and homing.
 std::vector<ui::Footer> controls(bool hasPatterns) {
     return {control_screen::footer(Middle::Pause, false, hasPatterns),
             control_screen::footer(Middle::Pause, true, hasPatterns),
-            control_screen::footer(Middle::Resume, true, hasPatterns)};
+            control_screen::footer(Middle::Resume, true, hasPatterns),
+            control_screen::footer(Middle::Stop, false, hasPatterns)};
+}
+
+// The labels of a menu over a running device.
+std::vector<ui::Footer> menuOver(Page page) {
+    return {footer(page, Middle::Pause), footer(page, Middle::Resume),
+            footer(page, Middle::Stop)};
+}
+
+constexpr StopResult kStopResults[] = {
+    StopResult::Stopped, StopResult::Unhomed, StopResult::Moves,
+    StopResult::NoAnswer, StopResult::Lost};
+
+// The labels after a stop, whatever became of it. "Stopping" is not here: the
+// state machine waits under that page, so no press reaches it.
+std::vector<ui::Footer> afterStop(const TextPage &stopped,
+                                  const TextPage &unhomed) {
+    std::vector<ui::Footer> all;
+    for (const StopResult result : kStopResults) {
+        all.push_back(labels(stopPage(result, stopped, unhomed)));
+    }
+    return all;
 }
 
 // The labels while a code is typed, from the first digit to the last.
@@ -138,12 +160,12 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         {"ossm_link_code", codeEntry()},
         {"ossm_link_checking", {labels(ossmLinkCheckingPage)}},
 
-        {"main_menu", {footer(Page::Main), footer(Page::Connected)}},
-        {"play_menu",
-         {footer(Page::Playing, Middle::Pause),
-          footer(Page::Playing, Middle::Resume),
-          footer(Page::Playing, Middle::Stop)}},
-        {"settings_menu", {footer(Page::Settings)}},
+        {"main_menu",
+         {footer(Page::Main), footer(Page::Connected),
+          footer(Page::Connected, Middle::Stop)}},
+        {"play_menu", menuOver(Page::Playing)},
+        {"settings_menu",
+         {footer(Page::Settings), footer(Page::Settings, Middle::Stop)}},
         {"ble_pairing",
          {labels(blePairingWaitingPage), labels(blePairingCodePage),
           labels(blePairedPage), labels(blePairingFailedPage),
@@ -164,14 +186,15 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
 
         // An OSSM; then one that sent no patterns, or a toy.
         {"device_draw_control", controls(true) + controls(false)},
-        {"device_menu", {footer(Page::Patterns)}},
-        {"device_stop", {labels(deviceStopPage)}},
+        {"device_menu", menuOver(Page::Patterns)},
+        {"device_stop", afterStop(deviceStopPage, deviceUnhomedPage)},
         {"simple_penetration_control", controls(false)},
-        {"simple_penetration_stop", {labels(deviceStopPage)}},
+        {"simple_penetration_stop",
+         afterStop(deviceStopPage, deviceUnhomedPage)},
         {"streaming_screen",
          {labels(streamingPage),
           control_screen::footer(Middle::Stop, false, false)}},
-        {"streaming_stop", {labels(streamingStopPage)}},
+        {"streaming_stop", afterStop(streamingStopPage, streamingUnhomedPage)},
 
         {"ossm_settings",
          {footer(Page::MachineSetup),
@@ -218,8 +241,37 @@ const std::set<std::string> kOverARunningDevice = {
     "device_draw_control", "simple_penetration_control", "device_menu",
     "play_menu", "streaming_screen"};
 
+const std::set<std::string> kStopStates = {
+    "device_stop", "simple_penetration_stop", "streaming_stop"};
+
 bool contains(const std::string &text, const char *word) {
     return text.find(word) != std::string::npos;
+}
+
+// Whether a guard of the table holds: names joined by &&, each true when it is
+// in `holding`, with a ! in front for the opposite.
+bool holds(const std::string &guard, const std::set<std::string> &holding) {
+    static const std::regex name(R"re((!?)(\w+)(?:<>)?)re");
+    bool all = true;
+    for (std::sregex_iterator found(guard.begin(), guard.end(), name), end;
+         found != end; ++found) {
+        const bool wanted = (*found)[1].length() == 0;
+        all = all && (holding.count((*found)[2].str()) == 1) == wanted;
+    }
+    return all;
+}
+
+// What a button does in a state: the first row whose guard holds, as the state
+// machine picks it. Null when it does nothing.
+const Transition *pressed(const std::string &state, Button button,
+                          const std::set<std::string> &holding) {
+    for (const Transition &transition : table().at(state)) {
+        if (buttonOf(transition.event) == button &&
+            holds(transition.guard, holding)) {
+            return &transition;
+        }
+    }
+    return nullptr;
 }
 
 }  // namespace
@@ -325,13 +377,113 @@ void test_every_screen_over_a_running_device_can_stop_it() {
     }
 }
 
+// An OSSM that homes takes no pause, and it goes on under the main menu and the
+// settings. The middle button stops it on each of those screens, pressed or
+// held (rad-app#2897).
+void test_every_screen_over_a_homing_ossm_can_stop_it() {
+    const std::string none, simple = "isSimplePenetrationMode",
+                            streaming = "isStreamingMode";
+    const struct {
+        const char *state;
+        std::vector<std::string> modes;
+    } screens[] = {{"device_draw_control", {none}},
+                   {"device_menu", {none}},
+                   {"simple_penetration_control", {simple}},
+                   {"streaming_screen", {streaming}},
+                   {"play_menu", {none, simple, streaming}},
+                   {"main_menu", {none, simple, streaming}},
+                   {"settings_menu", {none, simple, streaming}}};
+    for (const auto &screen : screens) {
+        for (const std::string &mode : screen.modes) {
+            const char *stop = mode == simple      ? "simple_penetration_stop"
+                               : mode == streaming ? "streaming_stop"
+                                                   : "device_stop";
+            for (const bool paused : {false, true}) {
+                std::set<std::string> holding = {"isHoming", "isConnected", mode};
+                if (paused) holding.insert("isPaused");
+                for (const Button button : {kMiddle, kHoldMiddle}) {
+                    const std::string what = std::string(screen.state) + " " +
+                                             mode + ": " + kButtonNames[button];
+                    const Transition *row = pressed(screen.state, button, holding);
+                    TEST_ASSERT_NOT_NULL_MESSAGE(row, what.c_str());
+                    TEST_ASSERT_EQUAL_STRING_MESSAGE(stop, row->target.c_str(),
+                                                     what.c_str());
+                }
+            }
+        }
+    }
+    // It ended: the main menu has nothing to stop.
+    for (const char *state : {"main_menu", "settings_menu"}) {
+        for (const Button button : {kMiddle, kHoldMiddle}) {
+            TEST_ASSERT_NULL(pressed(state, button, {"isConnected"}));
+        }
+    }
+}
+
+// The page after a stop says "stopped" only when nothing moves; every other one
+// is red and says what the person can do.
+void test_a_page_says_stopped_only_when_the_device_has() {
+    for (const bool streaming : {false, true}) {
+        const TextPage &stopped = streaming ? streamingStopPage : deviceStopPage;
+        const TextPage &unhomed =
+            streaming ? streamingUnhomedPage : deviceUnhomedPage;
+        for (const StopResult result : kStopResults) {
+            const TextPage &page = stopPage(result, stopped, unhomed);
+            const char *what = stopResultName(result);
+            TEST_ASSERT_EQUAL_MESSAGE(standsStill(result),
+                                      contains(page.title, "Stopped"), what);
+            TEST_ASSERT_EQUAL_MESSAGE(!standsStill(result), page.alarm, what);
+            if (standsStill(result)) continue;
+            TEST_ASSERT_TRUE_MESSAGE(contains(page.description, "knob"), what);
+            TEST_ASSERT_TRUE_MESSAGE(contains(page.description, "power plug"),
+                                     what);
+            // Without a link there is nothing left to send.
+            TEST_ASSERT_EQUAL_STRING_MESSAGE(
+                result == StopResult::Lost ? "" : "Stop", page.middleButtonText,
+                what);
+        }
+        TEST_ASSERT_TRUE(contains(unhomed.description, "home"));
+        TEST_ASSERT_EQUAL_STRING("Start Homing", streaming
+                                                     ? unhomed.rightButtonText
+                                                     : unhomed.leftButtonText);
+    }
+}
+
+// The buttons under those pages: from a device that did not stop there is no
+// way back to its controls, and only a press starts anything again.
+void test_only_a_press_starts_a_stopped_device() {
+    for (const std::string &state : kStopStates) {
+        for (const Transition &transition : table().at(state)) {
+            const bool starts =
+                contains(transition.action, "start") ||
+                contains(transition.action, "send") ||
+                kOverARunningDevice.count(transition.target) == 1;
+            if (!starts) continue;
+            TEST_ASSERT_TRUE_MESSAGE(buttonOf(transition.event) >= 0,
+                                     (state + " starts by itself").c_str());
+            TEST_ASSERT_EQUAL_STRING_MESSAGE("hasStopped",
+                                             transition.guard.c_str(),
+                                             state.c_str());
+        }
+        // Stop again, on the same page.
+        for (const Button button : {kMiddle, kHoldMiddle}) {
+            const Transition *row = pressed(state, button, {"isConnected"});
+            TEST_ASSERT_NOT_NULL_MESSAGE(row, state.c_str());
+            TEST_ASSERT_TRUE_MESSAGE(row->action.rfind(" / (stop", 0) == 0,
+                                     row->action.c_str());
+            TEST_ASSERT_EQUAL_STRING("", row->target.c_str());
+            TEST_ASSERT_NULL(
+                pressed(state, button, {"isConnected", "hasStopped"}));
+        }
+    }
+}
+
 // Every page that is not one of those has no button to pause the device, so
 // it stops on the way there: in the transition, or as the first thing the next
 // page does. A toy used to run on behind the main menu.
 void test_leaving_a_running_device_stops_it() {
-    const std::set<std::string> stopsOnEntry = {
-        "main_menu", "device_stop", "simple_penetration_stop",
-        "streaming_stop"};
+    std::set<std::string> stopsOnEntry = kStopStates;
+    stopsOnEntry.insert("main_menu");
     for (const std::string &state : stopsOnEntry) {
         std::string entry;
         for (const Transition &transition : table().at(state)) {
@@ -387,6 +539,9 @@ int main(int, char **) {
     RUN_TEST(test_every_screen_is_listed_here);
     RUN_TEST(test_a_button_does_something_exactly_when_it_has_a_label);
     RUN_TEST(test_every_screen_over_a_running_device_can_stop_it);
+    RUN_TEST(test_every_screen_over_a_homing_ossm_can_stop_it);
+    RUN_TEST(test_a_page_says_stopped_only_when_the_device_has);
+    RUN_TEST(test_only_a_press_starts_a_stopped_device);
     RUN_TEST(test_leaving_a_running_device_stops_it);
     RUN_TEST(test_a_search_lets_go_of_the_connected_device);
     return UNITY_END();

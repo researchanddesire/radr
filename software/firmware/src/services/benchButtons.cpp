@@ -100,6 +100,7 @@ void lookAt(Device& current, JsonDocument& seen) {
     seen["knob"] = shown.knob.percent;
     seen["paused"] = shown.paused;
     seen["still"] = current.isStill();
+    seen["homing"] = current.isHoming();
     for (int i = 0; i < shown.settingCount; ++i) {
         const ui::PlaySetting& setting = shown.settings[i];
         seen["settings"][setting.name] = setting.value;
@@ -124,6 +125,8 @@ void look() {
     const int row = selectedRow();
     if (row < static_cast<int>(activeMenu->size()))
         seen["item"] = (*activeMenu)[row].name;
+    seen["stop"]["result"] = stopResultName(lastStop.result);
+    seen["stop"]["ms"] = lastStop.tookMs;
     Device* current = device;
     if (current != nullptr && current->isConnected) lookAt(*current, seen);
     Serial.print("RADR_BENCH look ");

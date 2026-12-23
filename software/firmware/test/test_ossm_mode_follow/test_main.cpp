@@ -67,8 +67,39 @@ void test_never_presses_through_an_error() {
 }
 
 void test_stops_when_no_mode_is_wanted() {
-    TEST_ASSERT_TRUE(next("homing.forward", "", 0) == Step::GiveUp);
     TEST_ASSERT_TRUE(next("menu.idle", "", 0) == Step::GiveUp);
+    TEST_ASSERT_TRUE(next("strokeEngine.idle", "", 0) == Step::GiveUp);
+    TEST_ASSERT_TRUE(next("error.idle", "", 0) == Step::GiveUp);
+}
+
+// The main menu is open and offers Stop for as long as the OSSM homes under
+// it (rad-app#2897). Nothing is asked of the OSSM.
+void test_follows_a_homing_when_no_mode_is_wanted() {
+    for (const char *state : {"idle", "homing", "homing.forward",
+                              "homing.backward"}) {
+        TEST_ASSERT_TRUE_MESSAGE(next(state, "", 0) == Step::WaitForHoming, state);
+        TEST_ASSERT_TRUE_MESSAGE(
+            next(state, "", kMaxRequests) == Step::WaitForHoming, state);
+    }
+}
+
+// The screens say "Homing" from the first read that finds it until the OSSM is
+// in the mode: it passes through its menu on the way.
+void test_a_homing_lasts_until_the_mode_begins() {
+    const char *const mode = "strokeEngine";
+    TEST_ASSERT_FALSE(homesAfter(false, "menu.idle", mode));
+    TEST_ASSERT_TRUE(homesAfter(false, "homing.forward", mode));
+    TEST_ASSERT_TRUE(homesAfter(true, "homing.backward", mode));
+    TEST_ASSERT_TRUE(homesAfter(true, "menu.idle", mode));
+    TEST_ASSERT_FALSE(homesAfter(true, "strokeEngine.pattern", mode));
+    TEST_ASSERT_FALSE(homesAfter(true, "strokeEngine.preflight", mode));
+
+    // It ended in an error, or nobody waits for a mode.
+    TEST_ASSERT_FALSE(homesAfter(true, "error.idle", mode));
+    TEST_ASSERT_FALSE(homesAfter(true, "menu.idle", ""));
+    TEST_ASSERT_TRUE(homesAfter(true, "homing.backward", ""));
+    // One that stands in its menu did not home before.
+    TEST_ASSERT_FALSE(homesAfter(false, "menu.idle", ""));
 }
 
 void test_an_unreadable_state_is_requested_like_a_menu() {
@@ -433,6 +464,8 @@ int main(int, char **) {
     RUN_TEST(test_gives_up_after_the_request_limit);
     RUN_TEST(test_never_presses_through_an_error);
     RUN_TEST(test_stops_when_no_mode_is_wanted);
+    RUN_TEST(test_follows_a_homing_when_no_mode_is_wanted);
+    RUN_TEST(test_a_homing_lasts_until_the_mode_begins);
     RUN_TEST(test_an_unreadable_state_is_requested_like_a_menu);
     RUN_TEST(test_parses_flat_state_read_result);
     RUN_TEST(test_parses_nested_state_read_result);

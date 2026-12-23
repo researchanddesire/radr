@@ -1,6 +1,7 @@
 #include <cctype>
 #include <cstring>
 
+#include "constants/Colors.h"
 #include "constants/Strings.h"
 #include "pages/TextPages.h"
 #include "screens.h"
@@ -122,6 +123,30 @@ void test_share_wifi_says_what_happened() {
         assertClean(screen, name);
         TEST_ASSERT_EQUAL_STRING("Try Again", page.rightButtonText);
     }
+}
+
+// A page that cannot say "stopped" is red, so that it is not taken for the one
+// that can (rad-app#2897).
+void test_a_device_that_may_still_move_turns_the_page_red() {
+    int alarms = 0;
+    for (int index = 0; index < textPageCount; ++index) {
+        const TextPage &page = *textPages[index];
+        Screen screen;
+        ui::textPage(screen, page, "");
+        int red = 0;
+        for (int y = 40; y < 75; ++y) {
+            for (int x = 0; x < Display::WIDTH; ++x) {
+                red += screen.getPixel(x, y) == Colors::red;
+            }
+        }
+        TEST_ASSERT_EQUAL_MESSAGE(page.alarm, red > 100, page.title);
+        const uint16_t button = screen.getPixel(Display::WIDTH / 2 - 40,
+                                                Display::HEIGHT - 4);
+        TEST_ASSERT_EQUAL_MESSAGE(page.alarm && page.middleButtonText[0] != '\0',
+                                  button == Colors::stopFill, page.title);
+        alarms += page.alarm;
+    }
+    TEST_ASSERT_EQUAL(3, alarms);
 }
 
 // The code that a phone or computer asks for, with the widest digits.

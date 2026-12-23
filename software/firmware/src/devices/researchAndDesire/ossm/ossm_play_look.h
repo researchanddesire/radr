@@ -38,6 +38,8 @@ struct State {
     bool streaming = false;
     bool simplePenetration = false;
     bool warmUp = false;
+    // It looks for its end stops first, and enters the mode at speed 0.
+    bool homing = false;
 
     bool hasHat = false;  // an OSSM HAT, with a force limit
     bool paused = false;
@@ -60,13 +62,13 @@ inline ui::PlayLook look(const State &state) {
     if (!state.streaming) {
         look.knob = {.name = "Speed", .percent = wholePercent(settings.speed)};
     }
-    look.paused = state.paused;
+    look.paused = state.paused && !state.homing;
 
     const ossm_screen_label::Title title = ossm_screen_label::title(
         state.streaming, state.simplePenetration, state.warmUp, state.pattern);
     look.mode = title.mode;
-    look.name = title.name;
-    if (state.streaming) look.note = STREAMING_NOTE;
+    look.name = state.homing ? HOMING_NAME : title.name;
+    if (state.streaming && !state.homing) look.note = STREAMING_NOTE;
 
     RightSetting shown[ui::PlayLook::kMaxSettings];
     look.settingCount = ossm_screen_label::rightSettings(
@@ -92,9 +94,9 @@ inline ui::PlayLook look(const State &state) {
                               : wholePercent(settings.depth)};
 
     const main_menu::Middle middle =
-        state.streaming ? main_menu::Middle::Stop
-        : state.paused  ? main_menu::Middle::Resume
-                        : main_menu::Middle::Pause;
+        state.streaming || state.homing ? main_menu::Middle::Stop
+        : state.paused                  ? main_menu::Middle::Resume
+                                        : main_menu::Middle::Pause;
     look.footer = control_screen::footer(
         middle, state.still,
         state.hasPatterns && !state.streaming && !state.simplePenetration);

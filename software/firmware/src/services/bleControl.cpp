@@ -88,8 +88,8 @@ BleConsentAnswer checkBleControlConsent(const char *operation,
         opened = gate.open(lease, now);
     }
     if (!opened) return refuse("consent_required", kTryLater);
-    // Only the main menu (over a device only while that stands still),
-    // settings and the device list take this event, so the prompt never covers
+    // Only the main menu and settings (over a device only while that stands
+    // still) and the device list take this event, so the prompt never covers
     // a session or a job in progress.
     if (!stateMachine->process_event(ble_consent_requested{})) {
         Locked lock;

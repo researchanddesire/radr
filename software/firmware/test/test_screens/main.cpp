@@ -18,6 +18,7 @@ int main(int, char **) {
     RUN_TEST(test_update_failed_says_what_to_do_next);
     RUN_TEST(test_share_wifi_says_what_happened);
     RUN_TEST(test_wifi_setup_pages_fit_beside_the_code);
+    RUN_TEST(test_a_device_that_may_still_move_turns_the_page_red);
     RUN_TEST(test_the_code_for_a_phone_is_large);
     RUN_TEST(test_a_status_replaces_the_text_before_it);
     RUN_TEST(test_every_menu_item_shows_when_selected);
@@ -28,6 +29,7 @@ int main(int, char **) {
     RUN_TEST(test_main_menu_with_nothing_connected);
     RUN_TEST(test_main_menu_over_a_running_ossm);
     RUN_TEST(test_main_menu_after_a_mode);
+    RUN_TEST(test_a_menu_over_a_homing_ossm);
     RUN_TEST(test_machine_setup_asks_for_a_pause);
     RUN_TEST(test_main_menu_over_a_toy);
     RUN_TEST(test_pattern_list);
@@ -39,6 +41,7 @@ int main(int, char **) {
     RUN_TEST(test_simple_penetration_has_speed_and_stroke);
     RUN_TEST(test_streaming_has_the_force_limit_only);
     RUN_TEST(test_a_pause_shows_over_the_speed);
+    RUN_TEST(test_a_homing_shows_instead_of_the_mode);
     RUN_TEST(test_the_middle_button_says_whether_the_device_moves);
     RUN_TEST(test_a_toy_shows_its_strength);
     RUN_TEST(test_every_name_of_a_toy_fits);

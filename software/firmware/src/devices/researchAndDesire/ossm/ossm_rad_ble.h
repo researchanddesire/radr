@@ -11,12 +11,13 @@
 #include <vector>
 
 #include "ossm_rad_ble_logic.h"
+#include "ossm_stop.h"
 
 // RAD BLE v1 client for the OSSM. JSON requests go to the command
 // characteristic; replies arrive as indications on the response
 // characteristic. One request is in flight at a time and each call blocks
-// for at most ossm_rad_ble::kRequestTimeoutMs, so call it from a worker task,
-// never from the state machine or the BLE host task.
+// for at most its timeout, so never call it from the BLE host task, and from
+// the state machine only with a short one.
 //
 // The OSSM device owns this through a shared_ptr. Worker tasks keep their own
 // copy, so a disconnect that deletes the device cannot free it mid-request.
@@ -55,6 +56,28 @@ class OssmRadBle {
     // False when none was read on this connection.
     bool lastStateName(std::string &state, uint32_t &ageMs);
 
+    // --- Stopping (ossm_stop.h)
+
+    // Between the two, only the calling task gets through to the OSSM: what
+    // another one asks for fails at once, also when it was asked before.
+    void beginStop();
+    // `unhomed`: the OSSM homes again before it plays.
+    void endStop(bool unhomed);
+    // Its state and where it is, as short as readStateName(). An OSSM that
+    // does not report its position still reports its state.
+    ossm_stop::Look look(uint32_t timeoutMs);
+    // The speed it is set to, in percent. False when it did not say.
+    bool readSpeed(float &percent, uint32_t timeoutMs);
+    // Whether it has homed. False when it did not say.
+    bool readHomed(bool &homed, uint32_t timeoutMs);
+    // Ends any movement at once and leaves the OSSM un-homed. True when it
+    // took the command; what it does then is for look() to say.
+    bool emergencyStop(uint32_t timeoutMs);
+
+    // The OSSM homes, or is about to, on its way into the wanted mode. Known
+    // while the mode follower asks for its state.
+    bool isHoming() const { return following && homing; }
+
     bool readSetting(const char *path, ossm_rad_ble::SettingRead &out,
                      ossm_rad_ble::Reply &failure);
 
@@ -84,16 +107,32 @@ class OssmRadBle {
     // Writes a legacy text command ("go:strokeEngine") to the command
     // characteristic. False once the device is deleted.
     bool sendCommand(const std::string &text);
+    // Sends the request for `mode`, unless another one, or none, is wanted by
+    // now: once setWantedMode(nullptr) has returned, no request follows it.
+    bool requestWanted(const std::string &mode, const std::string &command);
+    // A mode request goes out now.
+    void noteModeRequest();
+    // How long ago that was; the largest number when there was none.
+    uint32_t sinceModeRequest();
 
     // At most one mode follower runs per connection.
     bool tryStartFollow();
     void endFollow();
+    // Ends the one that followed `mode`. False, and it goes on, when another
+    // mode is wanted by now.
+    bool endFollowOf(const std::string &mode);
 
   private:
+    void noteState(const std::string &state);
+
     SemaphoreHandle_t requestMutex = nullptr;
     SemaphoreHandle_t replySemaphore = nullptr;
-    // Guards pendingId, pendingReply, wanted and lastState.
+    // Guards pendingId, pendingReply, stopTask, wanted, lastState and
+    // modeRequestedAtMs.
     SemaphoreHandle_t stateMutex = nullptr;
+    // Held while the wanted mode changes and while a request for it goes out.
+    // Taken before stateMutex, never after it.
+    SemaphoreHandle_t modeMutex = nullptr;
 
     NimBLERemoteCharacteristic *commandCharacteristic = nullptr;
     NimBLERemoteCharacteristic *responseCharacteristic = nullptr;
@@ -102,10 +141,16 @@ class OssmRadBle {
     uint32_t nextId = 0;
     uint32_t pendingId = 0;
     ossm_rad_ble::Reply pendingReply;
+    TaskHandle_t stopTask = nullptr;  // the task between beginStop and endStop
 
     std::string wanted;               // guarded by stateMutex
     std::string lastState;            // guarded by stateMutex
     uint32_t lastStateAtMs = 0;       // millis() of the read; with lastState
+    bool modeRequested = false;       // guarded by stateMutex
+    uint32_t modeRequestedAtMs = 0;   // millis() of the last request
+    // What a stop left behind: the next mode request starts a homing.
+    std::atomic<bool> unhomed{false};
+    std::atomic<bool> homing{false};
     std::atomic<bool> following{false};
     std::atomic<ossm_rad_ble::MachineSettings> machineSettingsKnown{
         ossm_rad_ble::MachineSettings::Unknown};

@@ -87,7 +87,7 @@ constexpr const char *itemName(MenuItemE item) {
 // The pages that show a list.
 enum class Page : uint8_t {
     Main,          // main_menu: nothing connected
-    Connected,     // main_menu: a device is connected and stands still
+    Connected,     // main_menu: a connected device, which the menu stopped
     Playing,       // play_menu: the same list over a device that may run
     Patterns,      // device_menu: over a device that may run
     Settings,      // settings_menu
@@ -104,6 +104,13 @@ constexpr bool isMainMenu(Page page) {
 // speed, and the middle button pauses it.
 constexpr bool overDevice(Page page) {
     return page == Page::Playing || page == Page::Patterns;
+}
+
+// The device stopped before the page opened, but an OSSM that homes goes on:
+// cutting its homing short would only make it home again. The middle button
+// stops it for as long as it does.
+constexpr bool overHoming(Page page) {
+    return page == Page::Connected || page == Page::Settings;
 }
 
 // The heading of a list with one section.
@@ -157,16 +164,18 @@ bool hasSections(Page page, const Items &items) {
 constexpr long lastOption(int count) { return count > 0 ? count - 1 : 0; }
 
 // What the middle button does to the device under a page.
-enum class Middle : uint8_t { Pause, Resume, Stop };
+enum class Middle : uint8_t { None, Pause, Resume, Stop };
 
 constexpr const char *middleLabel(Middle middle) {
     switch (middle) {
+        case Middle::None:
+            return "";
         case Middle::Pause:
             return PAUSE_STRING;
         case Middle::Resume:
             return RESUME_STRING;
         case Middle::Stop:
-            return STREAMING_STOP_BUTTON;
+            return STOP_STRING;
     }
     return "";
 }
@@ -175,14 +184,15 @@ constexpr const char *middleLabel(Middle middle) {
 // one that may move.
 constexpr ui::Tone middleTone(Middle middle, bool still) {
     if (middle == Middle::Resume) return ui::Tone::Go;
-    return still ? ui::Tone::Plain : ui::Tone::Stop;
+    return still || middle == Middle::None ? ui::Tone::Plain : ui::Tone::Stop;
 }
 
 // What the middle button does to `under`, a device like the one in
 // devices/device.h.
 template <typename Under>
 Middle middleOver(const Under &under) {
-    if (under.isStreaming()) return Middle::Stop;
+    // Neither follows the knob, so a pause would not hold it.
+    if (under.isStreaming() || under.isHoming()) return Middle::Stop;
     return under.isPaused ? Middle::Resume : Middle::Pause;
 }
 
@@ -194,11 +204,10 @@ constexpr const char *standStillFirst(Middle middle) {
 
 // The labels of the buttons under a page. `select` is what the right one does
 // with the item the knob is on.
-constexpr ui::Footer footer(Page page, Middle middle = Middle::Pause,
+constexpr ui::Footer footer(Page page, Middle middle = Middle::None,
                             const char *select = SELECT_STRING) {
     if (page == Page::Devices) return {MENU_STRING, RETRY_STRING, select};
-    return {page == Page::Main ? "" : GO_BACK,
-            overDevice(page) ? middleLabel(middle) : "", select};
+    return {page == Page::Main ? "" : GO_BACK, middleLabel(middle), select};
 }
 
 }  // namespace main_menu

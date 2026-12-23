@@ -1,4 +1,5 @@
 #include "devices/researchAndDesire/ossm/ossm_state.h"
+#include "devices/stopResult.h"
 #include "events.hpp"
 #include "pages/deviceListView.h"
 #include "pages/linkPairing.h"
@@ -70,6 +71,14 @@ const auto isPaused = []() -> bool {
 const auto isStill = []() -> bool {
     return device != nullptr && device->isStill();
 };
+
+// The OSSM looks for its end stops, whatever the remote's own copy says.
+const auto isHoming = []() -> bool {
+    return device != nullptr && device->isHoming();
+};
+
+// The last stop ended with nothing moving (devices/stopResult.h).
+const auto hasStopped = []() -> bool { return standsStill(lastStop.result); };
 
 const auto hasMachineSettings = []() -> bool {
     return device != nullptr && device->hasMachineSettings();

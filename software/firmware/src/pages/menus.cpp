@@ -100,10 +100,11 @@ void drawMenuTask(void *) {
 
     // The page and its list stay the same for as long as this task runs.
     const Page openPage = activePage;
-    const main_menu::PageView<Items, Device> view = {
+    main_menu::PageView<Items, Device> view = {
         .page = openPage,
         .items = *activeMenu,
         .under = main_menu::overDevice(openPage) ? device : nullptr};
+    const Device *mayHome = main_menu::overHoming(openPage) ? device : nullptr;
     while (!isOpen(openPage) && !menuTaskExitRequested) vTaskDelay(1);
 
     ui::MenuPage page;
@@ -139,6 +140,7 @@ void drawMenuTask(void *) {
             standStillAsked = false;
         }
         const ui::Pressed pressed = heldButtons();
+        view.homing = mayHome != nullptr && mayHome->isHoming();
 
         // The first picture waits for the display as long as it takes: without
         // it the page would stay empty until something changes.

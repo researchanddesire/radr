@@ -21,11 +21,13 @@ struct FakeDevice {
     int speed = 45;
     bool isPaused = false;
     const char *knob = "Speed";
+    bool homes = false;
 
     bool isStreaming() const { return mode == OSSM_STREAMING; }
+    bool isHoming() const { return homes; }
     bool hasSpeedKnob() const { return !isStreaming(); }
     bool isStill() const {
-        return !isStreaming() && (isPaused || speed <= 0);
+        return !isStreaming() && !homes && (isPaused || speed <= 0);
     }
     bool isPlaying(const MenuItem &item) const {
         return item.id == DEVICE_MENU_ITEM ? item.metaIndex == pattern
@@ -129,6 +131,49 @@ void test_main_menu_after_a_mode() {
     TEST_ASSERT_TRUE(screen.wrote("Back"));
     TEST_ASSERT_FALSE(screen.wrote("playing"));
     TEST_ASSERT_FALSE(screen.wrote("Pause"));
+}
+
+// An OSSM that homes goes on under the menu: a red Stop for as long as it
+// does, over the running mode and after it.
+void test_a_menu_over_a_homing_ossm() {
+    const Items items = mainMenu(kEverything);
+    const Items settings = {{WIFI_SETTINGS, WIFI_SETTINGS_NAME},
+                            {UPDATE, UPDATE_NAME}};
+    const int x = Display::WIDTH / 2 - 40;  // beside the label
+    const int y = Display::HEIGHT - 4;
+    FakeDevice ossm;
+    ossm.speed = 0;
+    ossm.homes = true;
+
+    const View views[] = {{Page::Playing, items, &ossm},
+                          {Page::Patterns, items, &ossm},
+                          {Page::Connected, items, nullptr, true},
+                          {Page::Settings, settings, nullptr, true}};
+    const char *const names[] = {"page-homing-playing", "page-homing-patterns",
+                                 "page-homing-connected",
+                                 "page-homing-settings"};
+    for (int i = 0; i < 4; ++i) {
+        Screen screen;
+        draw(screen, views[i], 0, names[i]);
+        TEST_ASSERT_TRUE_MESSAGE(screen.wrote("Stop"), names[i]);
+        TEST_ASSERT_TRUE_MESSAGE(screen.wrote("Back"), names[i]);
+        TEST_ASSERT_FALSE_MESSAGE(screen.wrote("Pause"), names[i]);
+        TEST_ASSERT_EQUAL_HEX16(Colors::stopFill, screen.getPixel(x, y));
+    }
+    Screen marked;
+    draw(marked, views[0], 0, names[0]);
+    TEST_ASSERT_TRUE(marked.wrote("homing"));
+    TEST_ASSERT_FALSE(marked.wrote("playing"));
+
+    // Machine Setup waits for it, and asks for nothing once it has ended.
+    Screen asked;
+    draw(asked, views[2], 7, "page-homing-stop-first", SELECT_STRING, true);
+    TEST_ASSERT_TRUE(asked.wrote("Stop First"));
+    Screen ended;
+    draw(ended, {Page::Connected, items, nullptr}, 7, "page-homing-ended",
+         SELECT_STRING, true);
+    TEST_ASSERT_FALSE(ended.wrote("Pause First"));
+    TEST_ASSERT_FALSE(ended.wrote("Stop First"));
 }
 
 // Machine Setup picked while the OSSM moves: the middle button says what to do
@@ -242,6 +287,9 @@ void test_a_menu_page_follows_its_device() {
     ossm.speed = 0;
     step(0);
     ossm.isPaused = false;
+    ossm.homes = true;
+    step(0);
+    ossm.homes = false;
     step(9);  // the Remote section
     step(7);
     step(7, {.right = true}, true);
