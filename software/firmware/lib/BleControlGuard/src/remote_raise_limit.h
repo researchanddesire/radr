@@ -12,6 +12,13 @@ namespace raise_limit {
 constexpr int kMaxRaise = 10;
 constexpr uint32_t kRaiseIntervalMs = 200;
 
+// A pause holds against an app: a speed that it still sends must not move a
+// device whose screen says "Paused". Somebody resumes first, on the remote or
+// with state.resume. Speed 0 always goes out.
+constexpr bool heldByPause(bool paused, int speed) {
+    return paused && speed > 0;
+}
+
 struct Step {
     int value;     // what to apply
     bool limited;  // value differs from the request

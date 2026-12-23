@@ -12,6 +12,7 @@
 
 #include "ossm_rad_ble_logic.h"
 #include "ossm_stop.h"
+#include "ossm_wait.h"
 
 // RAD BLE v1 client for the OSSM. JSON requests go to the command
 // characteristic; replies arrive as indications on the response
@@ -55,6 +56,16 @@ class OssmRadBle {
     // The state name last read from the OSSM and how long ago that was.
     // False when none was read on this connection.
     bool lastStateName(std::string &state, uint32_t &ageMs);
+
+    // --- What it shows, as it says itself (ossm_wait.h)
+
+    // A status notification of the OSSM (BLE host task). `held`: the value
+    // read from the characteristic, on another task; a notification that came
+    // meanwhile is newer. Keeps the name of the state.
+    void onStatus(const char *json, size_t length, bool held = false);
+    // Why the OSSM does not play the wanted mode now. None while the mode
+    // follower asks for it, and while nothing is known.
+    WaitReason waitReason();
 
     // --- Stopping (ossm_stop.h)
 
@@ -127,7 +138,7 @@ class OssmRadBle {
 
     SemaphoreHandle_t requestMutex = nullptr;
     SemaphoreHandle_t replySemaphore = nullptr;
-    // Guards pendingId, pendingReply, stopTask, wanted, lastState and
+    // Guards pendingId, pendingReply, stopTask, wanted, lastState, shown and
     // modeRequestedAtMs.
     SemaphoreHandle_t stateMutex = nullptr;
     // Held while the wanted mode changes and while a request for it goes out.
@@ -146,6 +157,10 @@ class OssmRadBle {
     std::string wanted;               // guarded by stateMutex
     std::string lastState;            // guarded by stateMutex
     uint32_t lastStateAtMs = 0;       // millis() of the read; with lastState
+    // The state the OSSM named last, taken only on the BLE host task. A reply
+    // reaches lastState later, on the task that asked, and may be older then.
+    char shown[ossm_wait::kStateSize] = "";
+    bool played = false;  // it has played `wanted`; with shown
     bool modeRequested = false;       // guarded by stateMutex
     uint32_t modeRequestedAtMs = 0;   // millis() of the last request
     // What a stop left behind: the next mode request starts a homing.

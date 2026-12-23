@@ -260,6 +260,38 @@ namespace actions {
         };
     };
 
+    // The device does not play what the remote asked for. The page says why and
+    // what helps, and again when that has changed (devices/waitReason.h).
+    inline auto drawWaitPage = []() {
+        if (device == nullptr) {
+            fireStateMachineNoDeviceEvent();
+            return;
+        }
+        const WaitReason reason = device->waits.due();
+        device->waits.say(reason);
+        const bool homes = waitsInMenu(reason) && device->homesFirst();
+        setNotIdle("device_waits");
+        playBuzzerPattern(BuzzerPattern::DOUBLE_BEEP);
+        showTextPage(waitPage(reason, homes));
+    };
+
+    // It opens in place of a screen that drives the device. The left knob lets
+    // go of the device first: a step of it now is not for what plays next.
+    inline auto openWaitPage = []() {
+        stopLeftEncoderMonitoring();
+        stopPageTasks();
+        if (device != nullptr) device->onWaits();
+        drawWaitPage();
+    };
+
+    inline auto closeWaitPage = []() {
+        if (device != nullptr) device->waits.close();
+    };
+
+    inline auto playAgain = []() {
+        if (device != nullptr) device->playAgain();
+    };
+
     inline auto softPause = []() {
         if (device == nullptr) {
             return;

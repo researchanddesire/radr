@@ -126,6 +126,167 @@ const TextPage &stopPage(StopResult result, const TextPage &stopped,
     return stopLostPage;
 }
 
+// An OSSM that does not play what the remote asked for (waitPage). Stop is on
+// each of these pages: the OSSM may move in a mode, or on a page, that the
+// remote knows nothing about.
+const TextPage waitLeftPage = {
+    .title = "OSSM stopped",
+    .description =
+        "It went back to its own menu. Press Resume to start it again at speed "
+        "0.",
+    .leftButtonText = MENU_STRING,
+    .rightButtonText = RESUME_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitLeftUnhomedPage = {
+    .title = "OSSM stopped",
+    .description =
+        "It went back to its own menu. It has to home again before it plays.",
+    .leftButtonText = MENU_STRING,
+    .rightButtonText = START_HOMING_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitNotStartedPage = {
+    .title = "OSSM didn't start",
+    .description =
+        "It stayed in its own menu. Look at its screen, then try again.",
+    .leftButtonText = MENU_STRING,
+    .rightButtonText = RETRY_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitNotStartedUnhomedPage = {
+    .title = "OSSM didn't start",
+    .description =
+        "It stayed in its own menu. Look at its screen. It has to home before "
+        "it plays.",
+    .leftButtonText = MENU_STRING,
+    .rightButtonText = START_HOMING_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitReadyPage = {
+    .title = "OSSM is ready",
+    .description =
+        "It is back in its own menu. Press Resume to start it at speed 0.",
+    .leftButtonText = MENU_STRING,
+    .rightButtonText = RESUME_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitReadyUnhomedPage = {
+    .title = "OSSM is ready",
+    .description =
+        "It is back in its own menu. It has to home again before it plays.",
+    .leftButtonText = MENU_STRING,
+    .rightButtonText = START_HOMING_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitTooHotPage = {
+    .title = "Motor too hot",
+    .description =
+        "Your OSSM stopped to let its motor cool down. This page changes when "
+        "it is ready.",
+    .leftButtonText = MENU_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitBeltPage = {
+    .title = "Belt slipping",
+    .description =
+        "The belt skipped teeth while your OSSM homed. Check its tension. The "
+        "OSSM's screen shows how to test it.",
+    .leftButtonText = MENU_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitErrorPage = {
+    .title = "OSSM error",
+    .description =
+        "Your OSSM stopped. Its screen says what is wrong and what to do. Then "
+        "restart it.",
+    .leftButtonText = MENU_STRING,
+    .rightButtonText = "Restart",
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitSpeedKnobPage = {
+    .title = "Turn its knob to 0",
+    .description =
+        "The speed knob on your OSSM is turned up. Turn it down to 0 to begin.",
+    .leftButtonText = MENU_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitOtherModePage = {
+    .title = "Another mode is on",
+    .description =
+        "Your OSSM plays a mode that this remote did not start. Press Resume "
+        "to go back to yours at speed 0.",
+    .leftButtonText = MENU_STRING,
+    .rightButtonText = RESUME_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitOwnPagePage = {
+    .title = "Look at your OSSM",
+    .description =
+        "Its screen shows something that the remote can't show. Go on there, "
+        "or press Menu.",
+    .leftButtonText = MENU_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitHomesPage = {
+    .title = "OSSM is homing",
+    .description = "It looks for both ends of its rail. Press Stop to stop it.",
+    .leftButtonText = MENU_STRING,
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage waitPlaysPage = {
+    .title = "OSSM is playing",
+    .description =
+        "It was started without this remote. Press Controls to control it from "
+        "here.",
+    .leftButtonText = MENU_STRING,
+    .rightButtonText = "Controls",
+    .middleButtonText = STOP_STRING,
+};
+
+const TextPage &waitPage(WaitReason reason, bool homes) {
+    switch (reason) {
+        case WaitReason::Left:
+            return homes ? waitLeftUnhomedPage : waitLeftPage;
+        case WaitReason::NotStarted:
+            return homes ? waitNotStartedUnhomedPage : waitNotStartedPage;
+        case WaitReason::Ready:
+            return homes ? waitReadyUnhomedPage : waitReadyPage;
+        case WaitReason::TooHot:
+            return waitTooHotPage;
+        case WaitReason::BeltSlipped:
+            return waitBeltPage;
+        case WaitReason::Error:
+            return waitErrorPage;
+        case WaitReason::SpeedKnob:
+            return waitSpeedKnobPage;
+        case WaitReason::OtherMode:
+            return waitOtherModePage;
+        case WaitReason::Homes:
+            return waitHomesPage;
+        case WaitReason::PlaysAgain:
+            return waitPlaysPage;
+        case WaitReason::None:
+        case WaitReason::Restarts:
+        case WaitReason::OwnPage:
+            break;
+    }
+    return waitOwnPagePage;
+}
+
 const TextPage wifiConnectedPage = {.title = WIFI_CONNECTED_TITLE,
                                     .description = WIFI_CONNECTED_DESCRIPTION,
                                     .leftButtonText = GO_BACK};
@@ -521,5 +682,19 @@ const TextPage *const textPages[] = {
     &stopFailedPage,
     &stopNoAnswerPage,
     &stopLostPage,
+    &waitLeftPage,
+    &waitLeftUnhomedPage,
+    &waitNotStartedPage,
+    &waitNotStartedUnhomedPage,
+    &waitReadyPage,
+    &waitReadyUnhomedPage,
+    &waitTooHotPage,
+    &waitBeltPage,
+    &waitErrorPage,
+    &waitSpeedKnobPage,
+    &waitOtherModePage,
+    &waitOwnPagePage,
+    &waitHomesPage,
+    &waitPlaysPage,
 };
 const int textPageCount = sizeof(textPages) / sizeof(textPages[0]);

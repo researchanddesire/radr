@@ -54,10 +54,16 @@ inline bool isHoming(const std::string &state) {
 /// "update available" page a press starts the install. The two update
 /// result pages ("no update", "update failed") are the exception: a press
 /// there only goes back to the menu, which is where a mode is asked for.
+///
+/// The pages about a motor that cools down and about a belt that slipped are
+/// for the person at the OSSM (rad-app#3706). A press there would close them,
+/// or start the belt's test, before anybody has read them.
 inline bool neverPress(const std::string &state) {
     if (state == "update.idle" || state == "update.failed") return false;
     return startsWith(state, "error") || startsWith(state, "update") ||
-           startsWith(state, "restart");
+           startsWith(state, "restart") || startsWith(state, "coolDown") ||
+           startsWith(state, "beltSlipAlert") ||
+           startsWith(state, "beltTension");
 }
 
 /// True when an OSSM in `state` is in `mode`. Warm Up Mode ("warmUp") is
