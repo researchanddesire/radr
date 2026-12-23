@@ -295,6 +295,29 @@ uint32_t secondsOf(const char* value, uint32_t otherwise) {
     return seconds < 1 ? otherwise : static_cast<uint32_t>(std::min(seconds, 60L));
 }
 
+// Names as bench-cpu prints them.
+void hang(const char* text) {
+    char name[configMAX_TASK_NAME_LEN] = "";
+    unsigned ms = 0;
+    TaskHandle_t task = nullptr;
+    if (sscanf(text, "%15s %u", name, &ms) == 2 && ms >= 100 && ms <= 5000) {
+        if (const TaskListPtr list = readTasks()) {
+            for (UBaseType_t i = 0; i < list->count; ++i) {
+                if (strcmp(list->tasks[i].pcTaskName, name) == 0)
+                    task = list->tasks[i].xHandle;
+            }
+        }
+    }
+    if (task == nullptr || task == xTaskGetCurrentTaskHandle()) {
+        Serial.println("RADR_BENCH hang no_such_task");
+        return;
+    }
+    vTaskSuspend(task);
+    vTaskDelay(pdMS_TO_TICKS(ms));
+    vTaskResume(task);
+    Serial.printf("RADR_BENCH hang %s ms=%u\n", name, ms);
+}
+
 }  // namespace
 
 bool command(const char* text) {
@@ -306,6 +329,8 @@ bool command(const char* text) {
         page(which);
     } else if (const char* which = argument(text, "bench-button")) {
         button(which);
+    } else if (const char* task = argument(text, "bench-hang")) {
+        hang(task);
     } else if (argument(text, "bench-draw")) {
         fullScreens();
         playPage();
