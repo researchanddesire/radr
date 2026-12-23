@@ -145,7 +145,7 @@ void playPage(void *parameter) {
         look.pressed = heldButtons();
         look.leftShoulder = left.held();
         look.rightShoulder = right.held();
-        if (show(page, look, first)) coyote->screenAlive();
+        if (show(page, look, first)) coyote->screenAlive(tft.lastPassMs());
 
         vTaskDelayUntil(&lastPass, kPass);
     }

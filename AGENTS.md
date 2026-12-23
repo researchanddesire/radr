@@ -136,7 +136,7 @@ It puts current through a person. `software/firmware/src/devices/dglab/README.md
 
 - `RADR_COYOTE` stays off in every profile and every workflow: only a development build made by hand has it. `coyoteDevice.hpp` refuses to compile it without `VERSIONDEV`, and `software/scripts/check_bench_build.py` fails every build and the release when an image holds a trace of it. Switching it on for a release needs AJ's approval.
 - `estim::Safety` (`devices/dglab/estimSafety.h`) alone decides the strength, and only it makes an `estim::Output`, from which a command that sets a strength is built. Never add a second way. Its rules, the protocol, the link and the waveforms are the dashboard's, with its tests: change both together.
-- Every task that a person needs to stop the output reports to `Safety`, and the output stops 1.5 seconds after one of them went silent. `askToStop` never waits, from any task.
+- Every task that a person needs to stop the output reports to `Safety`, and the output stops 1.5 seconds after one of them went silent. `showFrame` has nothing to do while the page stays as it is, so the page asks it for a sign of life (`FrameDisplay::lastPassMs`). `askToStop` never waits, from any task.
 - The warning, Start and the maximums take the remote's own buttons and knobs. An app can only stop the output. Whatever leaves `estim_control` ends it.
 - Maximums begin at 0, and what cannot be read back exactly is 0.
 

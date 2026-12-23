@@ -76,9 +76,9 @@ class CoyoteDevice : public Device {
     void stop(estim::StopReason reason);
 
     // From the page's task, with every pass: it reads the knobs, and the
-    // screen shows what plays.
+    // screen showed what plays when showFrame last worked, `at`.
     void knobsAlive() { player.alive(estim::Task::Knobs, millis()); }
-    void screenAlive() { player.alive(estim::Task::Screen, millis()); }
+    void screenAlive(uint32_t at) { player.alive(estim::Task::Screen, at); }
     // A knob asks for a strength, in the run it was put to 0 for
     // (coyote::Status::run). False when the player was busy, or that run is
     // over: look at status() and ask again with the next pass.

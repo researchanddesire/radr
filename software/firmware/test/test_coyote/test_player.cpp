@@ -6,6 +6,7 @@
 #include "devices/dglab/coyotePlayer.h"
 #include "devices/dglab/coyoteStatus.h"
 #include "devices/dglab/estimLimits.h"
+#include "services/signOfLife.h"
 #include "suites.h"
 
 // One connection as the device class uses it: the rules and the link together,
@@ -245,6 +246,44 @@ void test_the_coyote_is_silent_1500_ms_after_a_task_hangs() {
     }
 }
 
+// The screen's task has nothing to do while the page stays as it is, so the
+// page asks it for a sign of life (FrameDisplay::lastPassMs).
+void test_a_screen_that_hangs_is_noticed_while_nothing_on_it_changes() {
+    FakeCoyote coyote;
+    coyote.play(40, 0);
+    SignOfLife life;
+    bool asked = false;
+    bool hangs = false;
+    // The page looks every 20 ms.
+    const auto run = [&](uint32_t from, uint32_t to) {
+        for (uint32_t now = from; now <= to; now += 20) {
+            if (asked && !hangs) {
+                asked = false;
+                life.passed(now);
+            }
+            coyote.player.alive(Task::Buttons, now);
+            coyote.player.alive(Task::Knobs, now);
+            coyote.player.alive(Task::Screen,
+                                life.last(now, [&asked] { asked = true; }));
+            if (now % Player::kFrameMs == 0) coyote.tick(now);
+        }
+    };
+    run(10020, 20000);
+    TEST_ASSERT_TRUE(coyote.strength == (Levels{40, 0}));
+
+    hangs = true;
+    run(20020, 21200);
+    TEST_ASSERT_TRUE(coyote.strength == (Levels{40, 0}));
+    run(21220, 21600);
+    expectSilent(coyote);
+    TEST_ASSERT_TRUE(coyote.player.safety().stopReason() ==
+                     StopReason::TaskSilent);
+
+    hangs = false;
+    run(21620, 30000);
+    expectSilent(coyote);  // nothing starts again by itself
+}
+
 // Start with a task that hangs already, or that was never there.
 void test_nothing_starts_while_a_task_is_missing() {
     // Long ago, also when the clock went over its end in between.
@@ -338,6 +377,7 @@ void playerSuite() {
     RUN_TEST(test_a_knob_from_before_a_new_start_asks_for_nothing);
     RUN_TEST(test_the_first_reason_for_a_stop_stays);
     RUN_TEST(test_the_coyote_is_silent_1500_ms_after_a_task_hangs);
+    RUN_TEST(test_a_screen_that_hangs_is_noticed_while_nothing_on_it_changes);
     RUN_TEST(test_nothing_starts_while_a_task_is_missing);
     RUN_TEST(test_a_sending_task_that_hung_comes_back_with_a_stop);
     RUN_TEST(test_a_lower_maximum_reaches_the_coyote_at_once);
