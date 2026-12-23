@@ -365,7 +365,7 @@ class OSSM : public Device {
         hasLeftEncoderChanged(true);
         settings.speed = 0;
         leftEncoder.setEncoderValue(0);
-        send("command", ossm_command::set(ossm_command::Setting::Speed, 0));
+        sendSetting(ossm_command::Setting::Speed, 0);
     }
 
     void onPause() override {
@@ -599,6 +599,33 @@ class OSSM : public Device {
     }
 
     // Helper functions.
+    // False when Bluetooth refused it; sendDue sends it again then.
+    bool sendSetting(ossm_command::Setting setting, int value) {
+        const bool sent = send("command", ossm_command::set(setting, value));
+        if (!sent) refused.add(setting);
+        return sent;
+    }
+
+    int valueOf(ossm_command::Setting setting) const {
+        using ossm_command::Setting;
+        using ossm_command::wholePercent;
+        switch (setting) {
+            case Setting::Speed:
+                return wholePercent(settings.speed);
+            case Setting::Stroke:
+                return wholePercent(settings.stroke);
+            case Setting::Depth:
+                return wholePercent(settings.depth);
+            case Setting::Sensation:
+                return wholePercent(settings.sensation);
+            case Setting::Pattern:
+                return static_cast<int>(settings.pattern);
+            case Setting::Force:
+                break;
+        }
+        return wholePercent(settings.force);
+    }
+
     // Each setter reads and clears its knob's moved flag on every call, and
     // sends only what ossm_command::shouldWriteSetting allows: a new whole
     // percent, or the same one turned against the knob's end stop (radr#134).
@@ -612,8 +639,7 @@ class OSSM : public Device {
             return true;
         }
         settings.speed = speed;
-        return send("command",
-                    ossm_command::set(ossm_command::Setting::Speed, speed));
+        return sendSetting(ossm_command::Setting::Speed, speed);
     }
 
     float getDepth() { return constrain(settings.depth, 0.0f, 100.0f); }
@@ -624,8 +650,7 @@ class OSSM : public Device {
             return true;
         }
         settings.depth = depth;
-        return send("command",
-                    ossm_command::set(ossm_command::Setting::Depth, depth));
+        return sendSetting(ossm_command::Setting::Depth, depth);
     }
 
     float getStroke() { return constrain(settings.stroke, 0.0f, 100.0f); }
@@ -636,8 +661,7 @@ class OSSM : public Device {
             return true;
         }
         settings.stroke = stroke;
-        return send("command",
-                    ossm_command::set(ossm_command::Setting::Stroke, stroke));
+        return sendSetting(ossm_command::Setting::Stroke, stroke);
     }
 
     bool setSensation(int sensation) {
@@ -646,8 +670,7 @@ class OSSM : public Device {
             return true;
         }
         settings.sensation = sensation;
-        return send("command",
-                    ossm_command::set(ossm_command::Setting::Sensation, sensation));
+        return sendSetting(ossm_command::Setting::Sensation, sensation);
     }
 
     // Force limit in percent; 100 is no limit. Only on the dial when the OSSM
@@ -658,8 +681,7 @@ class OSSM : public Device {
             return true;
         }
         settings.force = force;
-        return send("command",
-                    ossm_command::set(ossm_command::Setting::Force, force));
+        return sendSetting(ossm_command::Setting::Force, force);
     }
 
     // `pattern` is the OSSM's own number for it, as in `settings` and in the
@@ -671,8 +693,7 @@ class OSSM : public Device {
             return false;
         }
         settings.pattern = static_cast<StrokePatterns>(pattern);
-        return send("command", ossm_command::set(ossm_command::Setting::Pattern,
-                                                 pattern));
+        return sendSetting(ossm_command::Setting::Pattern, pattern);
     }
 
     // A pattern's name in the OSSM's list, null when it is not there.
@@ -775,6 +796,7 @@ class OSSM : public Device {
         const bool homes = isHoming();
         if (homes && !wasHoming) startOver();
         wasHoming = homes;
+        if (isConnected) ossm_command::sendAgain(*this, refused, millis());
     }
 
     // It stopped by itself, or waits on a page of its own (rad-app#3706). It
@@ -850,6 +872,7 @@ class OSSM : public Device {
     };
 
     std::atomic<uint32_t> pausedAt{0};
+    ossm_command::Refused refused;
     bool wasHoming = false;  // when sendDue last looked
 
     // The mode of the control screen, as the OSSM is asked for it.

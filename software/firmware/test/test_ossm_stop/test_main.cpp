@@ -606,14 +606,24 @@ void test_no_speed_goes_out_past_a_pause() {
     assertInOrder(
         bodyOf(ossm, "bool writeControlSetting(const String &name, int value)"),
         {"isHoming()", "\"speed\"", "ossm_speed::setFromApp("});
-    // Its definition, and SpeedLink's.
     const std::string source = bodyOf(ossm, "class OSSM : public Device");
-    int calls = 0;
-    for (size_t at = source.find("setSpeed("); at != std::string::npos;
-         at = source.find("setSpeed(", at + 1)) {
-        ++calls;
-    }
-    TEST_ASSERT_EQUAL(3, calls);
+    const auto count = [&source](const char *text) {
+        int found = 0;
+        for (size_t at = source.find(text); at != std::string::npos;
+             at = source.find(text, at + 1)) {
+            ++found;
+        }
+        return found;
+    };
+    TEST_ASSERT_EQUAL(3, count("setSpeed("));  // its definition, SpeedLink's two
+
+    // What Bluetooth refuses goes out again, so every setting is sent in one
+    // place.
+    TEST_ASSERT_EQUAL(1, count("ossm_command::set("));
+    assertInOrder(bodyOf(ossm, "bool sendSetting("),
+                  {"ossm_command::set(", "if (!sent) refused.add(setting)"});
+    assertInOrder(bodyOf(ossm, "void sendDue() override"),
+                  {"startOver()", "ossm_command::sendAgain("});
 }
 
 // The remote stops the mode, reads the state, leaves the mode and asks for the

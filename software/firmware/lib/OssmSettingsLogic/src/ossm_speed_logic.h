@@ -31,10 +31,11 @@ void turnKnob(Ossm &ossm, int speed) {
         return;
     }
     const bool sent = ossm.setSpeed(speed);
-    if (!paused && ossm.paused()) {
-        ossm.halt();
-    } else if (paused && sent && speed > 0) {
+    if (speed <= 0) return;
+    if (paused && sent) {
         ossm.resume();
+    } else if (ossm.paused()) {
+        ossm.halt();
     }
 }
 

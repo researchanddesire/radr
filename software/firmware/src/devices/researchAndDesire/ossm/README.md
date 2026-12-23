@@ -361,6 +361,13 @@ repeats the stop (`ossm_command::shouldWriteSetting`, native test
 `test/test_ossm_command_encoding`). The quarter steps between two detents do
 not send anything (radr#134).
 
+Bluetooth can refuse a message: when the OSSM is out of reach for a moment and
+a knob is turned meanwhile, the remote's queue is full after a few of them. The
+setting then goes out again until it is taken, one every 40 ms and the speed
+first, with the value it has by then (`ossm_command::sendAgain`, called from
+`sendDue`; native test `test/test_ossm_speed`). Otherwise a pause could get
+lost there while the speeds sent before it still arrive.
+
 ## RAD BLE Requests (Machine Settings)
 
 The remote's OSSM settings pages use RAD BLE v1 JSON on top of the command
