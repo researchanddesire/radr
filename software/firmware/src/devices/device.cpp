@@ -7,6 +7,7 @@
 #include "linkEnd.h"
 #include "pages/genericPages.h"
 #include "pages/menus.h"
+#include "services/benchButtons.h"
 #include "services/leds.h"
 #include "services/linkPairing.h"
 #include "state/remote.h"
@@ -538,6 +539,7 @@ bool Device::send(const std::string &command, const std::string &value) {
     if (it->second.encode) {
         encodedValue = it->second.encode(value);
     }
+    if (benchButtons::refuses(value)) return false;
     return pChr->writeValue(encodedValue);
 }
 

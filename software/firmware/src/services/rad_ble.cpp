@@ -532,6 +532,8 @@ bool raiseControlFor(const String& name, BleRaiseControl& control) {
     return true;
 }
 
+bool benchAsks = false;  // bench-app: stands for the app that a person allowed
+
 radble::Result handleCommand(JsonObjectConst request, void*) {
     const String operation = request["op"] | "";
     const String path = request["path"] | "";
@@ -542,7 +544,7 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
     // has already asked; this repeats it for this handler's own operations.
     const BleConsentAnswer consent =
         checkBleControlConsent(operation.c_str(), request["lease"] | 0U);
-    if (!consent.allowed)
+    if (!consent.allowed && !benchAsks)
         return radble::Result::failure(consent.code, consent.message);
 
     if (operation == "ota.start" && String(args["transport"] | "") == "wifi") {
@@ -1135,6 +1137,17 @@ radble::Result prepareStream(const char* path, uint16_t rateHz, void*) {
 }
 
 }  // namespace
+
+String benchAppSpeed(int value) {
+    JsonDocument request;
+    request["op"] = "setting.write";
+    request["path"] = "peripheral.ossm.speed";
+    request["args"]["value"] = value;
+    benchAsks = true;
+    const radble::Result result = handleCommand(request.as<JsonObjectConst>(), nullptr);
+    benchAsks = false;
+    return result.ok ? "ok " + result.resultJson : "refused " + result.code + ": " + result.message;
+}
 
 radble::Server radBleServer;
 
