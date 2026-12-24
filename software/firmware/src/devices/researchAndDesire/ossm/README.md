@@ -111,7 +111,7 @@ neither: the remote then reads `hat` as `false` and `force` as `100`
 
 - **UUID**: `522b443a-4f53-534d-0010-420badbabe69`
 - **Purpose**: Device identity and Wi-Fi credential sharing
-- **Read**: `MAC;chipModel;wifiConnected;md5;version;efuseMacHex`
+- **Read**: `MAC;chipModel;wifiConnected;md5;version;phase;detail;expiresIn`. The last three came with the OSSM's pairing window (its `docs/pairing.md` lists the phases); older firmware ends after the version
 - **Write**: `9;SSID;PASSWORD` shares Wi-Fi credentials with the OSSM. The RADR writes it
   only when the user presses Share Wi-Fi on a WiFi Required page (`shareWiFi`), never on
   connecting, and never logs the value. It writes it only to an OSSM that reports
