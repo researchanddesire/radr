@@ -65,8 +65,8 @@ inline bool isOrIsIn(const std::string &state, const std::string &name) {
 // has never heard of may move in it.
 inline Motion motionIn(const std::string &state) {
     if (ossm_mode_follow::isHoming(state)) return Motion::Homing;
-    // The test of its belt presses against an end stop. Once the belt has
-    // slipped there, go:menu makes the OSSM home, and a stop must not.
+    // The test of its belt presses against an end stop. go:menu is no way out:
+    // once the belt has slipped there, the OSSM may home on it.
     if (isOrIsIn(state, "beltTension")) return Motion::Homing;
     // Its menu, and the pages that open only from there. Everything that leads
     // to an error, to a hot motor's page or to the one about a slipped belt

@@ -157,11 +157,12 @@ const TextPage waitNotStartedPage = {
     .middleButtonText = STOP_STRING,
 };
 
+// Also right after connecting, and when somebody ended a homing.
 const TextPage waitNotStartedUnhomedPage = {
-    .title = "OSSM didn't start",
+    .title = "OSSM is not homed",
     .description =
-        "It stayed in its own menu. Look at its screen. It has to home before "
-        "it plays.",
+        "It has to home before it plays: it looks for both ends of its rail. "
+        "Clear its way, then press Start Homing.",
     .leftButtonText = MENU_STRING,
     .rightButtonText = START_HOMING_STRING,
     .middleButtonText = STOP_STRING,

@@ -63,11 +63,14 @@ const Known kStates[] = {
     {"coolDown", WaitReason::TooHot},
     {"coolDown.idle", WaitReason::TooHot},
     {"beltSlipAlert", WaitReason::BeltSlipped},
-    {"beltTension", WaitReason::BeltSlipped},
-    {"beltTension.idle", WaitReason::BeltSlipped},
     {"error", WaitReason::Error},
     {"error.idle", WaitReason::Error},
     {"error.help", WaitReason::Error},
+    // The test of its belt, and what it shows once the belt slipped there:
+    // only its own knob leads on.
+    {"beltTension", WaitReason::OwnPage},
+    {"beltTension.idle", WaitReason::OwnPage},
+    {"menu.beltSlipped", WaitReason::OwnPage},
     // Pages and tests that somebody opened at the OSSM.
     {"bleForget", WaitReason::OwnPage},
     {"bleForget.idle", WaitReason::OwnPage},
@@ -203,9 +206,14 @@ void test_nothing_is_said_without_a_mode_or_a_state() {
 // person are never pressed through.
 void test_no_page_for_the_person_is_ever_asked_through() {
     for (const Known &known : kStates) {
+        // A press in the belt's test, or after a slip in it, does something
+        // at the OSSM as well.
+        const std::string state = known.state;
         if (known.reason != WaitReason::TooHot &&
             known.reason != WaitReason::BeltSlipped &&
-            known.reason != WaitReason::Error) {
+            known.reason != WaitReason::Error &&
+            state.rfind("beltTension", 0) != 0 &&
+            state != "menu.beltSlipped") {
             continue;
         }
         TEST_ASSERT_TRUE_MESSAGE(ossm_mode_follow::neverPress(known.state),

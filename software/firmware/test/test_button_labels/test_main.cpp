@@ -546,12 +546,12 @@ void test_the_button_of_the_wait_page_helps() {
 // Each reason has a page of its own that says what helps. None is red: the
 // remote does not say that something moves that should not.
 void test_the_wait_pages_say_what_helps() {
-    std::set<std::string> titles;
+    std::set<std::string> titles[2];
     for (const WaitReason reason : waitReasons()) {
         for (const bool homes : {false, true}) {
             const TextPage &page = waitPage(reason, homes);
             const char *what = waitReasonName(reason);
-            titles.insert(page.title);
+            titles[homes].insert(page.title);
             TEST_ASSERT_FALSE_MESSAGE(page.alarm, what);
             TEST_ASSERT_EQUAL_STRING_MESSAGE("Menu", page.leftButtonText, what);
             TEST_ASSERT_EQUAL_STRING_MESSAGE("Stop", page.middleButtonText, what);
@@ -572,7 +572,8 @@ void test_the_wait_pages_say_what_helps() {
             }
         }
     }
-    TEST_ASSERT_EQUAL_MESSAGE(waitReasons().size(), titles.size(), "titles");
+    TEST_ASSERT_EQUAL_MESSAGE(waitReasons().size(), titles[0].size(), "titles");
+    TEST_ASSERT_EQUAL_MESSAGE(waitReasons().size(), titles[1].size(), "titles");
 }
 
 // The screen says "Paused" until somebody resumes: the speed of an app is

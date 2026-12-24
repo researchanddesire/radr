@@ -37,6 +37,8 @@ class SimulatedOssm {
     int homingMs = 6000;           // both passes together
     int idleMs = 0;                // it still starts up for this long
     std::function<bool(int question)> losesAnswer;
+    bool saysHomed = true;         // its firmware reports motion.homed
+    std::function<void()> meanwhile;  // runs every millisecond
     int linkBreaksAt = -1;
     bool beltSlipped = false;      // in the test of its belt
 
@@ -146,6 +148,13 @@ class SimulatedOssm {
         }
     }
 
+    // Somebody holds its own knob: it stops and forgets where it is.
+    void holdKnob() {
+        if (state.rfind("homing", 0) != 0 && !strokes()) return;
+        homed = false;
+        toMenu();
+    }
+
   private:
     struct Text {
         uint32_t at;
@@ -197,7 +206,7 @@ class SimulatedOssm {
                 }
             }
         } else if (command.rfind("go:", 0) == 0 &&
-                   state.rfind("menu", 0) == 0) {
+                   state.rfind("menu", 0) == 0 && state != "menu.beltSlipped") {
             enter(command.substr(3));
         }
     }
@@ -219,6 +228,7 @@ class SimulatedOssm {
 
     void step() {
         ++now_;
+        if (meanwhile) meanwhile();
         if (static_cast<int>(now_) == linkBreaksAt) linkUp = false;
         if (linkUp && (now_ + phase) % interval == 0) {
             std::vector<std::function<void()>> arrived;
