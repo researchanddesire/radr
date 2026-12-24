@@ -114,6 +114,12 @@ class VibratorDevice : public Device {
         return pClient != nullptr && pClient->isConnected();
     }
 
+    // Bluetooth has taken the strength that the screen shows.
+    bool wasSent() {
+        const Locked lock(mutex);
+        return strength.wasSent();
+    }
+
   private:
     // The knob's task, the buttons' task and the page that opens all set the
     // strength. They take turns, so nothing goes out after a stop.

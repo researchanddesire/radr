@@ -2,6 +2,8 @@
 
 #include "services/leftEncoderMonitor.h"
 
+void fireStateMachineMiddleButtonEvent();
+
 Machine machine;
 
 namespace {
@@ -60,8 +62,7 @@ void Device::onConnect() {
     speedUp_ = machine.turning;  // one that plays keeps its speed
     if (machine.state == Machine::State::Menu)
         machine.send(messageFor(playedMode_));
-    wanted_ = playedMode_;
-    follow();
+    want(playedMode_);
     isConnected = true;
 }
 
@@ -88,12 +89,14 @@ void Device::onStreamingStop() {
 }
 
 // Speed 0 is out. An OSSM is asked what it does and gets the stop that this
-// calls for (ossm_stop.h), so the answer is what it does. A toy has nothing to
-// report: Device::confirmStop.
+// calls for (ossm_stop.h), so the answer is what it does. A toy has stopped when
+// it says that it heard so (lovense/answers.h).
 StopResult Device::confirmStop() {
-    if (toy()) return StopResult::Stopped;
     wanted_ = Mode::None;
     if (!machine.linkUp) return StopResult::Lost;
+    if (toy()) {
+        return machine.inReach ? StopResult::Stopped : StopResult::NoAnswer;
+    }
     // One that streams is moved by another app, so speed 0 is not enough.
     if (!machine.inReach || machine.moves() ||
         machine.mode == Mode::Streaming) {
@@ -103,7 +106,8 @@ StopResult Device::confirmStop() {
     if (machine.moves()) machine.send(Message::EmergencyStop);
     homing_ = machine.homes();
     if (machine.moves()) return StopResult::Moves;
-    return machine.homed ? StopResult::Stopped : StopResult::Unhomed;
+    unhomed_ = !machine.homed;
+    return unhomed_ ? StopResult::Unhomed : StopResult::Stopped;
 }
 
 void Device::onRestart() {
@@ -142,8 +146,23 @@ void Device::requestMode(Mode mode) {
     if (!there && !(answers && machine.homes())) {
         machine.send(messageFor(mode));
     }
+    want(mode);
+}
+
+void Device::want(Mode mode) {
     wanted_ = mode;
+    if (unhomed_) startHoming();
     follow();
+}
+
+// An OSSM that homes resets its settings, and a pause that came before the
+// remote knew of the homing becomes a stop (OSSM::sendDue).
+void Device::startHoming() {
+    if (homing_) return;
+    homing_ = true;
+    speedUp_ = false;
+    if (isPaused) fireStateMachineMiddleButtonEvent();
+    isPaused = false;
 }
 
 void Device::follow() {
@@ -152,11 +171,8 @@ void Device::follow() {
         wanted_ != Mode::None) {
         machine.send(messageFor(wanted_));
     }
-    // An OSSM that homes resets its settings, and a pause ends with them.
-    if (machine.homes() && !homing_) {
-        speedUp_ = false;
-        isPaused = false;
-    }
+    if (machine.homes()) startHoming();
+    if (machine.state != Machine::State::Menu) unhomed_ = false;
     homing_ = machine.homes();
 }
 
@@ -175,7 +191,7 @@ std::string Device::key() const {
     std::string key;
     for (const bool flag :
          {isConnected, isPaused, connecting, contactLost, pairing,
-          reconnecting_, streaming_, homing_, speedUp_}) {
+          reconnecting_, streaming_, homing_, unhomed_, speedUp_}) {
         key += flag ? '1' : '0';
     }
     key += static_cast<char>('0' + static_cast<int>(playedMode_));

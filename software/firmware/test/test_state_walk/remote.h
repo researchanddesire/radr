@@ -1,12 +1,14 @@
 #pragma once
 
+// First: once Arduino.h is there, ArduinoJson wants more of it.
+#include "devices/researchAndDesire/ossm/ossm_state.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "ble_pairing_view.h"
 #include "devices/device.h"
-#include "devices/researchAndDesire/ossm/ossm_state.h"
 #include "freertos/FreeRTOS.h"
 #include "pages/mainMenuView.h"
 
@@ -70,7 +72,7 @@ struct Remote {
     OssmObservedState observed;
 
     // Events that the actions send once the current one is done.
-    enum class Later : uint8_t { NoDevice, ConnectionFailed };
+    enum class Later : uint8_t { NoDevice, ConnectionFailed, MiddleButton };
     std::vector<Later> later;
 
     // Everything above in one text, to tell situations apart.

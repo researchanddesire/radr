@@ -46,8 +46,11 @@ extern const TextPage streamingUnhomedPage;
 extern const TextPage stopFailedPage;
 extern const TextPage stopNoAnswerPage;
 extern const TextPage stopLostPage;
-// The one for `result`; the first two are the pages of the mode.
-const TextPage &stopPage(StopResult result, const TextPage &stopped,
+// The same for a toy, which has a button of its own to switch it off.
+extern const TextPage toyNoAnswerPage;
+extern const TextPage toyStopLostPage;
+// The one for `stop`; the other two are the pages of the mode.
+const TextPage &stopPage(const LastStop &stop, const TextPage &stopped,
                          const TextPage &unhomed);
 
 // Self-update result pages. Bluetooth is off by then, so both end in a
@@ -117,6 +120,10 @@ extern const TextPage ossmUnsupportedPage;
 // Updating the OSSM
 extern const TextPage ossmUpdateCheckPage;
 extern const TextPage ossmUpdateUpdatingPage;
+// The same when it takes longer than usual, and after the remote has stopped
+// waiting for it (ossm_update_wait.h).
+extern const TextPage ossmUpdateSlowPage;
+extern const TextPage ossmUpdateUnclearPage;
 extern const TextPage ossmUpdateNonePage;
 extern const TextPage ossmUpdateWifiPage;
 extern const TextPage ossmUpdateFailedPage;

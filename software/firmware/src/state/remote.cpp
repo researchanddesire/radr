@@ -72,6 +72,24 @@ void fireStateMachineOssmStateEvent() {
     }
 }
 
+void fireStateMachineMiddleButtonEvent() {
+    if (stateMachine) {
+        stateMachine->process_event(middle_button_pressed{});
+    }
+}
+
+void fireStateMachineOssmUpdateSlowEvent() {
+    if (stateMachine) {
+        stateMachine->process_event(ossm_update_slow_event{});
+    }
+}
+
+void fireStateMachineOssmUpdateSilentEvent() {
+    if (stateMachine) {
+        stateMachine->process_event(ossm_update_silent_event{});
+    }
+}
+
 void fireStateMachineOssmSettingsEvent() {
     if (stateMachine) {
         stateMachine->process_event(ossm_settings_event{});

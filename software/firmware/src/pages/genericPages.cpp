@@ -1,6 +1,7 @@
 #include "pages/genericPages.h"
 #include "utils/psramTask.h"
 
+#include <devices/device.h>
 #include <services/display.h>
 
 #include <atomic>
@@ -16,6 +17,14 @@ namespace {
 std::atomic<uint32_t> newestPage{0};
 std::atomic<uint32_t> drawnPage{0};
 
+// The page drawn last, under the display's lock. It is on the screen for as
+// long as no newer number was given out.
+struct Shown {
+    const TextPage *page = nullptr;
+    std::atomic<uint32_t> number{0};
+    std::atomic<bool> homes{false};  // what its labels say
+} shown;
+
 struct PageJob {
     const TextPage &page;
     const String status;
@@ -27,7 +36,10 @@ void drawPage(const PageJob &job) {
     // Under the display's lock: a page cleared after this look is cleared
     // after the drawing too.
     if (newestPage == job.number) {
-        ui::textPage(tft, job.page, job.status.c_str());
+        shown.homes = Device::currentHomes();
+        ui::textPage(tft, job.page, job.status.c_str(), shown.homes);
+        shown.page = &job.page;
+        shown.number = job.number;
         drawnPage = job.number;
         tft.endPage();
     }
@@ -57,6 +69,22 @@ void showTextPage(const TextPage &page, const String &status) {
 }
 
 void leaveTextPage() { drawnPage = ++newestPage; }
+
+void serviceTextPage() {
+    const auto isOnScreen = [] {
+        return shown.number != 0 && shown.number == newestPage;
+    };
+    if (!isOnScreen()) return;
+    const bool homes = Device::currentHomes();
+    if (homes == shown.homes) return;
+    // Another task draws: the next pass comes in 10 ms.
+    if (xSemaphoreTake(displayMutex, 0) != pdTRUE) return;
+    if (isOnScreen()) {
+        ui::textPageButtons(tft, *shown.page, homes);
+        shown.homes = homes;
+    }
+    xSemaphoreGive(displayMutex);
+}
 
 bool waitTextPage(uint32_t waitMs) {
     const uint32_t start = millis();

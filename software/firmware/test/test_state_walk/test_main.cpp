@@ -35,6 +35,12 @@ static std::string stateName() {
 }
 
 void fireStateMachineDoneEvent() { table().process_event(done{}); }
+void fireStateMachineOssmUpdateSlowEvent() {
+    table().process_event(ossm_update_slow_event{});
+}
+void fireStateMachineOssmUpdateSilentEvent() {
+    table().process_event(ossm_update_silent_event{});
+}
 
 // ---- Situations ------------------------------------------------------------
 
@@ -108,6 +114,8 @@ static void settle() {
         remote.later.erase(remote.later.begin());
         if (next == Remote::Later::NoDevice) {
             send(disconnected_event{});
+        } else if (next == Remote::Later::MiddleButton) {
+            send(middle_button_pressed{});
         } else {
             send(connected_error_event{});
         }
@@ -173,6 +181,12 @@ static std::string rowName(MenuItemE row) {
     }
 }
 
+static void pressLeft(bool byHand) {
+    left_button_pressed event;
+    event.byHand = byHand;
+    send(event);
+}
+
 static void pressRight(MenuItemE row, bool byHand) {
     remote.selected = row;
     right_button_pressed event;
@@ -190,7 +204,9 @@ static void addButtons(Steps &steps) {
                          },
                          Step::Kind::Hand});
     };
-    byHand("press the left button", [] { send(left_button_pressed{}); });
+    byHand("press the left button", [] { pressLeft(true); });
+    steps.push_back({"an app presses the left button",
+                     [] { pressLeft(false); }, Step::Kind::App});
     byHand("press the middle button", [] { send(middle_button_pressed{}); });
     byHand("hold the middle button",
            [] { send(middle_button_long_pressed{}); });
@@ -362,6 +378,7 @@ static void addMachine(Steps &steps) {
     // Its pairing with the dashboard, or its update.
     if (remote.job == Remote::Job::None || !machine.linkUp) return;
     const auto addReport = [&steps](const OssmStateInfo &info) {
+        if (machine.homes()) return;  // that is what it reports then
         steps.push_back({"the OSSM reports " + info.state, [info] {
                              remote.observed = {.info = info, .valid = true};
                              send(ossm_state_event{});
@@ -416,6 +433,12 @@ static void addSettingsRead(Steps &steps, const std::string &state) {
 static void addRemote(Steps &steps) {
     if (remote.timer != nullptr) {
         steps.push_back({"the wait is over", [] { endTimer(); }});
+    }
+    if (stateName() == "ossm_update_updating" && machine.linkUp) {
+        steps.push_back({"the update takes longer than usual",
+                         [] { fireStateMachineOssmUpdateSlowEvent(); }});
+        steps.push_back({"the OSSM says nothing about its update any more",
+                         [] { fireStateMachineOssmUpdateSilentEvent(); }});
     }
     if (remote.portal) {
         steps.push_back({"the remote gets Wi-Fi", [] {
@@ -522,8 +545,11 @@ constexpr char kNoKnob[] = "the page shows a speed that the knob cannot turn";
 constexpr char kPaused[] = "it moves while the remote says paused";
 constexpr char kNoExit[] = "no button leads back to the main menu";
 constexpr char kAppDid[] = "an app did what only a hand may do";
+constexpr char kAppHomes[] =
+    "an app goes on after a stop that left the OSSM unhomed";
 constexpr char kLate[] = "a read of the settings that ends late moves the page";
 constexpr char kClosedList[] = "the list on the screen is closed";
+constexpr char kDeaf[] = "a stop is over and the buttons still wait for it";
 
 static bool showsDevice() {
     return remote.screen == Screen::Controls ||
@@ -545,38 +571,22 @@ static bool saysStopped() {
     return false;
 }
 
-static void left() { send(left_button_pressed{}); }
 static void middle() { send(middle_button_pressed{}); }
 static void holdMiddle() { send(middle_button_long_pressed{}); }
 
+// Holding the middle button always does, and pressing it does as well while the
+// OSSM homes: it takes no pause then.
 static bool canBeStopped() {
     const Situation now = here();
     const auto standsStillAfter = [&now](void (*press)()) {
-        const Situation before = here();
         press();
         settle();
         const bool still = !machine.moves();
-        returnTo(before);
+        returnTo(now);
         return still;
     };
-    // A homing goes on under the pages without a Stop of their own. Back leads
-    // from each of them to a menu that has it.
-    bool can = false;
-    for (int backs = 0; !can && backs < (machine.homes() ? 5 : 1); ++backs) {
-        if (backs > 0) {
-            left();
-            settle();
-        }
-        can = standsStillAfter(middle) || standsStillAfter(holdMiddle);
-    }
-    returnTo(now);
-    return can;
-}
-
-// The OSSM is about to restart, which ends whatever it does.
-static bool restartsNext(const std::string &state) {
-    return state == "ossm_settings_saving" || state == "ossm_restarting" ||
-           state == "ossm_update_updating";
+    return standsStillAfter(holdMiddle) &&
+           (!machine.homes() || standsStillAfter(middle));
 }
 
 static void checkSituation(int index) {
@@ -587,11 +597,12 @@ static void checkSituation(int index) {
     checkHere(kNoDevice, !showsDevice() || device != nullptr, index);
     checkHere(kLostLink, !there || machine.linkUp, index);
     checkHere(kClosedList, !showsClosedList(), index);
+    checkHere(kDeaf, stopTurn.now() % 2 == 0, index);
     if (!there || !machine.linkUp || !machine.inReach) return;
     checkHere(kNoKnob, !showsDevice() || !device->hasSpeedKnob() || remote.knob,
               index);
     checkHere(kPaused, !device->isPaused || !machine.turning, index);
-    if (machine.moves() && !machine.refusesStop && !restartsNext(state)) {
+    if (machine.moves() && !machine.refusesStop) {
         checkHere(kNoStop, canBeStopped(), index);
     }
 }
@@ -609,6 +620,13 @@ static void checkAfter(const Step &step, const Machine &before, int from) {
     }
     if (step.kind == Step::Kind::App) {
         checkStep(kAppDid, !remote.didByHandOnly, from, step);
+        const Visited &place = visited[from];
+        if (endsWith(place.state, "_stop") &&
+            place.situation.lastStop.result == StopResult::Unhomed) {
+            checkStep(kAppHomes,
+                      device == nullptr || stateName() == place.state, from,
+                      step);
+        }
     }
     if (step.kind == Step::Kind::Late) {
         checkStep(kLate, stateName() == visited[from].state, from, step);
@@ -738,8 +756,10 @@ void test_the_knob_works_where_its_speed_shows() { holds(kNoKnob); }
 void test_nothing_moves_while_the_remote_says_paused() { holds(kPaused); }
 void test_every_page_has_a_way_out() { holds(kNoExit); }
 void test_an_app_does_nothing_that_needs_a_hand() { holds(kAppDid); }
+void test_an_app_starts_no_homing_after_a_stop() { holds(kAppHomes); }
 void test_a_late_read_moves_no_page() { holds(kLate); }
 void test_every_list_answers_the_knob() { holds(kClosedList); }
+void test_the_buttons_count_again_after_every_stop() { holds(kDeaf); }
 
 template <typename State>
 static std::string nameOf(State state) {
@@ -756,7 +776,7 @@ static std::set<std::string> namesOf(sml::aux::type_list<States...>) {
 // A page that the walk does not reach is not checked. A new one needs a step
 // that leads to it.
 void test_the_walk_reaches_every_page() {
-    std::set<std::string> seen = {"", "init",
+    std::set<std::string> seen = {"", "init", "stop_homing",
                                   // After "update", where the walk ends.
                                   "update.filesystem", "update.software",
                                   "update.uptodate", "update.failed",
@@ -786,7 +806,9 @@ int main() {
     RUN_TEST(test_nothing_moves_while_the_remote_says_paused);
     RUN_TEST(test_every_page_has_a_way_out);
     RUN_TEST(test_an_app_does_nothing_that_needs_a_hand);
+    RUN_TEST(test_an_app_starts_no_homing_after_a_stop);
     RUN_TEST(test_a_late_read_moves_no_page);
     RUN_TEST(test_every_list_answers_the_knob);
+    RUN_TEST(test_the_buttons_count_again_after_every_stop);
     return UNITY_END();
 }

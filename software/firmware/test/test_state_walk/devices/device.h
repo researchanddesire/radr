@@ -13,6 +13,7 @@
 #include "devices/machine.h"
 #include "devices/stopResult.h"
 #include "pages/TextPages.h"
+#include "pages/mainMenuView.h"
 
 class Device;
 extern Device *device;
@@ -62,6 +63,9 @@ class Device {
 
     // What the remote believes about it.
     bool toy() const { return machine.toy; }
+    main_menu::Features menuFeatures() const {
+        return {.ossm = !toy(), .warmUp = !toy(), .machineSetup = !toy()};
+    }
     bool isStill() const;
     bool isHoming() const { return homing_; }
     bool isInMode() const { return toy() || wanted_ != Mode::None; }
@@ -83,10 +87,13 @@ class Device {
 
   private:
     void requestMode(Mode mode);
+    void want(Mode mode);
+    void startHoming();
 
     bool reconnecting_ = false;
     bool streaming_ = false;
-    bool homing_ = false;
+    bool homing_ = false;   // or it is about to
+    bool unhomed_ = false;  // the last stop left it so
     bool speedUp_ = false;  // the remote's copy of the speed is above 0
     Mode playedMode_ = Mode::StrokeEngine;
     Mode wanted_ = Mode::None;

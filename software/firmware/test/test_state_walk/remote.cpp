@@ -68,10 +68,9 @@ static void openMenu(main_menu::Page page, std::vector<MenuItemE> rows) {
 }
 
 void openMainMenu(main_menu::Page page) {
-    const bool ossm =
-        device != nullptr && device->isConnected && !device->toy();
-    const main_menu::Features features = {
-        .ossm = ossm, .warmUp = ossm, .machineSetup = ossm};
+    const bool there = device != nullptr && device->isConnected;
+    const main_menu::Features features =
+        there ? device->menuFeatures() : main_menu::Features();
     std::vector<MenuItemE> rows;
     for (const MenuItemE item : main_menu::kItems) {
         if (main_menu::lists(item, features)) rows.push_back(item);
@@ -287,6 +286,8 @@ void playBuzzerPattern(BuzzerPattern) {}
 
 struct Timer {
     std::string name;
+    bool again;
+    void *id;
     TimerCallbackFunction_t callback;
 };
 static std::vector<Timer> timers = [] {
@@ -295,21 +296,22 @@ static std::vector<Timer> timers = [] {
     return all;
 }();
 
-TimerHandle_t xTimerCreate(const char *name, uint32_t, BaseType_t, void *,
-                           TimerCallbackFunction_t callback) {
+TimerHandle_t xTimerCreate(const char *name, uint32_t, BaseType_t again,
+                           void *id, TimerCallbackFunction_t callback) {
     for (Timer &timer : timers) {
         if (timer.name == name) return &timer;
     }
-    timers.push_back({name, callback});
+    timers.push_back({name, again == pdTRUE, id, callback});
     return &timers.back();
 }
+void *pvTimerGetTimerID(TimerHandle_t timer) { return timer->id; }
 void xTimerStart(TimerHandle_t timer, uint32_t) { remote.timer = timer; }
 void xTimerDelete(TimerHandle_t timer, uint32_t) {
     if (remote.timer == timer) remote.timer = nullptr;
 }
 void endTimer() {
     const TimerHandle_t ended = remote.timer;
-    remote.timer = nullptr;
+    if (!ended->again) remote.timer = nullptr;
     ended->callback(ended);
 }
 
@@ -320,6 +322,9 @@ void fireStateMachineNoDeviceEvent() {
 }
 void fireStateMachineConnectedErrorEvent() {
     remote.later.push_back(Remote::Later::ConnectionFailed);
+}
+void fireStateMachineMiddleButtonEvent() {
+    remote.later.push_back(Remote::Later::MiddleButton);
 }
 void fireStateMachineTaskFailedEvent() {
 }  // createInternalTask never fails here
