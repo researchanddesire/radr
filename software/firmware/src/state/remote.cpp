@@ -90,6 +90,12 @@ void fireStateMachineOssmBusyEvent() {
     }
 }
 
+void fireStateMachineOssmPageLeftEvent() {
+    if (stateMachine) {
+        stateMachine->process_event(ossm_page_left_event{});
+    }
+}
+
 void fireStateMachineOssmLinkLostEvent() {
     if (stateMachine) {
         stateMachine->process_event(disconnected_event{});

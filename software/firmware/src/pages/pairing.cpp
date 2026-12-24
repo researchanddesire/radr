@@ -19,6 +19,7 @@ void fireStateMachineOssmNoWifiEvent();
 void fireStateMachineOssmUnsupportedEvent();
 void fireStateMachineOssmBusyEvent();
 void fireStateMachineOssmLinkLostEvent();
+void fireStateMachineOssmPageLeftEvent();
 void fireStateMachineTaskFailedEvent();
 #include "utils/psramTask.h"
 
@@ -62,9 +63,6 @@ const TextPage ossmUnsupportedPage = {
 
 static const char *PAIRING_TAG = "PAIRING";
 
-// How long the OSSM gets to enter its pairing flow after go:pairing before
-// we assume its firmware does not know the command.
-static constexpr uint32_t OSSM_RESPONSE_TIMEOUT_MS = 10000;
 static constexpr uint32_t OSSM_POLL_INTERVAL_MS = 400;
 
 static void drawPairingCodeScreen(const String &pairingCode) {
@@ -153,44 +151,33 @@ static std::string readOssmPairingInfo() {
 }
 
 // Follows the OSSM's state characteristic by polling while this page's
-// follow generation is current and the OSSM stays connected. The first
-// OSSM_RESPONSE_TIMEOUT_MS decide whether the OSSM entered the requested flow
-// (state prefix). If it never does, its firmware predates the command; or, when
-// it knows the command, somebody has started something on it in this moment.
+// follow generation is current and the OSSM stays connected. An OSSM that never
+// opens its pairing page has firmware from before the command; or, when it
+// knows the command, somebody has started something on it in this moment.
 // `answer` holds back what the state still says about the window before.
-static const char *const TERMINAL_STATES[] = {"pairing.failed", "pairing.success", "pairing.success.idle"};
-
-static void followOssmFlow(const char *prefix, bool knowsCommand, OssmNewAnswer &answer) {
+static void followOssmPairing(bool knowsCommand, OssmNewAnswer &answer) {
     const uint32_t generation = ossmFollowGeneration();
     const uint32_t askedMs = millis();
-    const uint32_t responseDeadline = askedMs + OSSM_RESPONSE_TIMEOUT_MS;
-    bool entered = false;
+    OssmPairingFollow follow;
     while (ossmFollowGeneration() == generation && device != nullptr &&
            device->isConnected) {
         const std::string json = device->readRawState();
-        if (!json.empty() && answer.isIn(json, millis() - askedMs)) {
+        const uint32_t sinceMs = millis() - askedMs;
+        if (!json.empty() && answer.isIn(json, sinceMs)) {
             ingestOssmStateJson(json.c_str(), json.size());
         }
-        {
-            const OssmObservedState observed = getOssmObservedState();
-            if (observed.valid) {
-                for (const char *terminal : TERMINAL_STATES) {
-                    if (observed.info.state == terminal) return;
-                }
-            }
-        }
-        if (!entered) {
-            const OssmObservedState observed = getOssmObservedState();
-            if (observed.valid && ossmStateStartsWith(observed.info.state, prefix)) {
-                entered = true;
-            } else if ((int32_t)(responseDeadline - millis()) <= 0) {
+        const OssmObservedState observed = getOssmObservedState();
+        switch (follow.next(observed.valid ? observed.info.state : std::string(), sinceMs)) {
+            case OssmPairingFollow::Step::GoOn: break;
+            case OssmPairingFollow::Step::Over: return;
+            case OssmPairingFollow::Step::Left: fireStateMachineOssmPageLeftEvent(); return;
+            case OssmPairingFollow::Step::NoAnswer:
                 if (knowsCommand) {
                     fireStateMachineOssmBusyEvent();
                 } else {
                     fireStateMachineOssmUnsupportedEvent();
                 }
                 return;
-            }
         }
         vTaskDelay(pdMS_TO_TICKS(OSSM_POLL_INTERVAL_MS));
     }
@@ -238,7 +225,7 @@ static void ossmPairingTaskSteps() {
     if (device == nullptr) return;
     OssmNewAnswer answer(pairingInfoHasOpenWindow(pairingInfo) ? "" : device->readRawState());
     device->onPairing();
-    followOssmFlow("pairing", pairingInfoHasPhase(pairingInfo), answer);
+    followOssmPairing(pairingInfoHasPhase(pairingInfo), answer);
 }
 
 static void ossmPairingTask(void *) {

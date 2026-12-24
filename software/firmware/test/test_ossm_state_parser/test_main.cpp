@@ -250,6 +250,68 @@ void test_with_nothing_to_mistake_every_answer_counts() {
     TEST_ASSERT_FALSE(answer.isIn(R"({"state":"pairing.idle","isPaired":true})", 430));
 }
 
+// ─── Following the OSSM's pairing page ─────────────────────
+
+void test_a_pairing_is_followed_to_its_end() {
+    using Step = OssmPairingFollow::Step;
+    for (const char *end : {"pairing.failed", "pairing.success", "pairing.success.idle"}) {
+        OssmPairingFollow follow;
+        TEST_ASSERT_TRUE(follow.next("menu.idle", 0) == Step::GoOn);  // not asked yet
+        TEST_ASSERT_TRUE(follow.next("pairing", 400) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next("pairing.idle", 800) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next("pairing.idle", 290000) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next(end, 290400) == Step::Over);
+    }
+}
+
+void test_an_ossm_that_never_opens_its_page_gives_no_answer() {
+    using Step = OssmPairingFollow::Step;
+    OssmPairingFollow follow;
+    TEST_ASSERT_TRUE(follow.next("", 0) == Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("menu.idle", 400) == Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("menu.idle", OssmPairingFollow::LONGEST_SILENCE_MS - 1) ==
+                     Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("menu.idle", OssmPairingFollow::LONGEST_SILENCE_MS) ==
+                     Step::NoAnswer);
+}
+
+// The code was on both screens, and somebody pressed the OSSM's own knob.
+void test_a_pairing_ended_on_the_ossm_ends_on_the_remote() {
+    using Step = OssmPairingFollow::Step;
+    for (const char *page : {"pairing", "pairing.idle"}) {
+        OssmPairingFollow follow;
+        follow.next(page, 400);
+        TEST_ASSERT_TRUE(follow.next("menu.idle", 800) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next("menu.idle", 1200) == Step::Left);
+    }
+}
+
+// Older firmware leaves an open page for the menu before it opens it anew.
+void test_passing_through_the_menu_ends_nothing() {
+    using Step = OssmPairingFollow::Step;
+    OssmPairingFollow follow;
+    follow.next("pairing", 0);
+    TEST_ASSERT_TRUE(follow.next("menu", 400) == Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("pairing", 800) == Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("menu", 1200) == Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("pairing.idle", 1600) == Step::GoOn);
+}
+
+// An app has started a mode from the pairing page: the remote's main menu
+// would send the OSSM to its menu and stop it.
+void test_whatever_the_ossm_does_instead_is_not_stopped() {
+    using Step = OssmPairingFollow::Step;
+    OssmPairingFollow follow;
+    follow.next("pairing.idle", 400);
+    for (const char *other : {"homing", "homing.forward", "strokeEngine.idle", "update.checking"}) {
+        TEST_ASSERT_TRUE(follow.next(other, 800) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next(other, 1200) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next(other, 1600) == Step::GoOn);
+    }
+    follow.next("menu.idle", 60000);
+    TEST_ASSERT_TRUE(follow.next("menu.idle", 60400) == Step::Left);
+}
+
 void test_rejects_truncated_state() {
     const char *full = R"({"state":"strokeEngine.idle","speed":10,"error":"wifi"})";
     OssmStateInfo info;
@@ -572,6 +634,11 @@ int main() {
     RUN_TEST(test_the_end_of_the_window_before_does_not_count);
     RUN_TEST(test_the_same_failure_again_counts_after_a_while);
     RUN_TEST(test_with_nothing_to_mistake_every_answer_counts);
+    RUN_TEST(test_a_pairing_is_followed_to_its_end);
+    RUN_TEST(test_an_ossm_that_never_opens_its_page_gives_no_answer);
+    RUN_TEST(test_a_pairing_ended_on_the_ossm_ends_on_the_remote);
+    RUN_TEST(test_passing_through_the_menu_ends_nothing);
+    RUN_TEST(test_whatever_the_ossm_does_instead_is_not_stopped);
     RUN_TEST(test_rejects_truncated_state);
     RUN_TEST(test_rejects_wrong_types);
     RUN_TEST(test_parses_unterminated_buffer_by_length);

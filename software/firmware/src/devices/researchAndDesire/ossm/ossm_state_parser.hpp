@@ -238,6 +238,41 @@ class OssmPairingWait {
     int failedReads_ = 0;
 };
 
+// The remote follows the OSSM through its pairing page, by the name of its
+// state, from the request to the end.
+class OssmPairingFollow {
+   public:
+    // How long the OSSM gets to open its pairing page.
+    static constexpr uint32_t LONGEST_SILENCE_MS = 10000;
+    // It passes through its menu when it opens the page anew, so one look at
+    // the menu does not mean that somebody has left the page.
+    static constexpr int LOOKS_AT_MENU = 2;
+
+    enum class Step {
+        GoOn,      // look again in a moment
+        Over,      // paired, or failed with a reason
+        Left,      // somebody has gone back to the menu on the OSSM itself
+        NoAnswer,  // it never opened the page
+    };
+
+    // `state`: empty as long as none is known.
+    Step next(const std::string &state, uint32_t sinceRequestMs) {
+        if (state == "pairing.failed" || ossmStateStartsWith(state, "pairing.success")) {
+            return Step::Over;
+        }
+        if (ossmStateStartsWith(state, "pairing")) opened_ = true;
+        if (!opened_) return sinceRequestMs < LONGEST_SILENCE_MS ? Step::GoOn : Step::NoAnswer;
+        // Only for the menu: leaving the page here sends the OSSM to its menu,
+        // and that would stop whatever else it has begun meanwhile.
+        looksAtMenu_ = ossmStateStartsWith(state, "menu") ? looksAtMenu_ + 1 : 0;
+        return looksAtMenu_ < LOOKS_AT_MENU ? Step::GoOn : Step::Left;
+    }
+
+   private:
+    bool opened_ = false;
+    int looksAtMenu_ = 0;
+};
+
 // The OSSM's state keeps how its last pairing window ended: a code, an error,
 // or that it is paired. It still says so for a moment after the next one was
 // asked for: the OSSM renews the state it lets us read four times a second, and

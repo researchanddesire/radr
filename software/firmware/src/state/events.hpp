@@ -91,6 +91,10 @@ struct ossm_unsupported_event : public base_event {};
 // an error.
 struct ossm_busy_event : public base_event {};
 
+// Somebody has left the OSSM's pairing page on the OSSM itself: it is back in
+// its menu.
+struct ossm_page_left_event : public base_event {};
+
 // A task the state machine needs could not be created (out of memory).
 struct task_failed_event : public base_event {};
 
