@@ -9,7 +9,7 @@ Technical documentation for developers adding new BLE devices to the remote.
   - **LKBX**: Pending
   - **DTT**: Pending
 - **Lovense**
-  - **Domi 2**: Pending
+  - Toys that vibrate (`src/devices/lovense/LovenseDevice.hpp`). Rotation, air pumps and thrusting are not driven.
 
 ## Registry Overview
 

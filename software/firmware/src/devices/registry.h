@@ -8,7 +8,8 @@
 #include "device.h"
 
 // Factory function type for creating device instances. `service` is the
-// advertised service UUID the device was found by.
+// advertised service UUID the device was found by, empty for one that was
+// found by its name.
 typedef Device *(*DeviceFactory)(
     const NimBLEAdvertisedDevice *advertisedDevice, const NimBLEUUID &service);
 
@@ -23,8 +24,16 @@ void initRegistry();
 const DeviceFactory *findDeviceFactory(const NimBLEUUID &serviceUUID,
                                        const std::string &name);
 
-// The protocol file of a Buttplug service, or nullptr.
-const char *getDeviceProtocolFile(const NimBLEUUID &serviceUUID);
+// The factory for a device whose name matches a name pattern of a Buttplug
+// protocol, whatever it advertises besides, or nullptr. Some toys advertise
+// nothing but their name; the device looks for its service once it is
+// connected. Runs on the BLE host task, as findDeviceFactory does.
+const DeviceFactory *findDeviceFactoryByName(const std::string &name);
+
+// The protocol file of a device that one of the two functions above found, or
+// nullptr.
+const char *getDeviceProtocolFile(const NimBLEUUID &serviceUUID,
+                                  const std::string &name);
 
 // Number of registered services, and the upper-case UUID of one of them
 // (nullptr when the index is out of range).

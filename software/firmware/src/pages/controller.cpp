@@ -1,130 +1,99 @@
-#include <Arduino.h>
-#include "utils/psramTask.h"
-#include "utils/stopDrawTask.h"
 #include "controller.h"
-#include <components/TextButton.h>
-#include <constants.h>
-#include <state/remote.h>
+
+#include <constants/Colors.h>
+#include <devices/device.h>
+#include <pins.h>
+#include <services/display.h>
 #include <services/encoder.h>
 #include <services/lastInteraction.h>
-#include <devices/researchAndDesire/ossm/ossm_device.hpp>
-#include <components/LinearRailGraph.h>
-#include <pages/menus.h>
+#include <services/leds.h>
+#include <state/remote.h>
+
+#include "displayUtils.h"
+#include "heldButtons.h"
+#include "menus.h"
+#include "ui/playPage.h"
+#include "utils/psramTask.h"
+#include "utils/stopDrawTask.h"
 
 using namespace sml;
 
 static TaskHandle_t controllerTaskHandle = nullptr;
 static volatile bool controllerExitRequested = false;
+static volatile bool controlScreenOpen = false;
 
-void stopControllerTask()
-{
-    if (controllerTaskHandle == nullptr) return;
-    controllerExitRequested = true;
-    // Called from the controller task itself: it exits at the top of its
-    // loop. Waiting here would wait on ourselves.
-    if (xTaskGetCurrentTaskHandle() == controllerTaskHandle) return;
-    if (stopDrawTask(controllerTaskHandle, controllerExitRequested, 300,
-                     "drawControllerTask")) {
-        // Task did not exit cooperatively; clean up its objects.
-        if (device != nullptr) device->clearDisplayObjects();
-    }
-    controllerExitRequested = false;
+bool isControlScreenOpen() { return controlScreenOpen; }
+
+static bool isInControlState() {
+    // streaming_screen starts this task only for a device with a force limit
+    // (drawStreaming).
+    return stateMachine->is("device_draw_control"_s) ||
+           stateMachine->is("simple_penetration_control"_s) ||
+           stateMachine->is("streaming_screen"_s);
 }
 
-void startControllerTask(Device *targetDevice)
-{
-    stopMenuTask();
-    stopControllerTask();
-    controllerExitRequested = false;
-    createPsramTask(drawControllerTask, "drawControllerTask",
-                    16 * configMINIMAL_STACK_SIZE, targetDevice, 5,
-                    &controllerTaskHandle, 1);
+// The lights beside the knobs: the left one in the speed's colour, the right
+// one in that of the setting it turns. A knob that does nothing stays dark.
+static void lightKnobs(const ui::PlayLook &look) {
+    const bool leftKnob = look.knob.name[0] != '\0';
+    setLeftEncoderLed(leftKnob ? Colors::speed : Colors::black);
+    setRightEncoderLed(look.settingCount > 0 ? look.settings[look.focused].color
+                                             : Colors::black);
 }
 
-void drawControllerTask(void *pvParameters)
-{
+void drawControllerTask(void *pvParameters) {
     clearPage();
-    ESP_LOGI(TAG, "IN THE CONTROL TASK");
-
-    Device *device = static_cast<Device *>(pvParameters);
+    Device *shown = static_cast<Device *>(pvParameters);
 
     // wait until the device is connected
-    ESP_LOGI(TAG, "Waiting for device to connect");
-    while (!device->isConnected && !controllerExitRequested)
-    {
+    while (!shown->isConnected && !controllerExitRequested) {
         // TODO: UI / UX here.
-        vTaskDelay(10 / portTICK_PERIOD_MS);
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
+    shown->openControls();
+    controlScreenOpen = true;
 
-    device->clearDisplayObjects();
-    device->drawControls();
+    ui::PlayPage page;
     bool pageShown = false;
-
-    bool lastLeftShoulderState = HIGH;
-    bool lastRightShoulderState = HIGH;
-    bool currentLeftShoulderState = HIGH;
-    bool currentRightShoulderState = HIGH;
-
-    int lastLeftEncoderValue = -1;
-    int currentLeftEncoderValue = -1;
-
-    int lastRightEncoderValue = -1;
-    int currentRightEncoderValue = -1;
-
-    auto isInCorrectState = []()
-    {
-        // streaming_screen only starts this task for a device with a force
-        // limit (drawStreaming).
-        return stateMachine->is("device_draw_control"_s) ||
-               stateMachine->is("simple_penetration_control"_s) ||
-               stateMachine->is("streaming_screen"_s);
-    };
+    int lastRightKnob = -1;
+    // A button still held from the page before is not a press here.
+    int lastLeftShoulder = digitalRead(pins::BTN_L_SHOULDER);
+    int lastRightShoulder = digitalRead(pins::BTN_R_SHOULDER);
 
     TickType_t lastPass = xTaskGetTickCount();
-    while (isInCorrectState() && device != nullptr && !controllerExitRequested)
-    {
-        currentLeftShoulderState = digitalRead(pins::BTN_L_SHOULDER);
-        currentRightShoulderState = digitalRead(pins::BTN_R_SHOULDER);
-
-        if (currentLeftShoulderState == LOW && lastLeftShoulderState == HIGH)
-        {
-            device->onLeftBumperClick();
+    while (isInControlState() && !controllerExitRequested) {
+        const int leftShoulder = digitalRead(pins::BTN_L_SHOULDER);
+        const int rightShoulder = digitalRead(pins::BTN_R_SHOULDER);
+        if (leftShoulder == LOW && lastLeftShoulder == HIGH) {
+            shown->onLeftBumperClick();
         }
-        if (currentRightShoulderState == LOW && lastRightShoulderState == HIGH)
-        {
-            device->onRightBumperClick();
+        if (rightShoulder == LOW && lastRightShoulder == HIGH) {
+            shown->onRightBumperClick();
         }
+        lastLeftShoulder = leftShoulder;
+        lastRightShoulder = rightShoulder;
 
-
-        // check if device has persistent left encoder monitoring enabled
-        //  if it does, we do not read the left encoder here, as it is being
-        //  monitored by the leftEncoderMonitor task
-        if (!device->needsPersistentLeftEncoderMonitoring()) {
-            currentLeftEncoderValue = leftEncoder.readEncoder();
-            if (currentLeftEncoderValue != lastLeftEncoderValue) {
-                setNotIdle("left_encoder");
-                device->onLeftEncoderChange(currentLeftEncoderValue);
-                lastLeftEncoderValue = currentLeftEncoderValue;
-            }
-        }
-
-        currentRightEncoderValue = rightEncoder.readEncoder();
-
-        if (currentRightEncoderValue != lastRightEncoderValue)
-        {
+        const int rightKnob = rightEncoder.readEncoder();
+        if (rightKnob != lastRightKnob) {
             setNotIdle("right_encoder");
-            device->onRightEncoderChange(currentRightEncoderValue);
-            lastRightEncoderValue = currentRightEncoderValue;
+            shown->onRightEncoderChange(rightKnob);
+            lastRightKnob = rightKnob;
         }
 
-        // Store current states for next iteration
-        lastLeftShoulderState = currentLeftShoulderState;
-        lastRightShoulderState = currentRightShoulderState;
+        ui::PlayLook look = shown->playLook();
+        look.pressed = heldButtons();
+        look.leftShoulder = leftShoulder == LOW;
+        look.rightShoulder = rightShoulder == LOW;
 
-        for (auto &displayObject : device->displayObjects)
-        {
-            if (controllerExitRequested) break;
-            displayObject->tick();
+        // The first picture waits for the display as long as it takes: without
+        // it the page would stay empty until something changes.
+        const TickType_t patience =
+            pageShown ? pdMS_TO_TICKS(50) : portMAX_DELAY;
+        if (!page.shows(look) &&
+            xSemaphoreTake(displayMutex, patience) == pdTRUE) {
+            page.paint(tft, look);
+            xSemaphoreGive(displayMutex);
+            lightKnobs(look);
         }
         if (!pageShown) tft.endPage();
         pageShown = true;
@@ -133,14 +102,30 @@ void drawControllerTask(void *pvParameters)
         vTaskDelayUntil(&lastPass, pdMS_TO_TICKS(16));
     }
 
-    // unique_ptr will clean up automatically when the device is destroyed or vector cleared
-    if (device != nullptr && !controllerExitRequested)
-    {
-        // Normal exit (state left the control screen): release UI objects.
-        // On a requested stop the new owner clears them itself.
-        device->clearDisplayObjects();
-    }
-
+    controlScreenOpen = false;
     controllerTaskHandle = nullptr;
     exitPsramTask();
+}
+
+void stopControllerTask() {
+    if (controllerTaskHandle == nullptr) return;
+    controllerExitRequested = true;
+    // Called from the controller task itself: it exits at the top of its
+    // loop. Waiting here would wait on ourselves.
+    if (xTaskGetCurrentTaskHandle() == controllerTaskHandle) return;
+    if (stopDrawTask(controllerTaskHandle, controllerExitRequested, 300,
+                     "drawControllerTask")) {
+        // It had to be removed, and could not say so itself.
+        controlScreenOpen = false;
+    }
+    controllerExitRequested = false;
+}
+
+void startControllerTask(Device *device) {
+    stopMenuTask();
+    stopControllerTask();
+    controllerExitRequested = false;
+    createPsramTask(drawControllerTask, "drawControllerTask",
+                    16 * configMINIMAL_STACK_SIZE, device, 5,
+                    &controllerTaskHandle, 1);
 }

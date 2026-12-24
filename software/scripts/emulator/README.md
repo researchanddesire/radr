@@ -122,12 +122,12 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | --- | --- | --- |
 | `boot-menu` | power on, Bluetooth start, device search with nothing in range, the empty device list, main menu, one row down and up | about 14 s |
 | `menu-walk` | to the main menu, into Settings, down and up its rows, back, battery at 12 % | about 32 s |
-| `device-scan` | three device searches: at power on, Retry on the empty list, and from the main menu's OSSM row | about 30 s |
+| `device-scan` | three device searches: at power on, Retry on the empty list, and Device Search in the main menu | about 30 s |
 | `back-during-redraw` | Settings, the dial turned quickly, Back while the list is still being redrawn; the main menu and the low-battery icon must still be drawn | about 25 s |
-| `shoulder-tab-dial` | to the main menu with no OSSM connected, a shoulder button to the OSSM tab ("No OSSM connected"), then one detent of the right dial; the remote must not restart | about 15 s |
+| `shoulder-tab-dial` | on the main menu with no OSSM connected, each shoulder button and then one detent of the right dial; the remote must not restart | about 18 s |
 | `search-soak` | memory test: seven device searches in a row; free RAM measured after the second and after the seventh | about 55 s |
 | `menu-soak` | memory test: four round trips between the main menu and Settings; free RAM measured after the first and after the fourth | about 70 s |
-| `update` | Settings, Update Device: a release with other toy files and a firmware, nine seconds without Wi-Fi near the end of the toy files; both must be installed when the remote restarts | about 40 s |
+| `update` | Settings, Update Remote: a release with other toy files and a firmware, nine seconds without Wi-Fi near the end of the toy files; both must be installed when the remote restarts | about 40 s |
 | `update-breaks-off` | the same, but the Wi-Fi goes away for good in the middle of the toy files; the remote must give up and restart with the firmware and the toy files it had | about 60 s |
 | `update-same-files` | a release with the toy files the remote already has; it must load only the firmware | about 25 s |
 
@@ -236,8 +236,7 @@ Milestones (a firmware function being entered):
 | `state machine start` | `initStateMachine` |
 | `device search` | `startScanWithTimeout` |
 | `scan complete` | `onScanComplete` |
-| `device list` | `drawDeviceListMenu` |
-| `main menu`, `settings menu`, `device menu` | `drawMenu`, named after the list `activeMenu` points to |
+| `device list`, `main menu`, `playing menu`, `device menu`, `settings menu`, `machine setup` | `drawMenu`, named after the page that opens (`activePage`; `MENU_PAGES` in `gdbside/scenario.py`). Firmware up to 1.0.81 has no `activePage`: there the names come from `drawDeviceListMenu` and `activeMenu` (`OLD_MILESTONES`, `OLD_MENUS`) |
 | `page` | `drawPageTask` |
 
 A scenario can add its own: `"milestones": [{"symbol": "drawControllerTask", "label": "controller"}]`.
@@ -375,10 +374,10 @@ None at the moment: every finding so far has been fixed and is a built-in scenar
 
 Fixed, and now built-in scenarios:
 
-- `shoulder-tab-dial`: on the main menu with no OSSM connected, a shoulder button switches to the OSSM
-  tab ("No OSSM connected"), and one detent of the right dial then ended in a panic: `drawMenuFrame`
-  read `activeMenu`, which that tab switch had set to null (`src/pages/menus.cpp`, rad-app#3472). The
-  dial now does nothing on that tab.
+- `shoulder-tab-dial`: when the main menu had tabs, a shoulder button switched to the OSSM's tab even
+  with no OSSM connected, and one detent of the right dial then ended in a panic: the menu's task read
+  a null list (`src/pages/menus.cpp`, rad-app#3472). The menu is one list now, and `activeMenu` is
+  never null.
 - `back-during-redraw`: in Settings the dial is turned quickly and Back is pressed while the list is
   still being redrawn. `stopMenuTask` waited 100 ms for the menu task and then deleted it while it
   held the display mutex in the middle of a row; every later draw timed out on that mutex, so the

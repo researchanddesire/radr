@@ -12,12 +12,16 @@
 #include <limits>
 #include <string>
 
+#include "ossm_mode_follow_logic.h"
+
 // RAD BLE v1 request building, reply parsing and OSSM machine-geometry
 // validation. No hardware dependencies, so it is tested natively.
 namespace ossm_rad_ble {
 
 constexpr uint32_t kRequestTimeoutMs = 2000;
 constexpr uint32_t kLeaseTtlSeconds = 5;
+// For the emergency stop, which is one command.
+constexpr uint32_t kStopLeaseTtlSeconds = 2;
 
 // ---------------------------------------------------------------------------
 // Requests and replies
@@ -123,6 +127,38 @@ inline bool parseSettingRead(const std::string &resultJson, SettingRead &out) {
     return true;
 }
 
+/// Result of sensor.read motion.homed: {"value":true,...}.
+inline bool parseHomed(const std::string &resultJson, bool &homed) {
+    JsonDocument document;
+    if (deserializeJson(document, resultJson) != DeserializationError::Ok)
+        return false;
+    if (!document["value"].is<bool>()) return false;
+    homed = document["value"].as<bool>();
+    return true;
+}
+
+/// What the reply to a read of `motion.homed` says. A refusal means that the
+/// OSSM's firmware has no such value. A timeout, a busy client or a reply that
+/// cannot be parsed says nothing.
+inline ossm_mode_follow::Homed homedFrom(const Reply &reply) {
+    using ossm_mode_follow::Homed;
+    bool homed = false;
+    if (reply.ok && parseHomed(reply.resultJson, homed))
+        return homed ? Homed::Yes : Homed::No;
+    return reply.code == "unknown_path" || reply.code == "unsupported"
+               ? Homed::Unsaid
+               : Homed::NoAnswer;
+}
+
+/// Puts what the OSSM said into `homed`. False, with `homed` left as it was,
+/// when it did not say.
+inline bool saysHomed(ossm_mode_follow::Homed said, bool &homed) {
+    using ossm_mode_follow::Homed;
+    if (said != Homed::Yes && said != Homed::No) return false;
+    homed = said == Homed::Yes;
+    return true;
+}
+
 /// What the remote knows about the OSSM's machine settings
 /// (`setting.machine.*`) on this connection.
 enum class MachineSettings : uint8_t { Unknown, Served, Missing };
@@ -153,11 +189,11 @@ inline MachineSettings mergeMachineSettings(MachineSettings known,
     return latest == MachineSettings::Unknown ? known : latest;
 }
 
-/// Menu on the OSSM control screens opens the machine settings list unless
-/// the OSSM is known to have none; then it goes to the main menu, as it did
-/// before the list existed.
-inline bool menuOpensMachineSettings(bool repliesAvailable,
-                                     MachineSettings known) {
+/// Whether the machine settings pages can stay open. Machine Setup is in the
+/// menu only on an OSSM known to serve its settings; the pages close again on
+/// one that turns out to have none.
+inline bool mayHaveMachineSettings(bool repliesAvailable,
+                                   MachineSettings known) {
     return repliesAvailable && known != MachineSettings::Missing;
 }
 
@@ -329,6 +365,11 @@ inline std::string formatValue(int index, float value) {
 
 inline std::string formatField(int index, float value) {
     return std::string(kFields[index].label) + ": " + formatValue(index, value);
+}
+
+/// "Max stroke: 500 mm > 400 mm".
+inline std::string formatChange(int index, float from, float to) {
+    return formatField(index, from) + " > " + formatValue(index, to);
 }
 
 // ---------------------------------------------------------------------------

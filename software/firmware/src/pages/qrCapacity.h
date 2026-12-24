@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// How much text a QR symbol holds, so drawQRCode can refuse text that does
+// How much text a QR symbol holds, so ui::qrCode can refuse text that does
 // not fit before it asks the encoder for a symbol. Pure: covered natively by
 // test/test_qr_code.
 namespace qr_capacity {
@@ -34,14 +34,23 @@ constexpr std::size_t byteCapacity(uint8_t version, uint8_t ecc) {
     return (DATA_CODEWORDS[ecc][version - 1] * 8u - 4u - countBits) / 8u;
 }
 
-// The symbol drawQRCode draws: version 7 (45x45 modules) at level medium,
-// which holds 122 bytes.
-constexpr uint8_t DRAWN_VERSION = 7;
+// The largest symbol ui::qrCode draws: version 7 (45x45 modules), which holds
+// 122 bytes at the level it draws with unless it is told another, medium.
+constexpr uint8_t LARGEST_VERSION = 7;
 constexpr uint8_t DRAWN_ECC = Medium;
 
 // Whether text of `length` bytes fits a symbol of `version` at `ecc`.
 constexpr bool fits(std::size_t length, uint8_t version, uint8_t ecc) {
     return byteCapacity(version, ecc) > 0 && length <= byteCapacity(version, ecc);
+}
+
+// The smallest symbol that holds `length` bytes at `ecc`: the fewer modules,
+// the larger each of them on the page. 0 when not even the largest one does.
+constexpr uint8_t versionFor(std::size_t length, uint8_t ecc) {
+    for (uint8_t version = 1; version <= LARGEST_VERSION; ++version) {
+        if (fits(length, version, ecc)) return version;
+    }
+    return 0;
 }
 
 }  // namespace qr_capacity

@@ -2,7 +2,7 @@
   "schema": "rad-scenario/1",
   "id": "update",
   "name": "Update over Wi-Fi",
-  "description": "Settings, Update Device, and a release with other toy files and a firmware. The Wi-Fi is gone for nine seconds near the end of the toy files; the remote goes on where it stopped, installs both and restarts into the new firmware.",
+  "description": "Settings, Update Remote, and a release with other toy files and a firmware. The Wi-Fi is gone for nine seconds near the end of the toy files; the remote goes on where it stopped, installs both and restarts into the new firmware.",
   "limits": {"firmware_ms": 120000, "wall_s": 1500},
   "release": {"version": "9.9.9", "files": "changed", "breaks": [["filesystem", 3000000, 9000]]},
   "expect": {"milestones": ["main menu", "settings menu", "page"], "flash": "installed", "downloaded_at_most": 7000000, "ram_free_min_at_least": 115000, "ram_largest_min_at_least": 75000},
@@ -15,8 +15,8 @@
       {"at": 2500, "press": "right", "label": "right button: open Settings", "retry_until": "settings menu"}
     ]},
     {"after": "settings menu", "chapter": "Settings", "do": [
-      {"at": 1500, "turn": "right", "by": 1, "label": "right dial: down to Update Device"},
-      {"at": 3500, "press": "right", "label": "right button: Update Device", "retry_until": "page"}
+      {"at": 1500, "turn": "right", "by": 1, "label": "right dial: down to Update Remote"},
+      {"at": 3500, "press": "right", "label": "right button: Update Remote", "retry_until": "page"}
     ]},
     {"after": "page", "chapter": "Update", "ends_with": "restart"}
   ]

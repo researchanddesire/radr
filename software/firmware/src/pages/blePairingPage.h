@@ -9,5 +9,4 @@
 // to type, paired, failed or closed.
 void drawBlePairingPage();
 
-extern const TextPage bleForgetPage;
 void drawBleForgetResult(bool forgotten);

@@ -64,8 +64,6 @@ inline constexpr RadPerfTask radPerfTasks[] = {
     // state/actions.hpp, pages/ossmUpdate.cpp, pages/pairing.cpp
     {"drawPageTask", 5 * configMINIMAL_STACK_SIZE},
     {"drawMenuTask", 5 * configMINIMAL_STACK_SIZE},  // pages/menus.cpp
-    // "drawDeviceListTask", pages/menus.cpp
-    {"drawDeviceListT", 5 * configMINIMAL_STACK_SIZE},
     // "drawControllerTask", pages/controller.cpp
     {"drawControllerT", 16 * configMINIMAL_STACK_SIZE},
     // pages/ossmSettings.cpp

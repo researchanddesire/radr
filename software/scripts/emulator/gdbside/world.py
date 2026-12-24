@@ -32,6 +32,7 @@ import zlib
 import gdb
 
 import release
+from scenario import MENU_PAGES, OLD_MENUS, OLD_MILESTONES
 from stubs import EarlyReturn, find_calls, find_returns
 
 SCREEN_W, SCREEN_H = 320, 240
@@ -45,7 +46,6 @@ BUTTONS = {                   # scenario name -> (OneButton object, GPIO)
     "left_shoulder": ("leftShoulderBtn", 48), "right_shoulder": ("rightShoulderBtn", 1),
 }
 ENCODERS = {"left": "leftEncoder", "right": "rightEncoder"}
-MENUS = {"mainMenu": "main menu", "settingsMenu": "settings menu"}
 
 MAX17048_ADDR = 0x36
 BACKLIGHT_CHANNEL = 7
@@ -244,11 +244,15 @@ class World:
                 pass
         self.enc_total = {name: 0 for name in ENCODERS}
         self.menus = {}
-        for symbol, label in MENUS.items():
-            try:
-                self.menus[addr_of(symbol)] = label
-            except gdb.error:
-                pass
+        try:
+            self.page_addr = addr_of("activePage")
+        except gdb.error:
+            self.page_addr = None
+            for symbol, label in OLD_MENUS.items():
+                try:
+                    self.menus[addr_of(symbol)] = label
+                except gdb.error:
+                    pass
         self.gauge = Max17048()
         self.flash_path = None
         self.flash_data = []
@@ -374,11 +378,14 @@ class World:
             return None
 
     def menu_kind(self):
-        """At the entry of drawMenu(): which list is about to be drawn."""
-        try:
-            return self.menus.get(int(gdb.parse_and_eval("(long)activeMenu")) & 0xFFFFFFFF, "device menu")
-        except gdb.error:
-            return "menu"
+        """At the entry of drawMenu(): the page that opens (one byte, main_menu::Page)."""
+        if self.page_addr is None:
+            try:
+                return self.menus.get(int(gdb.parse_and_eval("(long)activeMenu")) & 0xFFFFFFFF, "device menu")
+            except gdb.error:
+                return "menu"
+        page = self.rd(self.page_addr, 1)[0]
+        return MENU_PAGES[page][1] if page < len(MENU_PAGES) else "menu"
 
     # -- the tick hook: the button task's loop, every 10 ms ------------------
     def on_tick(self):
@@ -664,7 +671,7 @@ def install(out_dir, script, end_tick, stub_specs, wall_s=0, log=print, flash=No
     except gdb.error as e:
         log(f"hook not placed: esp_restart ({e})")
     missing = []
-    for spec, label in script.milestones:
+    for spec, label in script.milestones + (OLD_MILESTONES if W.page_addr is None else []):
         try:
             addr = _addr(spec)
         except gdb.error:
