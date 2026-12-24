@@ -95,6 +95,7 @@ class VibratorDevice : public Device {
         return "Vibrate";
     }
     int getLeftEncoderPercent() const override { return strength.percent(); }
+    int getLeftEncoderSteps() const override { return lovense::kStrongest; }
 
     void openControls() override {
         showPauseState();  // a pause lasts while the menu is open
@@ -112,6 +113,12 @@ class VibratorDevice : public Device {
 
     bool linkIsUp() const {
         return pClient != nullptr && pClient->isConnected();
+    }
+
+    // Bluetooth has taken the strength that the screen shows.
+    bool wasSent() {
+        const Locked lock(mutex);
+        return strength.wasSent();
     }
 
   private:
