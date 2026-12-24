@@ -111,7 +111,8 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 
 - The setup network "RADR Setup" is WPA2 with a new random password for every portal (`software/firmware/src/services/setupPortalPolicy.h`), shown on the screen and in its QR code. Never start it without one.
 - Only the root page, the network form, its save and Exit are served; WiFiManager's other routes answer 404 (`setupPortalRoutes.cpp`, covered by `test_setup_portal`). Firmware installs only through the verified network update.
-- The portal closes after five minutes without a browser request, on Exit, and when its page is left; the page then returns to Settings (`wifi_portal_closed`).
+- The portal closes after five minutes without a browser request and on Exit; the page then returns to Settings (`wifi_portal_closed`). It also closes once its page has been left; while an OSSM homes, only when that is over.
+- WiFiManager still holds the button task while it opens the portal (half a second to a second), tries a password from the browser (up to 30 seconds for each try) or closes on Exit (a second). No button works meanwhile, Stop included.
 - It opens only on the remote's own Right button (`pressedByHand`); Bluetooth requests never open it.
 
 ## Bluetooth Control
@@ -126,6 +127,7 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 ## Stopping the OSSM
 
 - Speed 0 goes out first and at once, before anything that can wait: a held middle button (`stop`, `stopStreaming`), Pause, and a change of mode (`OSSM::requestMode`). `test_ossm_stop` checks the order in the source.
+- The exit action of a page runs before the first action of the next one, which may be the stop. So an exit action never waits: it only asks, and the button task does the slow part later. No button is looked at meanwhile, so the button task waits for nothing while `stopMayBeNeeded` (`state/machine.h`) says that somebody may have to press Stop. That is how the setup network closes (`stopSetupPortal`, `serviceSetupPortal`). A stand-in in `test_state_walk` for a function that waits calls `waits()`.
 - A page may say "stopped" only for a result that `standsStill` (`devices/stopResult.h`). The OSSM has to report it (`ossm_stop::stop`): a state in which nothing moves (`motionIn`), or speed 0 and an unchanged position. A state that is not in `motionIn` counts as motion, so add a new state of the OSSM there and to the test.
 - Every page that can lie over an OSSM that homes has Stop on the middle button, pressed or held. It is one rule: `withHomingStop` in `state/machine.h` puts the rows in front for the pages in its list, and the text pages and menus draw the button while the device says that it homes. A new page that can lie over an OSSM belongs into that list (`test_button_labels`, `test_state_walk`). Opening a menu never cancels a homing. The page after a stop starts one again only for a press on the remote, never for an app (`mayGoOn` in `state/guards.hpp`, `homesByHandOnly` in `services/rad_ble.cpp`).
 - `withHomingStop` stays always inlined: the compiler for the chip (GCC 14.4) ends with an internal error on a real call with a table this long, which the native tests cannot show. Build the firmware after every change of the table.

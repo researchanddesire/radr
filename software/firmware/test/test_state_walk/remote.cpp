@@ -257,11 +257,18 @@ void WiFiClass::disconnect(bool) { remote.online = false; }
 void prepareSetupPortal() {}
 const char *setupPortalPassword() { return ""; }
 String setupPortalQrValue() { return ""; }
+// WiFiManager waits in this one too, for half a second and only here, where the
+// person has just opened the page: no stop is on its way then.
 void startSetupPortal() {
     remote.portal = true;
+    setupPortalCloseRequested = false;
     remote.didByHandOnly = true;
 }
-void stopSetupPortal() { remote.portal = false; }
+void closeSetupPortal() {
+    if (remote.portal) waits();
+    remote.portal = false;
+    setupPortalCloseRequested = false;
+}
 
 // ---- The update of the remote: tasks/update.cpp ----------------------------
 
@@ -310,6 +317,12 @@ void xTimerStart(TimerHandle_t timer, uint32_t) { remote.timer = timer; }
 void xTimerDelete(TimerHandle_t timer, uint32_t) {
     if (remote.timer == timer) remote.timer = nullptr;
 }
+void waits() {
+    if (machine.moves() && machine.linkUp && machine.inReach) {
+        remote.waitedInMotion = true;
+    }
+}
+
 void endTimer() {
     const TimerHandle_t ended = remote.timer;
     if (!ended->again) remote.timer = nullptr;
@@ -346,8 +359,9 @@ std::string Remote::key() const {
     }
     key += '|';
     for (const bool flag :
-         {knob, searching, deviceFound, portal, consentAsked, onLastDigit,
-          codeSent, settingTurned, settingPending, saving, saved}) {
+         {knob, searching, deviceFound, portal, closesPortal, consentAsked,
+          onLastDigit, codeSent, settingTurned, settingPending, saving,
+          saved}) {
         add(flag);
     }
     add(presses);

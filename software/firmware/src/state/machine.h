@@ -501,4 +501,16 @@ struct ossm_remote_state {
     }
 };
 
+// Whether the person may have to press Stop on the page that shows: an OSSM
+// homes, or the device has not confirmed its stop. The button task must not wait
+// for anything then.
+template <typename StateMachine>
+bool stopMayBeNeeded(const StateMachine &pages) {
+    using namespace sml;
+    return Device::currentHomes() ||
+           (!hasStopped() && (pages.is("device_stop"_s) ||
+                              pages.is("simple_penetration_stop"_s) ||
+                              pages.is("streaming_stop"_s)));
+}
+
 #endif

@@ -68,6 +68,9 @@ class Device {
     }
     bool isStill() const;
     bool isHoming() const { return homing_; }
+    static bool currentHomes() {
+        return device != nullptr && device->isConnected && device->isHoming();
+    }
     bool isInMode() const { return toy() || wanted_ != Mode::None; }
     bool isStreaming() const { return streaming_; }
     bool isInSimplePenetrationMode() const {

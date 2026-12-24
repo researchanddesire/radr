@@ -597,6 +597,7 @@ namespace actions {
         startSetupPortal();
     };
 
+    // Only asks for it: an exit action runs before the stop of the next page.
     inline auto stopWiFiPortal = []() { stopSetupPortal(); };
 
     inline auto enterDeepSleep = []() {

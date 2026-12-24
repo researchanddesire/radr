@@ -24,9 +24,6 @@ char portalPassword[setupPortal::PASSWORD_LENGTH + 1] = {};
 // inside WiFiManager and a page's exit action can always take the mutex.
 std::atomic<bool> wifiSavedPending{false};
 std::atomic<bool> portalClosedPending{false};
-// A page that was left while the button task held the mutex: the button task
-// closes the portal after its pass.
-std::atomic<bool> portalCloseRequested{false};
 // With wmMutex held.
 setupPortal::StationRejoin stationRejoin;
 
@@ -40,11 +37,11 @@ void rejoinSavedNetworkLocked() {
     WiFi.begin();
 }
 
-// With wmMutex held. Non-blocking mode, so stopConfigPortal shuts the access
-// point and the web and DNS servers down at once. WiFiManager dereferences
-// its web server while doing so, which only exists while a portal is open.
+// With wmMutex held. Shuts the access point and the web and DNS servers down,
+// which takes a second: WiFiManager waits in it. It dereferences its web server
+// while doing so, which only exists while a portal is open.
 void closePortalLocked() {
-    portalCloseRequested = false;
+    setupPortalCloseRequested = false;
     if (wm.getConfigPortalActive()) wm.stopConfigPortal();
 }
 
@@ -120,19 +117,16 @@ void startSetupPortal() {
     }
 }
 
-void stopSetupPortal() {
-    portalCloseRequested = true;
-    if (wmMutex == nullptr) return;
-    if (xSemaphoreTake(wmMutex, pdMS_TO_TICKS(1000)) != pdTRUE) return;
-    closePortalLocked();
-    xSemaphoreGive(wmMutex);
-}
-
 void serviceSetupPortal() {
     if (wmMutex != nullptr &&
         xSemaphoreTake(wmMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-        wm.process();
-        if (portalCloseRequested) closePortalLocked();
+        // Nothing more from a browser once the page has gone: trying a password
+        // holds the button task, for up to 30 seconds a try.
+        if (!setupPortalCloseRequested) wm.process();
+        if (setupPortalCloseRequested &&
+            (stateMachine == nullptr || !stopMayBeNeeded(*stateMachine))) {
+            closePortalLocked();
+        }
         rejoinSavedNetworkLocked();
         xSemaphoreGive(wmMutex);
     }

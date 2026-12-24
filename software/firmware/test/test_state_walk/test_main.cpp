@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "remote.h"
+#include "services/wm.h"
 #include "state/machine.h"
 
 using Table = sml::sm<ossm_remote_state>;
@@ -71,6 +72,7 @@ static void returnTo(const Situation &situation) {
     remote = situation.remote;
     current = situation.current;
     device = situation.device;
+    setupPortalCloseRequested = remote.closesPortal;
     lastStop = situation.lastStop;
     actions::ossmRestartTimer = situation.ossmRestart;
     actions::ossmUpdateTimer = situation.ossmUpdate;
@@ -107,7 +109,8 @@ static bool followsJob(const std::string &state) {
 }
 
 // What the firmware does between two events: it sends those that an action put
-// off, and the knob's task ends on a page that is not the device's.
+// off, it closes the setup network of a page that was left, and the knob's task
+// ends on a page that is not the device's.
 static void settle() {
     while (!remote.later.empty()) {
         const Remote::Later next = remote.later.front();
@@ -120,6 +123,10 @@ static void settle() {
             send(connected_error_event{});
         }
     }
+    if (setupPortalCloseRequested && !stopMayBeNeeded(table())) {
+        closeSetupPortal();
+    }
+    remote.closesPortal = setupPortalCloseRequested;
     const std::string state = stateName();
     if (state != "device_draw_control" && state != "device_menu" &&
         state != "simple_penetration_control" && state != "play_menu") {
@@ -440,8 +447,10 @@ static void addRemote(Steps &steps) {
         steps.push_back({"the OSSM says nothing about its update any more",
                          [] { fireStateMachineOssmUpdateSilentEvent(); }});
     }
-    if (remote.portal) {
+    if (remote.portal && !remote.closesPortal) {
+        // WiFiManager closes the setup network before either is sent.
         steps.push_back({"the remote gets Wi-Fi", [] {
+                             remote.portal = false;
                              remote.online = true;
                              send(wifi_connected{});
                          }});
@@ -550,6 +559,7 @@ constexpr char kAppHomes[] =
 constexpr char kLate[] = "a read of the settings that ends late moves the page";
 constexpr char kClosedList[] = "the list on the screen is closed";
 constexpr char kDeaf[] = "a stop is over and the buttons still wait for it";
+constexpr char kWaits[] = "the remote waits before the stop, or instead of one";
 
 static bool showsDevice() {
     return remote.screen == Screen::Controls ||
@@ -598,6 +608,10 @@ static void checkSituation(int index) {
     checkHere(kLostLink, !there || machine.linkUp, index);
     checkHere(kClosedList, !showsClosedList(), index);
     checkHere(kDeaf, stopTurn.now() % 2 == 0, index);
+    // Its page asks for another press of Stop.
+    const bool failed =
+        endsWith(state, "_stop") && !standsStill(lastStop.result);
+    checkHere(kWaits, !failed || stopMayBeNeeded(table()), index);
     if (!there || !machine.linkUp || !machine.inReach) return;
     checkHere(kNoKnob, !showsDevice() || !device->hasSpeedKnob() || remote.knob,
               index);
@@ -608,6 +622,7 @@ static void checkSituation(int index) {
 }
 
 static void checkAfter(const Step &step, const Machine &before, int from) {
+    checkStep(kWaits, !remote.waitedInMotion, from, step);
     if (step.kind == Step::Kind::Link && before.linkUp && !machine.linkUp &&
         machine.toy && machine.turning) {
         checkStep(kLostToy, device != nullptr && device->connecting, from,
@@ -681,6 +696,7 @@ static void walk() {
             returnTo(visited[index].situation);
             const Machine before = machine;
             remote.didByHandOnly = false;
+            remote.waitedInMotion = false;
             step.happen();
             settle();
             foundFault = false;
@@ -760,6 +776,7 @@ void test_an_app_starts_no_homing_after_a_stop() { holds(kAppHomes); }
 void test_a_late_read_moves_no_page() { holds(kLate); }
 void test_every_list_answers_the_knob() { holds(kClosedList); }
 void test_the_buttons_count_again_after_every_stop() { holds(kDeaf); }
+void test_nothing_waits_while_a_stop_may_be_needed() { holds(kWaits); }
 
 template <typename State>
 static std::string nameOf(State state) {
@@ -810,5 +827,6 @@ int main() {
     RUN_TEST(test_a_late_read_moves_no_page);
     RUN_TEST(test_every_list_answers_the_knob);
     RUN_TEST(test_the_buttons_count_again_after_every_stop);
+    RUN_TEST(test_nothing_waits_while_a_stop_may_be_needed);
     return UNITY_END();
 }

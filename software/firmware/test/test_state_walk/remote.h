@@ -43,8 +43,11 @@ struct Remote {
 
     // The last step did what only a press of the remote's own button may do.
     bool didByHandOnly = false;
+    // It waited while something moved, and no button is looked at meanwhile.
+    bool waitedInMotion = false;
 
     bool portal = false;
+    bool closesPortal = false;  // setupPortalCloseRequested (services/wm.h)
     bool consentAsked = false;
     ble_pairing::Status pairing = ble_pairing::Status::Closed;
 
@@ -85,3 +88,10 @@ extern Device current;
 
 // Lets the timer that runs end.
 void endTimer();
+
+// Every stand-in for a function that waits calls this.
+void waits();
+
+// The button task's look at the setup network (serviceSetupPortal): it closes
+// after its page.
+void closeSetupPortal();
