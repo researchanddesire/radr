@@ -11,6 +11,7 @@
 
 #include "NimBLEDevice.h"
 #include "devices/machine.h"
+#include "devices/researchAndDesire/ossm/ossm_wait.h"
 #include "devices/stopResult.h"
 #include "pages/TextPages.h"
 #include "pages/mainMenuView.h"
@@ -61,6 +62,30 @@ class Device {
     void onDeviceMenuItemSelected(int) {}
     WifiShare shareWiFi();
 
+    // Why it does not play what the remote asked for, and the page that says so:
+    // WaitWatch (devices/waitReason.h) as a plain value and without its time. A
+    // look comes when the reason has lasted long enough.
+    struct Waits {
+        WaitReason settled = WaitReason::None;
+        WaitReason said = WaitReason::None;
+        bool look(WaitReason reason) {
+            settled = reason;
+            return said == WaitReason::None ? opensWaitPage(reason)
+                                            : due() != said;
+        }
+        bool opens(WaitReason reason) const {
+            return settled == reason && opensWaitPage(reason);
+        }
+        WaitReason due() const { return nextWait(said, settled); }
+        void say(WaitReason reason) { said = reason; }
+        WaitReason saying() const { return said; }
+        void close() { *this = Waits(); }
+    } waits;
+    WaitReason waitReason();
+    void onWaits();
+    bool homesFirst(WaitReason reason);
+    void playAgain();
+
     // What the remote believes about it.
     bool toy() const { return machine.toy; }
     main_menu::Features menuFeatures() const {
@@ -89,14 +114,22 @@ class Device {
     std::string key() const;
 
   private:
+    using Action = ossm_mode_follow::ConnectAction;
+    using Homed = ossm_mode_follow::Homed;
+    Homed askHomed();
+    Action unlessItHomes(Action action);
+    void followAfter(Action action, Mode mode);
     void requestMode(Mode mode);
     void want(Mode mode);
     void startHoming();
 
     bool reconnecting_ = false;
     bool streaming_ = false;
-    bool homing_ = false;   // or it is about to
-    bool unhomed_ = false;  // the last stop left it so
+    bool following_ = false;  // the mode follower runs
+    bool homing_ = false;     // or it is about to
+    bool unhomed_ = false;    // it said so, or the last stop left it so
+    bool offered_ = false;    // the page has a button that says Start Homing
+    bool played_ = false;     // the mode, since the remote asked for it
     bool speedUp_ = false;  // the remote's copy of the speed is above 0
     Mode playedMode_ = Mode::StrokeEngine;
     Mode wanted_ = Mode::None;

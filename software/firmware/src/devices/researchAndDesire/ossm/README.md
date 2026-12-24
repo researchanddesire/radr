@@ -72,6 +72,12 @@ neither: the remote then reads `hat` as `false` and `force` as `100`
 - `strokeEngine` - Stroke engine mode
 - `error` - Error state
 
+The OSSM renews this value at most four times a second, so right after a
+request it can still say what was before. That matters on the page that follows
+an update (`pages/ossmUpdate.cpp`): it reads the state once before it asks, and
+takes the end of an earlier check for the answer only when the state has changed
+since, or after 3 s (`ossm_update_answer.h`).
+
 ### 3. Speed Knob Config Characteristic (Write)
 
 - **UUID**: `522b443a-4f53-534d-1010-420badbabe69`
@@ -166,6 +172,15 @@ wanted mode, but the follower stays until a homing has ended. It holds only
 the shared RAD BLE client, never the device, and does nothing on OSSM firmware
 without RAD BLE replies.
 
+Only a press makes the OSSM home: Start Homing, or a mode picked from the menu.
+Before each request that the remote sends by itself, it reads `motion.homed`
+(`OssmRadBle::askHomed`): right after connecting, after Back
+(`ossm_mode_follow::unlessItHomes`) and in the follower (`ossm_follow.h`). An
+OSSM that says it has not homed gets no request, and the page "OSSM is not
+homed" offers Start Homing. So a homing that somebody ends with the OSSM's own
+knob, or from an app, stays ended. Without an answer the follower asks again;
+OSSM firmware that does not know the value gets the request as before.
+
 The follower is also how the remote knows that the OSSM homes
 (`OssmRadBle::isHoming`, `ossm_mode_follow::homesAfter`): from its first read
 that finds a homing, about 1.5 s after the mode request, until the OSSM is in
@@ -218,11 +233,11 @@ middle button, and Stop, do this (`OSSM::confirmStop`, `ossm_stop::stop`):
 
 | The OSSM | The remote |
 | --- | --- |
-| is in its menu, on an error page or on another page where nothing moves (`motionIn`) | Done. `motion.homed` says whether it has to home again. |
+| is in its menu, on an error page or on another page where nothing moves (`motionIn`) | Done. `motion.homed` says whether it has to home again. The page stays: one about a hot motor or a slipped belt is for the person at the OSSM. |
 | strokes at a speed above 0 | Sends speed 0 again. |
 | stands at speed 0 and reports the same position for 150 ms (300 ms with an OSSM HAT) | Done, still homed and in its mode. |
 | still brakes after 1.5 s, streams, or does not say where it is | `go:menu`, which stops the motor at once and keeps the OSSM homed. |
-| homes, or moves on 0.5 s after `go:menu` | The emergency stop: `control.acquire`, `target.set` with the path `target.emergencyStop`, `control.release`. The OSSM has to home again. |
+| homes, tests its belt (`beltTension`), or moves on 0.5 s after `go:menu` | The emergency stop: `control.acquire`, `target.set` with the path `target.emergencyStop`, `control.release`. The OSSM has to home again. The belt's test gets no `go:menu`, because an OSSM whose belt has slipped there may home on it. |
 | is in a state that this remote does not know, or does not answer | `go:menu`, then the emergency stop. |
 
 3. After 2.5 s, plus the time of the question that is still open, the remote
@@ -245,6 +260,57 @@ The native test `test/test_ossm_stop` runs the loop against a simulated OSSM:
 every state, slow strokes, lost answers, a lease held elsewhere, old firmware,
 and the packet counter of its Bluetooth. A new state of the OSSM belongs into
 `motionIn` and that test; until then it counts as motion.
+
+### When the OSSM does not play
+
+An OSSM can end a mode by itself: its motor got too hot, its belt slipped while
+it homed, it shows an error, or somebody used its own knob. It can also wait at
+its own screen before it plays. The knobs of the remote do nothing then, so a
+page takes the place of the screen that drives the OSSM (`device_waits` in
+`state/machine.h`) and says why and what helps.
+
+The remote knows it from the OSSM's RAD BLE status notification
+(characteristic `...2010...`), which starts with the name of its state. The
+OSSM sends it when something changes, four times a second at most, and the
+remote subscribes to it on every connect (`subscribeStatus`). The callback only
+copies the name (`ossm_wait::readState`). The buttons' task compares it with the
+wanted mode five times a second (`ossm_wait::reasonFor`, `WaitWatch` in
+`devices/waitReason.h`):
+
+| The OSSM's state | The page says | The right button |
+| --- | --- | --- |
+| `menu`, after it played the mode | OSSM stopped | Resume, or Start Homing |
+| `menu`, although the follower asked for the mode | OSSM didn't start | Retry |
+| `menu`, not homed: right after connecting, or when somebody ended the homing | OSSM is not homed | Start Homing |
+| `coolDown` | Motor too hot | None |
+| `beltSlipAlert` | Belt slipping | None |
+| `error` | OSSM error | Restart, which asks first |
+| the mode's `preflight` | Turn its knob to 0 | None: the controls open when it is there |
+| another mode | Another mode is on | Resume |
+| any other, also the belt's test (`beltTension`) and the page after a slip in it (`menu.beltSlipped`) | Look at your OSSM | None |
+| `homing`, started at the OSSM itself | OSSM is homing | None |
+| `menu`, after a page of its own | OSSM is ready | Resume, or Start Homing |
+| the mode, started without the remote | OSSM is playing | Controls |
+
+- The pages for the person (`coolDown`, `beltSlipAlert`, `error`) open at once.
+  Every other reason has to last 0.6 s, because the OSSM passes through its menu
+  on the way from one page to the next.
+- Nothing starts by itself. Only the right button asks for the mode again, and
+  the mode then starts at speed 0. Start Homing stands there when
+  `motion.homed` does not say that the OSSM is homed.
+- Stop is on the middle button of every one of these pages, pressed or held: the
+  OSSM may move in a mode, or on a page, that the remote knows nothing about.
+- An app cannot press the right button for the person (`canPlayAgain`,
+  `needsRestart` in `state/guards.hpp`). It can stop the OSSM and open the main
+  menu.
+- While the mode follower asks for the mode, only the pages that wait for a
+  person open. The homing that it waits for opens none: the control screen says
+  "Homing".
+- OSSM firmware without the status notification changes nothing here: the
+  remote then says nothing by itself.
+
+A new state of the OSSM belongs into the table of `test/test_ossm_wait`. Until
+then its page is "Look at your OSSM".
 
 ### Updating the OSSM
 
@@ -276,13 +342,11 @@ on connect has `"hat": true`. Without that, every screen is as it was.
   to 100 on one scale, so the OSSM backs off where the fill reaches the tick;
   there is no tick while the limit is off. The tick follows the remote's own
   copy of the limit, so it moves with the knob. The reading is `forceLoad` in
-  the OSSM's RAD BLE status notification (characteristic `...2010...`), which
-  the remote subscribes to on connect, only for an OSSM with an OSSM HAT, and
-  reads once so the bar is right before the OSSM moves. That characteristic is
-  looked up after every other one, not through `characteristics` (see
-  `subscribeForceGauge` for why the order matters). The notification arrives
-  when the OSSM's status changes, four times a second at most; the callback
-  reads the one number without building a JSON document
+  the OSSM's status notification (see "When the OSSM does not play"). The remote
+  also reads it once on connect, so the bar is right before the OSSM moves. That
+  characteristic is looked up after every other one, not through
+  `characteristics` (see `subscribeStatus` for why the order matters). The
+  callback reads the one number without building a JSON document
   (`force_gauge::readInt`). OSSM firmware from before the reading sends none,
   and the bar shows the limit itself, like the bars of the other settings.
 - The OSSM resets the limit each time it enters a mode: to 100 in Stroke
@@ -311,8 +375,8 @@ The pattern is not reset.
 On connect the remote keeps the settings it just read when the OSSM is
 already in a play mode, and takes the entry settings when the OSSM has yet to
 enter one (`ossm_mode_follow::connectSettings`). If the state cannot be read,
-it takes them too but leaves Speed alone: a Speed shown as 0 is not sent
-again, so Pause would not stop an OSSM that is moving.
+it takes them too but leaves Speed alone, because an OSSM that may be moving
+must not be shown at speed 0.
 
 When a mode is picked and the OSSM is already in it, the remote reads the
 settings again instead of taking the entry settings: the OSSM did not reset
@@ -331,6 +395,13 @@ only when the knob is turned against its end stop, so turning Speed down at 0
 repeats the stop (`ossm_command::shouldWriteSetting`, native test
 `test/test_ossm_command_encoding`). The quarter steps between two detents do
 not send anything (radr#134).
+
+Bluetooth can refuse a message: when the OSSM is out of reach for a moment and
+a knob is turned meanwhile, the remote's queue is full after a few of them. The
+setting then goes out again until it is taken, one every 40 ms and the speed
+first, with the value it has by then (`ossm_command::sendAgain`, called from
+`sendDue`; native test `test/test_ossm_speed`). Otherwise a pause could get
+lost there while the speeds sent before it still arrive.
 
 ## RAD BLE Requests (Machine Settings)
 

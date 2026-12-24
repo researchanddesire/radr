@@ -50,7 +50,8 @@ void assertStaysStill(SimulatedOssm &ossm, const std::string &what) {
 }
 
 // Every state name of the OSSM (its state/machine.h, releases 1.0.66 to
-// 1.0.81 and staging), and what may move in it.
+// 1.0.81, staging, and the HAT and drive work that comes next), and what may
+// move in it.
 struct Known {
     const char *state;
     Motion motion;
@@ -62,6 +63,7 @@ const Known kStates[] = {
     {"homing.backward", Motion::Homing},
     {"menu", Motion::Rest},
     {"menu.idle", Motion::Rest},
+    {"menu.beltSlipped", Motion::Rest},
     {"savedPatterns.idle", Motion::Rest},
     {"simplePenetration", Motion::Between},
     {"simplePenetration.preflight", Motion::Rest},
@@ -76,6 +78,13 @@ const Known kStates[] = {
     {"error", Motion::Rest},
     {"error.idle", Motion::Rest},
     {"error.help", Motion::Rest},
+    {"coolDown", Motion::Rest},
+    {"coolDown.idle", Motion::Rest},
+    {"beltSlipAlert", Motion::Rest},
+    {"beltTension", Motion::Homing},
+    {"beltTension.idle", Motion::Homing},
+    {"rampTest.choose", Motion::Unknown},
+    {"rampTest.running", Motion::Unknown},
     {"help", Motion::Rest},
     {"help.idle", Motion::Rest},
     {"pairing", Motion::Rest},
@@ -288,6 +297,42 @@ void test_a_homing_that_is_about_to_begin_is_stopped() {
 }
 
 // Its last pass ends in the very moment of the stop.
+// The test of a belt that slipped: go:menu makes the OSSM home, so the stop
+// for a homing goes out, and nothing begins to move.
+void test_the_test_of_a_belt_is_stopped_without_a_homing() {
+    for (const bool slipped : {false, true}) {
+        for (int at = 0; at < 300; at += 7) {
+            SimulatedOssm ossm;
+            ossm.phase = at % 15;
+            ossm.textDelayMs = 1 + at % 20;
+            ossm.beltSlipped = slipped;
+            ossm.state = "beltTension.idle";
+            ossm.run(at);
+            const float from = ossm.positionMm;
+            assertResult(StopResult::Unhomed, holdButton(ossm), "belt test");
+            TEST_ASSERT_EQUAL_STRING("menu.idle", ossm.state.c_str());
+            assertStaysStill(ossm, "belt test");
+            TEST_ASSERT_EQUAL(0, ossm.homings);
+            TEST_ASSERT_EQUAL_FLOAT(from, ossm.positionMm);
+            TEST_ASSERT_EQUAL(0, ossm.resets);
+        }
+    }
+}
+
+// Its motor is still, and the page is for the person at the OSSM: a stop does
+// not close it before anybody has read it.
+void test_the_page_of_a_hot_motor_or_a_slipped_belt_stays() {
+    for (const char *page : {"coolDown.idle", "beltSlipAlert"}) {
+        SimulatedOssm ossm;
+        ossm.state = page;
+        assertResult(StopResult::Stopped, holdButton(ossm), page);
+        ossm.run(2000);
+        TEST_ASSERT_EQUAL_STRING(page, ossm.state.c_str());
+        TEST_ASSERT_TRUE(ossm.homed);
+        TEST_ASSERT_EQUAL(0, ossm.hardStops);
+    }
+}
+
 void test_a_homing_that_ends_by_itself() {
     for (int left = 0; left < 400; left += 7) {
         SimulatedOssm ossm;
@@ -574,7 +619,10 @@ void test_the_remote_sends_speed_0_before_anything_that_waits() {
                   {"device->onPause()", "stopLeftEncoderMonitoring()",
                    "device->halt()"});
     assertInOrder(bodyOf(ossm, "void onPause() override"),
-                  {"halt()", "playBuzzerPattern("});
+                  {"knobRestsSince = ", "isPaused = true", "halt()",
+                   "playBuzzerPattern("});
+    assertInOrder(bodyOf(ossm, "void halt() override"),
+                  {"settings.speed = 0", "setEncoderValue(0)", "Speed, 0)"});
     assertInOrder(bodyOf(ossm, "void onStreamingStop() override"),
                   {"halt()", "go(\"menu\")", "playBuzzerPattern("});
     assertInOrder(bodyOf(ossm, "void requestMode(const char *mode)"),
@@ -592,6 +640,35 @@ void test_the_remote_sends_speed_0_before_anything_that_waits() {
     TEST_ASSERT_TRUE(bodyOf("state/machine.h", "auto operator()()")
                          .find("\"streaming_stop\"_s + on_entry<_> / "
                                "(stopStreaming, showStop(") != std::string::npos);
+}
+
+// The knob and an app set the speed only through the rule that keeps a pause
+// (ossm_speed_logic.h, test_ossm_speed).
+void test_no_speed_goes_out_past_a_pause() {
+    const char *const ossm = "devices/researchAndDesire/ossm/ossm_device.hpp";
+    assertInOrder(bodyOf(ossm, "void onLeftEncoderChange(int value) override"),
+                  {"isHoming()", "ossm_speed::turnKnob("});
+    assertInOrder(
+        bodyOf(ossm, "bool writeControlSetting(const String &name, int value)"),
+        {"isHoming()", "\"speed\"", "ossm_speed::setFromApp("});
+    const std::string source = bodyOf(ossm, "class OSSM : public Device");
+    const auto count = [&source](const char *text) {
+        int found = 0;
+        for (size_t at = source.find(text); at != std::string::npos;
+             at = source.find(text, at + 1)) {
+            ++found;
+        }
+        return found;
+    };
+    TEST_ASSERT_EQUAL(3, count("setSpeed("));  // its definition, SpeedLink's two
+
+    // What Bluetooth refuses goes out again, so every setting is sent in one
+    // place.
+    TEST_ASSERT_EQUAL(1, count("ossm_command::set("));
+    assertInOrder(bodyOf(ossm, "bool sendSetting("),
+                  {"ossm_command::set(", "if (!sent) refused.add(setting)"});
+    assertInOrder(bodyOf(ossm, "void sendDue() override"),
+                  {"startOver()", "ossm_command::sendAgain("});
 }
 
 // The remote stops the mode, reads the state, leaves the mode and asks for the
@@ -736,6 +813,8 @@ int main(int, char **) {
     RUN_TEST(test_a_homing_that_cannot_be_stopped_is_not_called_stopped);
     RUN_TEST(test_a_stop_goes_out_without_the_lease_too);
     RUN_TEST(test_a_homing_that_is_about_to_begin_is_stopped);
+    RUN_TEST(test_the_test_of_a_belt_is_stopped_without_a_homing);
+    RUN_TEST(test_the_page_of_a_hot_motor_or_a_slipped_belt_stays);
     RUN_TEST(test_a_homing_that_ends_by_itself);
     RUN_TEST(test_a_mode_request_that_acts_late_does_not_start_it_again);
     RUN_TEST(test_a_stroking_ossm_keeps_its_mode);
@@ -752,6 +831,7 @@ int main(int, char **) {
     RUN_TEST(test_an_ossm_without_replies_goes_to_its_menu);
     RUN_TEST(test_speed_0_goes_out_first_and_at_once);
     RUN_TEST(test_the_remote_sends_speed_0_before_anything_that_waits);
+    RUN_TEST(test_no_speed_goes_out_past_a_pause);
     RUN_TEST(test_a_mode_change_never_floods_the_ossm);
     RUN_TEST(test_a_stop_never_floods_the_ossm);
     RUN_TEST(test_reads_where_the_ossm_is);
