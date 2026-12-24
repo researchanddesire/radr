@@ -18,6 +18,8 @@ int main(int, char **) {
     RUN_TEST(test_update_failed_says_what_to_do_next);
     RUN_TEST(test_share_wifi_says_what_happened);
     RUN_TEST(test_wifi_setup_pages_fit_beside_the_code);
+    RUN_TEST(test_a_network_that_was_not_joined_says_why);
+    RUN_TEST(test_the_joining_page_names_the_network);
     RUN_TEST(test_a_device_that_may_still_move_turns_the_page_red);
     RUN_TEST(test_the_code_for_a_phone_is_large);
     RUN_TEST(test_a_status_replaces_the_text_before_it);

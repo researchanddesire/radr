@@ -111,13 +111,15 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 
 - The setup network "RADR Setup" is WPA2 with a new random password for every portal (`software/firmware/src/services/setupPortalPolicy.h`), shown on the screen and in its QR code. Never start it without one.
 - Only the root page, the network form, its save and Exit are served; WiFiManager's other routes answer 404 (`setupPortalRoutes.cpp`, covered by `test_setup_portal`). Firmware installs only through the verified network update.
+- The remote answers the save itself (`answerSave`) and joins the network in steps, one per pass of the button task (`services/wifiJoin.h`, covered by `test_wifi_join`; `serviceJoinLocked` in `services/wm.cpp`). WiFiManager's own save waits for the network: after a mistyped password no button worked for two and a half minutes, Stop included. Never wait for a connection in the button task.
+- A network is stored only once the remote is on it. Until then the driver has it in RAM (`onlyInRam` in `services/wm.cpp`), and the saved one comes back when the try fails or the page is left.
 - The portal closes after five minutes without a browser request, on Exit, and when its page is left; the page then returns to Settings (`wifi_portal_closed`).
 - It opens only on the remote's own Right button (`pressedByHand`); Bluetooth requests never open it.
 
 ## Wi-Fi Connection
 
 - The remote looks for its saved network with growing pauses, two seconds to ten minutes, whatever ended the connection (`services/wifiKeeper.h`, covered by `test_wifi_keeper`; `keepStationLocked` in `services/wm.cpp` runs it in the button task). Opening Settings and closing the setup page ask for a try at once.
-- Never search for a network while a device moves: a search takes the radio from Bluetooth, and the remote answers late or loses its device. That is why the Arduino core's automatic reconnect, which searches without a pause, is on only during the first seconds of a try, on the setup page and during an update, which runs without Bluetooth. Code that calls `WiFi.begin()` or `WiFi.setAutoReconnect()` elsewhere works against this.
+- Never search for a network while a device moves: a search takes the radio from Bluetooth, and the remote answers late or loses its device. That is why the Arduino core's automatic reconnect, which searches without a pause, is on only during the first seconds of a try and during an update, which runs without Bluetooth. The setup page counts its own tries. Code that calls `WiFi.begin()` or `WiFi.setAutoReconnect()` elsewhere works against this.
 
 ## Bluetooth Control
 

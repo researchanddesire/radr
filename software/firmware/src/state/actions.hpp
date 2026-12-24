@@ -572,6 +572,25 @@ namespace actions {
         drawSetupPortalPage(updateWifiPage, UPDATE_WIFI_DESCRIPTION);
     };
 
+    // A network was saved in the browser: the remote tries it, and then says
+    // why it could not join. The same setup network stays open for the next
+    // try, so its code shows again; there is no new password.
+    inline TextPage wifiRetryPage = {.leftButtonText = GO_BACK};
+
+    inline auto drawWifiJoiningPage = []() {
+        stopPageTasks();
+        showTextPage(wifiJoiningPage, wifiJoiningText(joiningWifi()).text);
+    };
+
+    inline auto drawWifiRetryPage = []() {
+        const WifiJoin::Outcome outcome = wifiJoinOutcome();
+        wifiRetryPage.title = wifiJoinTitle(outcome);
+        wifiRetryPage.description = wifiJoinText(outcome);
+        wifiRetryPage.qrValue = setupPortalCode.c_str();
+        stopPageTasks();
+        showTextPage(wifiRetryPage);
+    };
+
     inline auto startWiFiPortal = []() {
         // disconnect from the network
         WiFi.disconnect(true);

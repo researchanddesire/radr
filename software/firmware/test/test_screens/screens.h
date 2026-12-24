@@ -9,6 +9,8 @@ void test_text_ends_above_the_buttons();
 void test_update_failed_says_what_to_do_next();
 void test_share_wifi_says_what_happened();
 void test_wifi_setup_pages_fit_beside_the_code();
+void test_a_network_that_was_not_joined_says_why();
+void test_the_joining_page_names_the_network();
 void test_a_device_that_may_still_move_turns_the_page_red();
 void test_the_code_for_a_phone_is_large();
 void test_a_status_replaces_the_text_before_it();

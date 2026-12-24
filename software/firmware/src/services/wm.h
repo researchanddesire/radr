@@ -2,6 +2,7 @@
 #define LOCKBOX_WM_H
 
 #include "WiFiManager.h"
+#include "services/wifiJoin.h"
 
 extern WiFiManager wm;
 extern SemaphoreHandle_t wmMutex;
@@ -19,6 +20,18 @@ const char *setupPortalPassword();
 String setupPortalQrValue();
 void startSetupPortal();
 void stopSetupPortal();
+
+// Joins the network that was saved on the setup page (services/wifiJoin.h).
+// The page's web server calls it, so on the button task and with wmMutex held.
+// Without a name it takes the password for the network the remote knows. False
+// when there is nothing to join. The state machine gets wifi_join_started, and
+// then wifi_connected, or wifi_join_failed: the setup network stays open, and
+// the remote keeps the network it had.
+bool joinWifi(const char *name, const char *password);
+// Its name while the remote tries it, else empty. For the button task, like
+// the outcome.
+const char *joiningWifi();
+WifiJoin::Outcome wifiJoinOutcome();
 
 // Somebody may want the Wi-Fi now: a remote that is off its saved network
 // tries again at once (services/wifiKeeper.h).

@@ -107,6 +107,75 @@ void test_wifi_setup_pages_fit_beside_the_code() {
     }
 }
 
+// rad-app#3878: a network that the remote could not join. The page says why, in
+// the place of the password and beside the same code.
+void test_a_network_that_was_not_joined_says_why() {
+    const struct {
+        const char *name;
+        WifiJoin::Outcome outcome;
+        const char *word;
+    } failures[] = {
+        {"wifi-wrong-password", WifiJoin::Outcome::WrongPassword, "password"},
+        {"wifi-not-found", WifiJoin::Outcome::NotFound, "router"},
+        {"wifi-not-joined", WifiJoin::Outcome::NotJoined, "password"},
+    };
+    char code[96];
+    TEST_ASSERT_TRUE(setupPortal::wifiQrValue(code, sizeof(code),
+                                              "abcdefghjk"));
+    for (const auto &failure : failures) {
+        const TextPage page = {
+            .title = wifiJoinTitle(failure.outcome),
+            .description = wifiJoinText(failure.outcome),
+            .qrValue = code,
+            .leftButtonText = GO_BACK,
+        };
+        TEST_ASSERT_NOT_EQUAL_MESSAGE('\0', page.title[0], failure.name);
+        TEST_ASSERT_NOT_NULL_MESSAGE(strstr(page.description, failure.word),
+                                     failure.name);
+        Screen screen;
+        ui::textPage(screen, page, "");
+        screen.save(failure.name);
+        assertClean(screen, failure.name);
+    }
+    for (const auto outcome :
+         {WifiJoin::Outcome::None, WifiJoin::Outcome::Joined}) {
+        TEST_ASSERT_EQUAL_STRING("", wifiJoinTitle(outcome));
+        TEST_ASSERT_EQUAL_STRING("", wifiJoinText(outcome));
+    }
+}
+
+void test_the_joining_page_names_the_network() {
+    // A name has up to 32 letters, and any of them can be missing in the
+    // screen's fonts: then the page goes without the name.
+    const std::string widest(32, 'W');
+    const struct {
+        const char *name;
+        std::string network;
+        const char *text;
+    } networks[] = {
+        {"wifi-joining", "Home Network 2.4",
+         "Joining Home Network 2.4. This can take half a minute."},
+        {"wifi-joining-widest", widest, nullptr},
+        {"wifi-joining-unnamed", "Caf\xC3\xA9", "This can take half a minute."},
+        {"wifi-joining-control", "a\nb", "This can take half a minute."},
+        {"wifi-joining-gone", "", "This can take half a minute."},
+    };
+    for (const auto &network : networks) {
+        const WifiJoiningText joining =
+            wifiJoiningText(network.network.c_str());
+        if (network.text != nullptr) {
+            TEST_ASSERT_EQUAL_STRING(network.text, joining.text);
+        } else {
+            TEST_ASSERT_NOT_NULL(strstr(joining.text, widest.c_str()));
+            TEST_ASSERT_NOT_NULL(strstr(joining.text, "half a minute."));
+        }
+        Screen screen;
+        ui::textPage(screen, wifiJoiningPage, joining.text);
+        screen.save(network.name);
+        assertClean(screen, network.name);
+    }
+}
+
 // rad-app#3539: a press on Share Wi-Fi says what became of it, and the page
 // offers to go on with the pairing or the update check.
 void test_share_wifi_says_what_happened() {
