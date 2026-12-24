@@ -14,6 +14,7 @@
 #include "pages/genericPages.h"
 #include "pins.h"
 #include "services/battery.h"
+#include "services/batteryWarning.h"
 #include "services/buzzer.h"
 #include "services/coms.h"
 #include "services/display.h"
@@ -174,6 +175,7 @@ void setup() {
                 serviceScanTimeout();
                 serviceAdvertising();
                 Device::serviceCurrent();
+                serviceBattery();
             }
         },
         "buttonTask", 6 * configMINIMAL_STACK_SIZE, NULL,

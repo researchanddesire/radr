@@ -150,6 +150,12 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - An OSSM in Paired mode is paired in `OSSM::secureLink` before anything is subscribed: the stored bond, or passkey entry inside `radble::CentralPairingScope` with the code the person types (`services/linkPairing.h`). The client callbacks never answer for the person: no fixed passkey, numeric comparison refused. Pair and every code digit take only a press of the remote's own button.
 - Keep `test_ossm_link_security`, `test_passkey_entry` and `test_ossm_wifi_share` covering these rules.
 
+## Battery
+
+- `watchBattery` (`services/batteryWarning.cpp`), called every second by the idle monitor, is the only reader of the gauge: every five seconds, whatever the screen shows. Icons, pages and Bluetooth take what it read (`services/battery.h`). A gauge that does not answer is an unknown charge, never 0 %.
+- The limits stand in `services/batteryWatch.h` (`test_battery_watch`): a warning below 20 % and one below 10 %, and an empty battery below 3.3 V for half a minute. Never put an empty remote to sleep while a computer is on its USB port: a sleeping remote cannot be flashed.
+- An empty battery reaches the state machine as `battery_empty_event`, sent by the button task and never by the idle monitor. It opens `battery_empty` from every page, which stops the device before the remote sleeps. A page that must not be cut off has its own row that ignores the event, and has to end by itself. `test_state_walk` checks both on every page.
+
 ## Logs, Diagnostics and the State Machine Lock
 
 - The battery gauge and the motion sensor share one I2C bus, and two tasks read them. Hold `sensorBus()` (`services/sensorBus.h`) around a whole reading, from its first message to its last byte. `test_sensor_bus` fails when another file uses `Wire` or a sensor.

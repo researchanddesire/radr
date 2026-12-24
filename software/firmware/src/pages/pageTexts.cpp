@@ -61,6 +61,13 @@ const TextPage deviceStopPage = {.title = DEVICE_STOP_TITLE,
                                  .leftButtonText = GO_BACK,
                                  .rightButtonText = DISCONNECT_STRING};
 
+const TextPage batteryEmptyPage = {
+    .title = "Time to Charge",
+    .description = "The battery is empty, so the remote goes to sleep now. "
+                   "Charge it, then press a button under the screen to wake "
+                   "it.",
+};
+
 const TextPage stoppingPage = {
     .title = "Stopping",
     .description = "Waiting for your OSSM to stop...",
@@ -684,6 +691,7 @@ const TextPage *const textPages[] = {
     &deviceConnectingPage,
     &deviceReconnectingPage,
     &deviceStopPage,
+    &batteryEmptyPage,
     &wifiConnectedPage,
     &updateUpToDatePage,
     &updateNonePage,

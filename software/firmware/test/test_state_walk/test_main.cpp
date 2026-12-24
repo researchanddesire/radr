@@ -101,6 +101,11 @@ static bool endsWith(const std::string &text, const std::string &end) {
            text.compare(text.size() - end.size(), end.size(), end) == 0;
 }
 
+// The pages after a stop, which say what became of it.
+static bool followsStop(const std::string &state) {
+    return endsWith(state, "_stop") || state == "battery_empty";
+}
+
 // The pages of a pairing or an update that runs on the OSSM.
 static bool followsJob(const std::string &state) {
     return startsWith(state, "ossm_pairing") ||
@@ -140,7 +145,7 @@ static void settle() {
     // differ only in it are one.
     remote.observed = {};
     remote.online = remote.saved = false;
-    if (!endsWith(state, "_stop")) lastStop = LastStop();
+    if (!followsStop(state)) lastStop = LastStop();
     if (!endsWith(state, "_wifi")) machine.paired = false;
     if (state != "ossm_link_code") remote.onLastDigit = false;
     if (!followsJob(state)) remote.job = Remote::Job::None;
@@ -159,13 +164,14 @@ struct Step {
     std::string what;
     std::function<void()> happen;
     enum class Kind : uint8_t {
-        Hand,   // a person does it at the remote
-        App,    // an app does it
-        Event,  // it comes by itself
-        Late,   // a task ends whose page has gone
-        AtOssm,  // a person does it at the OSSM
-        Look,    // the remote sees what the OSSM does
-        Link,   // the machine leaves, or it is back
+        Hand,     // a person does it at the remote
+        App,      // an app does it
+        Event,    // it comes by itself
+        Late,     // a task ends whose page has gone
+        AtOssm,   // a person does it at the OSSM
+        Look,     // the remote sees what the OSSM does
+        Link,     // the machine leaves, or it is back
+        Battery,  // the remote's own battery is about to give out
     } kind = Kind::Event;
 };
 using Steps = std::vector<Step>;
@@ -526,6 +532,11 @@ static bool endsAt(const std::string &state) {
 static Steps stepsFrom(const std::string &state) {
     Steps steps;
     if (state == "update") addSettingsRead(steps, state);
+    if (state != "deep_sleep") {
+        steps.push_back({"the battery is empty",
+                         [] { send(battery_empty_event{}); },
+                         Step::Kind::Battery});
+    }
     if (endsAt(state)) return steps;
     addLink(steps);
     if (!machine.inReach) {
@@ -604,6 +615,8 @@ constexpr char kClosedList[] = "the list on the screen is closed";
 constexpr char kDeaf[] = "a stop is over and the buttons still wait for it";
 constexpr char kWaits[] = "the remote waits before the stop, or instead of one";
 constexpr char kSays[] = "the page does not say what the OSSM does";
+constexpr char kSleeps[] = "the remote sleeps while something still moves";
+constexpr char kAwake[] = "the remote goes on until its battery is empty";
 
 static bool showsDevice() {
     return remote.screen == Screen::Controls ||
@@ -667,15 +680,18 @@ static void checkSituation(int index) {
     const std::string &state = visited[index].state;
     if (endsAt(state)) return;
     const bool there = device != nullptr && device->isConnected;
+    const bool sleepsNext = there && remote.screen == Screen::Text &&
+                            remote.text == &batteryEmptyPage;
     checkHere(kStopped,
-              !saysStopped() || !machine.moves() || machine.homesByHand, index);
+              !(saysStopped() || sleepsNext) || !machine.moves() ||
+                  machine.homesByHand,
+              index);
     checkHere(kNoDevice, !showsDevice() || device != nullptr, index);
     checkHere(kLostLink, !there || machine.linkUp, index);
     checkHere(kClosedList, !showsClosedList(), index);
     checkHere(kDeaf, stopTurn.now() % 2 == 0, index);
     // Its page asks for another press of Stop.
-    const bool failed =
-        endsWith(state, "_stop") && !standsStill(lastStop.result);
+    const bool failed = followsStop(state) && !standsStill(lastStop.result);
     checkHere(kWaits, !failed || stopMayBeNeeded(table()), index);
     if (!there || !machine.linkUp || !machine.inReach) return;
     checkHere(kNoKnob, !showsDevice() || !device->hasSpeedKnob() || remote.knob,
@@ -698,8 +714,34 @@ static void checkAfter(const Step &step, const Machine &before, int from) {
         checkStep(kLostToy, device != nullptr && device->connecting, from,
                   step);
     }
+    if (step.kind == Step::Kind::Battery) {
+        const std::string &page = visited[from].state;
+        const std::string now = stateName();
+        // A link that comes up, an update and a restart end by themselves.
+        const bool waits = page == "device_connecting" ||
+                           page == "ossm_link_connecting" ||
+                           page == "ossm_link_code" ||
+                           page == "ossm_link_checking" || endsAt(page);
+        // On its own page the remote sleeps next, unless the device at the
+        // other end may still move: then it tries to stop that again.
+        const bool sleeps =
+            page == "battery_empty" &&
+            (!before.linkUp ||
+             standsStill(visited[from].situation.lastStop.result));
+        checkStep(kAwake,
+                  now == (waits    ? page
+                          : sleeps ? "deep_sleep"
+                                   : "battery_empty"),
+                  from, step);
+        checkStep(kSleeps,
+                  now != "deep_sleep" || !before.linkUp || !before.moves() ||
+                      before.homesByHand,
+                  from, step);
+    }
     const bool look = step.kind == Step::Kind::Look;
-    if ((step.kind == Step::Kind::Event || look) && !before.moves()) {
+    if ((step.kind == Step::Kind::Event || look ||
+         step.kind == Step::Kind::Battery) &&
+        !before.moves()) {
         checkStep(kStarts, !machine.moves(), from, step);
     }
     // One look is enough for the page to say it.
@@ -719,7 +761,7 @@ static void checkAfter(const Step &step, const Machine &before, int from) {
                       stateName() == place.state || stateName() == "main_menu",
                       from, step);
         }
-        if (endsWith(place.state, "_stop") &&
+        if (followsStop(place.state) &&
             place.situation.lastStop.result == StopResult::Unhomed) {
             checkStep(kAppHomes,
                       device == nullptr || stateName() == place.state, from,
@@ -786,10 +828,13 @@ static void walk() {
             checkAfter(step, before, index);
             if (foundFault) continue;
             const int next = note(step.what, index);
-            // An app may never come, and nobody should have to break the link.
+            // An app may never come, and nobody should have to break the link
+            // or to wait until the battery is empty. Its page is there only
+            // then.
             if (step.kind == Step::Kind::Hand ||
                 step.kind == Step::Kind::Event ||
-                step.kind == Step::Kind::Look || !before.inReach) {
+                step.kind == Step::Kind::Look || !before.inReach ||
+                visited[index].state == "battery_empty") {
                 visited[next].before.push_back(index);
             }
         }
@@ -862,13 +907,18 @@ void test_every_list_answers_the_knob() { holds(kClosedList); }
 void test_the_buttons_count_again_after_every_stop() { holds(kDeaf); }
 void test_nothing_waits_while_a_stop_may_be_needed() { holds(kWaits); }
 void test_the_page_says_what_the_ossm_does() { holds(kSays); }
+void test_an_empty_remote_stops_the_device_before_it_sleeps() {
+    holds(kSleeps);
+}
+void test_an_empty_remote_sleeps_from_every_page() { holds(kAwake); }
 
 template <typename State>
 static std::string nameOf(State state) {
     return state.c_str();
 }
-// How the list names a row that stays on its page.
+// How the list names a row that stays on its page, and one for every page.
 static std::string nameOf(sml::front::internal) { return ""; }
+static std::string nameOf(sml::_) { return ""; }
 
 template <typename... States>
 static std::set<std::string> namesOf(sml::aux::type_list<States...>) {
@@ -914,5 +964,7 @@ int main() {
     RUN_TEST(test_the_buttons_count_again_after_every_stop);
     RUN_TEST(test_nothing_waits_while_a_stop_may_be_needed);
     RUN_TEST(test_the_page_says_what_the_ossm_does);
+    RUN_TEST(test_an_empty_remote_stops_the_device_before_it_sleeps);
+    RUN_TEST(test_an_empty_remote_sleeps_from_every_page);
     return UNITY_END();
 }

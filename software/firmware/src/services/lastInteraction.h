@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include "utils/psramTask.h"
+#include "batteryWarning.h"
 #include "display.h"
 #include "hardwareHealth.h"
 #include "esp_log.h"
@@ -82,6 +83,7 @@ inline void setupIdleMonitor() {
                 ESP_LOGI("IDLE", "Entering IDLE state - dimming screen");
             }
             
+            watchBattery();
             hardwareHealthHeartbeat();
             vTaskDelay(1000 / portTICK_PERIOD_MS);
         }

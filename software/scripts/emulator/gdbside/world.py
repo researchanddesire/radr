@@ -175,12 +175,13 @@ class Max17048:
 
     def __init__(self):
         self.percent = 80.0
+        self.set_volts = None      # None: the voltage that goes with the percentage
         self.pointer = 0
         self.regs = {0x06: 0x0000, 0x08: 0x0012, 0x0A: 0x971C, 0x0C: 0x971C, 0x14: 0x00FF, 0x18: 0x8030,
                      0x1A: 0x0100}
 
     def volts(self):
-        return 3.3 + 0.9 * self.percent / 100.0
+        return self.set_volts or 3.3 + 0.9 * self.percent / 100.0
 
     def read16(self, r):
         if r == 0x02:
@@ -366,8 +367,9 @@ class World:
         self.enc_total[name] += int(detents)
         self.emit("i", self.tick(), what="encoder", name=name, v=self.enc_total[name])
 
-    def set_battery(self, percent):
+    def set_battery(self, percent, volts=None):
         self.gauge.percent = float(percent)
+        self.gauge.set_volts = volts
         self.emit("i", self.tick(), what="battery", name="percent", v=round(self.gauge.percent, 1))
 
     def menu_option(self):

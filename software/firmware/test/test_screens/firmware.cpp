@@ -2,6 +2,7 @@
 #include "screen.h"
 
 #include "pages/pageTexts.cpp"
+#include "ui/batteryNumber.cpp"
 #include "ui/button.cpp"
 #include "ui/footer.cpp"
 #include "ui/qrCode.cpp"

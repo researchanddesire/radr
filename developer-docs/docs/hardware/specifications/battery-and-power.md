@@ -19,25 +19,37 @@ The MAX17048 is a precision fuel gauge that provides:
 
 - **Battery Percentage** — Accurate state-of-charge reading (0–100%)
 - **Battery Voltage** — Real-time voltage measurement
-- **Low Battery Alerts** — Programmable threshold notifications
+
+The remote reads both every five seconds, whatever the screen shows. It does not use the gauge's own alerts.
 
 !!! info
     The fuel gauge uses proprietary algorithms to accurately estimate remaining battery life, compensating for factors like temperature and discharge rate.
 
 ## Battery Indicator
 
-The battery status is displayed in the status bar at the top of the screen:
+The battery icon in the status bar at the top of the screen has five pictures:
 
-| Level | Approximate Range |
+| Icon | Meaning |
 |-------|-------------------|
-| Full | 90–100% |
-| High | 60–89% |
-| Medium | 30–59% |
-| Low | 10–29% |
-| Critical | 0–9% |
+| Full, white | 80% and more |
+| Half full, white | 40–79% |
+| Low, white | 20–39% |
+| Red, with the percentage beside it | Below 20%. The number stands in the place of the Wi-Fi icon |
+| Empty outline, white | The fuel gauge does not answer, so the charge is not known |
 
-!!! warning
-    When battery reaches critical levels, save your session and charge RADR to avoid unexpected shutdown.
+## Low Battery
+
+| When | What the remote does |
+|------|----------------------|
+| The charge falls below 20% | Beeps and vibrates twice, turns the screen on and shows the percentage |
+| The charge falls below 10% | The same with three beeps |
+| The battery gives less than 3.3 V for half a minute | Stops the device, shows "Time to Charge" and goes to sleep |
+
+It says each of the first two once, and again only after the battery has been charged by a few percent or the remote has restarted.
+
+The last one is there because an empty remote switches off from one moment to the next. An OSSM stops when it loses the remote, but a toy goes on, so the remote stops it while it still can. When the device does not say that it has stopped, the page says so in red and the remote tries again every five seconds. It waits for a running update and for a connection that is being made, and it never goes to sleep for this while a computer is connected to its USB port.
+
+The limits are in `software/firmware/src/services/batteryWatch.h`, with their tests in `test_battery_watch`.
 
 ## Charging
 
@@ -113,7 +125,7 @@ Deep sleep provides significant power savings when you're not using RADR but wan
 
 ### Entering Sleep Mode
 
-1. From the main menu, select **Sleep**
+1. From the main menu, select **Sleep**. An empty battery does the same by itself (see [Low Battery](#low-battery)).
 2. RADR performs the shutdown sequence:
    - Disconnects any connected devices
    - Plays the shutdown buzzer sound

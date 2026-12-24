@@ -71,6 +71,10 @@ struct left_encoder_changed : public base_event {
 
 struct wake_up_event : public base_event {};
 
+// The battery is about to give out (services/batteryWatch.h). It comes again
+// every few seconds until the remote sleeps.
+struct battery_empty_event : public base_event {};
+
 struct devices_found_event : public base_event {};
 
 // The Bluetooth Pairing page's state changed (services/blePairing.h).

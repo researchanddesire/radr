@@ -38,6 +38,8 @@ extern const TextPage deviceConnectingPage;
 extern const TextPage deviceReconnectingPage;
 extern const TextPage deviceStopPage;
 extern const TextPage wifiConnectedPage;
+// The last page before the remote sleeps by itself. The device has stopped.
+extern const TextPage batteryEmptyPage;
 
 // While the OSSM comes to a stop, and what became of it: it homes again before
 // it plays, or the remote does not know that it stands still.

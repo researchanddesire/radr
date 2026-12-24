@@ -125,6 +125,7 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `device-scan` | three device searches: at power on, Retry on the empty list, and Device Search in the main menu | about 30 s |
 | `back-during-redraw` | Settings, the dial turned quickly, Back while the list is still being redrawn; the main menu and the low-battery icon must still be drawn | about 25 s |
 | `shoulder-tab-dial` | on the main menu with no OSSM connected, each shoulder button and then one detent of the right dial; the remote must not restart | about 18 s |
+| `battery-low` | the battery falls below 20 %, below 10 % while the screen is dimmed, and below 3.3 V: two warnings, "Time to Charge" and the sleep, with which the run ends | about 95 s |
 | `search-soak` | memory test: seven device searches in a row; free RAM measured after the second and after the seventh | about 55 s |
 | `menu-soak` | memory test: four round trips between the main menu and Settings; free RAM measured after the first and after the fourth | about 70 s |
 
@@ -135,9 +136,9 @@ Before that the same five measured 117,192 and 76,552, on the build that built t
 once, halved the RAD BLE request queues and ended a device search without a task of its own, and
 73,896 and 33,284 on staging `5b35a56` before it. The floors are there to hold those gains: 25 KB
 was seven pages of text defined in a header and so built again in each of the 21 files that
-included it, which no review had noticed. `back-during-redraw` and `shoulder-tab-dial` keep the
-floors they were written with (60,000 free and a largest block of 24,576, the firmware's own
-budget).
+included it, which no review had noticed. `battery-low` has the same two floors (measured 149,188
+and 108,524). `back-during-redraw` and `shoulder-tab-dial` keep the floors they were written with
+(60,000 free and a largest block of 24,576, the firmware's own budget).
 
 The two soak scenarios are the memory tests. They repeat one action and `measure` free RAM at the
 same point of an early round and of the last one; the summary's `ram_free_drift` is the first
@@ -197,7 +198,8 @@ python3 software/scripts/emulator/radr_emu.py summary mine --base base
 ## Write a scenario
 
 A scenario (`rad-scenario/1`) is a list of steps. Each step waits for a milestone, then runs its
-timed actions; `at` is milliseconds after the step began.
+timed actions; `at` is milliseconds after the step began. An action at 0 happens with the milestone
+itself, so a run can also end where the firmware goes to sleep.
 
 ```json
 {
@@ -241,7 +243,7 @@ Actions:
 | `"press": "<button>"` | a click; `ms` held (120), `times` 1 to 3, `gap_ms`; `retry_until: "<milestone>"` presses again (`retry_ms` 2500, `retries` 4) until that milestone comes, then gives up |
 | `"button": "<button>", "level": "down"` or `"up"` | hold and release |
 | `"turn": "left"` or `"right"`, `"by": n` | a dial, n detents (negative: the other way), one every `every_ms` (120) |
-| `"battery": pct` | the fuel gauge's state of charge |
+| `"battery": pct` | the fuel gauge's state of charge; `volts` sets its voltage too, which otherwise goes with the charge and never falls below 3.3 V |
 | `"measure": "<name>"` | note free internal RAM here, for the summary's `measures` and `ram_free_drift`; put it where the firmware is at rest (a few seconds after a page is drawn), at the same point of each round |
 | `"end": true` | the scenario is finished |
 | `label`, `chapter` | on any action: an event line, a chapter mark |

@@ -62,8 +62,8 @@ class FakeWorld:
         self.enc[name] += detents
         self.log.append((self.now, "n", (name, self.enc[name])))
 
-    def set_battery(self, percent):
-        self.battery = percent
+    def set_battery(self, percent, volts=None):
+        self.battery = (percent, volts)
 
     def menu_option(self):
         return self.enc["right"]
@@ -112,6 +112,8 @@ class Validation(unittest.TestCase):
             simple([{"at": 0, "turn": "middle", "by": 1}]),
             simple([{"at": 0, "button": "left"}]),
             simple([{"at": 0, "battery": 140}]),
+            simple([{"at": 0, "battery": 1, "volts": 330}]),
+            simple([{"at": 0, "volts": 3.2}]),
             simple([{"at": 0, "press": "left", "retry_until": "somewhere"}]),
             simple([{"at": 0, "end": True}], after="somewhere"),
             simple([{"at": 0, "end": True, "knob": 3}]),
@@ -149,7 +151,21 @@ class Playing(unittest.TestCase):
                      {"at": 1000, "battery": 12}, {"at": 1500, "end": True}]), w, {0: "device list"})
         self.assertEqual([(t, what) for t, kind, what in w.log if kind == "b"],
                          [(100, ("left_shoulder", 1)), (900, ("left_shoulder", 0))])
-        self.assertEqual(w.battery, 12)
+        self.assertEqual(w.battery, (12, None))
+
+    def test_a_battery_about_to_give_out(self):
+        w = FakeWorld()
+        play(simple([{"at": 100, "battery": 2, "volts": 3.2}, {"at": 200, "end": True}]), w, {0: "device list"})
+        self.assertEqual(w.battery, (2, 3.2))
+
+    def test_a_scenario_can_end_with_a_milestone(self):
+        # The remote goes to sleep: no step() comes after that.
+        w = FakeWorld()
+        sc = simple([{"at": 0, "end": True}], after="asleep")
+        sc["milestones"] = [{"symbol": "esp_light_sleep_start", "label": "asleep"}]
+        player = scenario.Player(scenario.validate(sc))
+        player.milestone(w, "asleep")
+        self.assertEqual(w.outcome, "scenario finished")
 
     def test_a_measure_leaves_an_event_at_its_time(self):
         w = FakeWorld()

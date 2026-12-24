@@ -62,3 +62,6 @@ void test_every_change_shows_before_the_restart();
 // test_footer.cpp
 void test_footer_labels_fit_and_keep_apart();
 void test_footer_middle_label_is_centred();
+
+// test_battery_number.cpp
+void test_a_low_battery_stays_in_its_place();

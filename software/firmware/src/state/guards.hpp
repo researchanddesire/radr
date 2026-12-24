@@ -80,6 +80,11 @@ const auto isHoming = []() -> bool {
 // The last stop ended with nothing moving (devices/stopResult.h).
 const auto hasStopped = []() -> bool { return standsStill(lastStop.result); };
 
+// It is still there to be told once more.
+const auto mayStillMove = []() -> bool {
+    return !hasStopped() && device != nullptr && device->isConnected;
+};
+
 // On from the page after a stop. An OSSM that is not homed homes before it
 // plays again: only the person at the remote goes on with that one.
 const auto mayAppGoOn = []() -> bool {
