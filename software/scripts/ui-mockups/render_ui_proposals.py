@@ -184,7 +184,7 @@ def status_icons(s: Screen) -> None:
 def bumpers(s: Screen, left: str = "<<", right: str = ">>",
             left_bg=GRAY600, right_bg=GRAY600, f=None,
             left_fg=WHITE, right_fg=WHITE) -> None:
-    """Shoulder-button labels in the top corners, as the firmware's TextButtons."""
+    """Shoulder-button labels in the top corners, where the firmware has them."""
     s.chip(-5, -5, 75, 33, left, left_bg, left_fg, f)
     s.chip(W - 70, -5, 75, 33, right, right_bg, right_fg, f)
 
@@ -201,7 +201,7 @@ def buttons(s: Screen, left: str | None, mid: str | None, right: str | None,
 
 
 def dot_dial(s: Screen, x, y, size, value, color, label, value_text) -> None:
-    """EncoderDial: a 270 degree arc of dots, value in the middle."""
+    """The dial of the first firmware: a 270 degree arc of dots, value in the middle."""
     steps, dot = 100, 2
     cx, cy = x + size / 2, y + size / 2
     radius = size / 2 - dot

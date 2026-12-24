@@ -2,6 +2,7 @@
 
 #include "CircularBuffer.hpp"
 #include "esp_log.h"
+#include "sensorBus.h"
 
 static const char *TAG = "Battery";
 
@@ -21,6 +22,7 @@ float getBatteryVoltage() { return voltBatteryVoltage; }
 
 bool initBattery() {
     // Initialize the MAX17048 service
+    const std::lock_guard<std::mutex> bus(sensorBus());
     if (!batteryService.begin()) {
         ESP_LOGE(TAG, "Failed to initialize MAX17048 battery service!");
         return false;
@@ -94,9 +96,11 @@ bool isCharging() {
 
 void updateBatteryStatus() {
     // Single sensor read per field per tick
-    voltBatteryPercent = (uint8_t)batteryService.cellPercent();
-
-    voltBatteryVoltage = batteryService.cellVoltage();
+    {
+        const std::lock_guard<std::mutex> bus(sensorBus());
+        voltBatteryPercent = (uint8_t)batteryService.cellPercent();
+        voltBatteryVoltage = batteryService.cellVoltage();
+    }
     voltageBuffer.push(voltBatteryVoltage);
 
     // Calculate charge rate if we have enough data

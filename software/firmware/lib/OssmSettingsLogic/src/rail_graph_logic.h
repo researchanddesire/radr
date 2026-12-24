@@ -1,7 +1,7 @@
 #pragma once
 
-// Where the OSSM's stroke sits on its rail, as LinearRailGraph draws it. No
-// hardware dependencies, so it is tested natively.
+// Where the OSSM's stroke sits on its rail, as the bar under the settings shows
+// it (ui/playPage.cpp). No hardware dependencies, so it is tested natively.
 namespace rail_graph {
 
 /// The filled part of the bar, in pixels from the left of its inner area.
@@ -24,8 +24,9 @@ inline float clampPercent(float value) {
 /// measuredStrokeMm) and strokes between depth - stroke and depth, held at the
 /// start of the rail (StrokeEngine pattern.h and its constrain to minStep).
 /// Stroke is not a share of depth: while stroke is at least depth the stroke
-/// starts at 0, and only a deeper depth moves it away. Simple Penetration
-/// fixes depth at 100, which draws the stroke back from the right edge.
+/// starts at 0, and only a deeper depth moves it away. Simple Penetration has
+/// no depth: it always strokes from the start of the rail to the stroke (OSSM
+/// simple_pen_logic.h), so the caller passes the stroke for both.
 ///
 /// The span is at least one pixel wide and stays inside [0, innerWidth].
 inline Span span(float strokePercent, float depthPercent, int innerWidth) {

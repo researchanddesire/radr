@@ -21,14 +21,16 @@ struct left_shoulder_pressed : public base_event {};
 
 struct right_shoulder_pressed : public base_event {};
 
-struct left_button_pressed : public base_event {};
+// `byHand` is set only for a press of the remote's own button (main.cpp).
+// Presses a Bluetooth client asks for (services/rad_ble.cpp) leave it false, so
+// a step that must come from the person holding the remote, such as sharing its
+// Wi-Fi password or starting a homing after a stop, can refuse them.
+struct left_button_pressed : public base_event {
+    bool byHand = false;
+};
 
 struct wifi_connected : public base_event {};
 
-// `byHand` is set only for a press of the remote's own right button
-// (main.cpp). Presses a Bluetooth client asks for (services/rad_ble.cpp)
-// leave it false, so a step that must come from the person holding the
-// remote, such as sharing its Wi-Fi password, can refuse them.
 struct right_button_pressed : public base_event {
     bool byHand = false;
 };
@@ -87,6 +89,16 @@ struct ossm_no_wifi_event : public base_event {};
 // predates go:pairing / go:update.
 struct ossm_unsupported_event : public base_event {};
 
+// The OSSM installs its update for longer than usual, or it has not reported
+// anything for so long that the remote stops waiting (ossm_update_wait.h).
+struct ossm_update_slow_event : public base_event {};
+struct ossm_update_silent_event : public base_event {};
+
+// A read or a save of the OSSM's machine settings ended (pages/ossmSettings.h).
+// It goes on after its page has gone, so this is not `done`, which other pages
+// wait for.
+struct ossm_settings_event : public base_event {};
+
 // A task the state machine needs could not be created (out of memory).
 struct task_failed_event : public base_event {};
 
@@ -101,3 +113,8 @@ struct ble_consent_requested : public base_event {};
 
 // The Bluetooth control prompt timed out, or the app's lease ended.
 struct ble_consent_closed : public base_event {};
+
+// A Bluetooth app asked for the main menu (services/rad_ble.cpp). From the
+// pages of a running device it is one step, and the device stops with it. The
+// remote's own Menu button opens the menu over the device instead (play_menu).
+struct main_menu_requested : public base_event {};

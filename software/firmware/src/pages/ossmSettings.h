@@ -8,7 +8,7 @@ namespace ossmSettings {
     void begin();
 
     // ossm_settings list. enterList() starts a read the first time; the read
-    // fires a `done` event, which calls drawList() to show the values.
+    // fires an ossm_settings_event, which calls drawList() to show the values.
     void enterList();
     void drawList();
     void retryLoad();
@@ -25,7 +25,8 @@ namespace ossmSettings {
     bool canRestart();
     void discardPending();
 
-    // ossm_settings_saving: writes pending fields, then fires `done`.
+    // ossm_settings_saving: writes pending fields, then fires
+    // ossm_settings_event.
     void enterSaving();
     bool saveSucceeded();
 

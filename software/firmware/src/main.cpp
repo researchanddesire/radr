@@ -22,6 +22,7 @@
 #include "services/lastInteraction.h"
 #include "services/leds.h"
 #include "services/memory.h"
+#include "services/pressPage.h"
 #include "services/vibrator.h"
 #include "services/wm.h"
 #include "state/remote.h"
@@ -39,6 +40,10 @@ OneButton underLeftBtn;
 OneButton underCenterBtn;
 OneButton underRightBtn;
 
+// The middle button needs none: on the pages after a stop it only stops again.
+static PressPage leftPress;
+static PressPage rightPress;
+
 #ifdef CONFIG_APP_ROLLBACK_ENABLE
 // Let setup finish its device-level health checks before accepting a new OTA
 // image. The Arduino core otherwise marks it valid before setup runs.
@@ -52,6 +57,11 @@ extern "C" bool verifyRollbackLater() { return true; }
 #ifndef RADR_MIN_LARGEST_BLOCK
 #define RADR_MIN_LARGEST_BLOCK (24 * 1024)
 #endif
+
+// Not held, and its last press has been reported. The buttons are active low.
+static bool isUp(int pin, const OneButton &button) {
+    return digitalRead(pin) == HIGH && button.isIdle();
+}
 
 static void logBootMemoryBudget() {
     const size_t freeInternal =
@@ -104,7 +114,10 @@ void setup() {
     underLeftBtn = OneButton(pins::BTN_UNDER_L, true, true);
     underLeftBtn.attachClick([]() {
         setNotIdle("under_left_btn");
-        stateMachine->process_event(left_button_pressed());
+        if (!leftPress.counts(stopTurn.now())) return;
+        left_button_pressed press;
+        press.byHand = true;
+        stateMachine->process_event(press);
     });
     underCenterBtn = OneButton(pins::BTN_UNDER_C, true, true);
     underCenterBtn.attachClick([]() {
@@ -118,6 +131,7 @@ void setup() {
     underRightBtn = OneButton(pins::BTN_UNDER_R, true, true);
     underRightBtn.attachClick([]() {
         setNotIdle("under_right_btn");
+        if (!rightPress.counts(stopTurn.now())) return;
         right_button_pressed press;
         press.byHand = true;
         stateMachine->process_event(press);
@@ -148,11 +162,18 @@ void setup() {
                 vTaskDelay(10);
                 leftShoulderBtn.tick();
                 rightShoulderBtn.tick();
+                leftPress.look(isUp(pins::BTN_UNDER_L, underLeftBtn),
+                               stopTurn.now());
                 underLeftBtn.tick();
                 underCenterBtn.tick();
+                rightPress.look(isUp(pins::BTN_UNDER_R, underRightBtn),
+                                stopTurn.now());
                 underRightBtn.tick();
+                serviceTextPage();
                 serviceSetupPortal();
                 serviceScanTimeout();
+                serviceAdvertising();
+                Device::serviceCurrent();
             }
         },
         "buttonTask", 6 * configMINIMAL_STACK_SIZE, NULL,

@@ -1,4 +1,5 @@
 #include "devices/researchAndDesire/ossm/ossm_state.h"
+#include "devices/stopResult.h"
 #include "events.hpp"
 #include "pages/deviceListView.h"
 #include "pages/linkPairing.h"
@@ -31,10 +32,10 @@ template <typename Event = done>
 const auto hasSoftwareUpdate =
     [](const Event &event) { return isSoftwareUpdateAvailable; };
 
-// The last self-update step stopped for a reason (see updateFailureReason).
 template <typename Event = done>
-const auto updateFailed =
-    [](const Event &event) { return !updateFailureReason.isEmpty(); };
+const auto updateFailed = [](const Event &event) {
+    return updateFailure != UpdateFailure::None;
+};
 
 // The right button was pressed on the remote itself (see events.hpp).
 const auto pressedByHand =
@@ -46,20 +47,7 @@ const auto isOnline =
 
 template <typename Event = right_button_pressed>
 auto isOption = [](MenuItemE value) {
-    return [value](const Event &event) -> bool {
-        auto currentOption = rightEncoder.readEncoder();
-        auto indexOfValue = -1;
-
-        for (int i = 0; i < activeMenuCount; i++) {
-            if (activeMenu->at(i).id == value) {
-                indexOfValue = i;
-                break;
-            }
-        }
-
-        bool result = currentOption == indexOfValue;
-        return result;
-    };
+    return [value](const Event &event) -> bool { return isSelected(value); };
 };
 
 // Select on the device list connects only to a device on the list; an empty
@@ -80,8 +68,26 @@ const auto isPaused = []() -> bool {
     return device != nullptr && device->isPaused;
 };
 
-const auto canOpenSettings = []() -> bool {
-    return device != nullptr && device->canOpenSettings();
+const auto isStill = []() -> bool {
+    return device != nullptr && device->isStill();
+};
+
+// The OSSM looks for its end stops, whatever the remote's own copy says.
+const auto isHoming = []() -> bool {
+    return device != nullptr && device->isHoming();
+};
+
+// The last stop ended with nothing moving (devices/stopResult.h).
+const auto hasStopped = []() -> bool { return standsStill(lastStop.result); };
+
+// On from the page after a stop. An OSSM that is not homed homes before it
+// plays again: only the person at the remote goes on with that one.
+const auto mayAppGoOn = []() -> bool {
+    return lastStop.result == StopResult::Stopped;
+};
+template <typename Event>
+const auto mayGoOn = [](const Event &event) -> bool {
+    return mayAppGoOn() || (event.byHand && hasStopped());
 };
 
 const auto hasMachineSettings = []() -> bool {
@@ -120,6 +126,18 @@ const auto isConnected = []() -> bool {
     return device != nullptr && device->isConnected;
 };
 
+// The link broke off, and the device is one that the remote connects to again
+// by itself.
+const auto isOutOfReach = []() -> bool {
+    return device != nullptr && device->reconnects() && device->lostContact();
+};
+
+// The remote looks for such a device now, and goes on when the link breaks off
+// once more.
+const auto isReconnecting = []() -> bool {
+    return device != nullptr && device->isReconnecting();
+};
+
 // A connected_event belongs to the current, connected device. One from a
 // connection task whose device was destroyed meanwhile is stale.
 const auto isCurrentConnection = [](const connected_event &event) -> bool {
@@ -156,6 +174,15 @@ const auto canShareDeviceWifi = []() -> bool {
 
 const auto isSimplePenetrationMode = []() -> bool {
     return device != nullptr && device->isInSimplePenetrationMode();
+};
+
+const auto isStreamingMode = []() -> bool {
+    return device != nullptr && device->isStreaming();
+};
+
+// The device does what the knobs say (Device::isInMode).
+const auto isInMode = []() -> bool {
+    return device != nullptr && device->isInMode();
 };
 
 // --- OSSM network jobs (pairing / update run on the OSSM, observed over BLE)

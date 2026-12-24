@@ -4,27 +4,28 @@
 #define OSSM_DEVICE_H
 
 #include <ArduinoJson.h>
-#include <components/DynamicText.h>
-#include <components/EncoderDial.h>
-#include <components/ForceGauge.h>
-#include <components/LinearRailGraph.h>
-#include <components/TextButton.h>
+#include <algorithm>
+#include <components/Icons.h>
+#include <constants/Colors.h>
+#include <constants/Strings.h>
 #include <esp_wifi.h>
 #include <memory>
+#include <pages/controller.h>
 #include <pages/genericPages.h>
-#include <pages/menus.h>
 #include <services/leds.h>
+#include <services/leftEncoderMonitor.h>
 #include <structs/SettingPercents.h>
 
 #include "../../device.h"
-#include "control_footer_layout.h"
 #include "force_gauge_logic.h"
 #include "ossm_command_logic.h"
 #include "ossm_link_pairing.h"
 #include "ossm_mode_follow_logic.h"
+#include "ossm_play_look.h"
 #include "ossm_rad_ble.h"
 #include "ossm_screen_label_logic.h"
 #include "ossm_state.h"
+#include "ossm_stop.h"
 #include "ossm_wifi_share.h"
 #include "state/remote.h"
 #include "utils/psramTask.h"
@@ -45,20 +46,11 @@
 #define OSSM_CHARACTERISTIC_UUID_PATTERN_DESCRIPTION \
     "522b443a-4f53-534d-3010-420badbabe69"
 
-static_assert(control_footer::kScreenWidth == Display::WIDTH,
-              "the control screens' footer is laid out for this screen");
-
 class OSSM : public Device {
   public:
     SettingPercents settings;
+    // The setting the right knob turns, as an index into rightSettings().
     int rightFocusedIndex = 0;
-    int leftFocusedIndex = 0;
-    // What the control screen shows over its stroke bar (DynamicText keeps
-    // a reference): the pattern, a mode name or "Paused".
-    std::string patternName = DEFAULT_OSSM_PATTERN_NAME;
-    // The pattern the OSSM plays, as its pattern list names it. Stroke
-    // Engine and Warm Up Mode show it through playLabel().
-    std::string playingPattern = DEFAULT_OSSM_PATTERN_NAME;
     bool isFirstConnect = true;
 
     // WarmUp is Stroke Engine entered with go:warmUp: same controls and OSSM
@@ -78,47 +70,9 @@ class OSSM : public Device {
     // The OSSM's live force reading for the force gauge, 0-100 on the Force
     // Limit's scale; negative until the OSSM sends one (it needs an OSSM HAT
     // and firmware with the gauge). Written by the BLE notification
-    // callback, read by ForceGauge.
+    // callback, read by playLook().
     std::shared_ptr<std::atomic<int>> forceLoad =
         std::make_shared<std::atomic<int>>(-1);
-
-    // The settings the right dial can adjust. EncoderDial orders its
-    // parameters by name, so this is also the order of the tabs and of
-    // rightFocusedIndex: Depth, Force Limit, Sens., Stroke. rightSettings()
-    // gives the ones on the current control screen.
-    using RightSetting = ossm_screen_label::RightSetting;
-    struct RightSettingInfo {
-        const char *dialLabel;
-        const char *tabLabel;
-        uint16_t color;
-        float SettingPercents::*value;
-    };
-    static constexpr RightSettingInfo RIGHT_SETTINGS[] = {
-        {"Depth", "Depth", Colors::depth, &SettingPercents::depth},
-        {"Force Limit", "Force", Colors::force, &SettingPercents::force},
-        {"Sens.", "Sensation", Colors::sensation, &SettingPercents::sensation},
-        {"Stroke", "Stroke", Colors::stroke, &SettingPercents::stroke},
-    };
-
-    // Reference to the pattern name display component for color control
-    DynamicText *patternNameDisplay = nullptr;
-
-    // Reference to the menu button for dynamic text/color changes
-    TextButton *menuButton = nullptr;
-
-    // Reference to the pause button for dynamic text/color changes
-    TextButton *pauseStopButton = nullptr;
-
-    // References to the tab buttons for dynamic styling, in rightSettings()
-    // order (null on a screen without tabs)
-    TextButton *rightTabs[4] = {};
-
-    // References to encoder dials for dynamic arc coloring
-    EncoderDial *leftEncoderDial = nullptr;
-    EncoderDial *rightEncoderDial = nullptr;
-
-    // How long the Menu button says "Pause First" after a blocked press
-    static constexpr uint32_t MENU_BLOCKED_MS = 1500;
 
     // RAD BLE client for the machine settings pages
     std::shared_ptr<OssmRadBle> radBle = std::make_shared<OssmRadBle>();
@@ -158,12 +112,14 @@ class OSSM : public Device {
 
     ~OSSM() override { radBle->detach(); }
 
-    const char *getName() override { return "OSSM"; }
+    const char *getName() const override { return "OSSM"; }
 
     // onConnect() only talks BLE (state, patterns, pairing, Wi-Fi config
     // from RAM), so the connection task can use a PSRAM stack.
     bool connectsWithoutFlash() const override { return true; }
-    NimBLEUUID getServiceUUID() override { return NimBLEUUID(OSSM_SERVICE_ID); }
+    NimBLERemoteService *findService(NimBLEClient *client) override {
+        return client->getService(NimBLEUUID(OSSM_SERVICE_ID));
+    }
 
     // An OSSM in RAD BLE Paired mode answers only a remote paired with it by
     // code: the link is encrypted with the stored bond, or the person pairs
@@ -207,78 +163,29 @@ class OSSM : public Device {
             info.getSecKeySize());
     }
 
-    void drawControls() override {
-        if (streaming) {
-            drawStreamingControls();
-            return;
-        }
-        if (operationMode == OssmMode::SimplePenetration) {
-            drawSimplePenetrationControls();
-            return;
-        }
-        leftEncoder.setBoundaries(0, 100);
-        leftEncoder.setAcceleration(50);
-
+    void openControls() override {
         rightEncoder.setBoundaries(0, 100);
         rightEncoder.setAcceleration(50);
-
         RightSetting shown[4];
         if (rightFocusedIndex >= rightSettings(shown)) rightFocusedIndex = 0;
-
         syncRightEncoder();
-        syncLeftEncoder();
+        showPauseState();  // a pause lasts while the menu is open
+    }
 
-        drawRightTabs();
-
-        // Bottom bumpers - positioned with margin to prevent border cutoff
-        menuButton = draw<TextButton>(
-            "Menu", pins::BTN_UNDER_L, control_footer::kLeftX,
-            Display::HEIGHT - 30, control_footer::kSideWidth);
-        draw<TextButton>("Patterns", pins::BTN_UNDER_R, control_footer::kRightX,
-                         Display::HEIGHT - 30, control_footer::kSideWidth);
-
-        pauseStopButton = draw<TextButton>(
-            "Pause", pins::BTN_UNDER_C, control_footer::kMiddleX,
-            Display::HEIGHT - 30, control_footer::kMiddleWidth);
-
-        // Menu is enabled only when paused or at speed 0
-        updateMenuButtonState();
-
-        draw<LinearRailGraph>(&this->settings.stroke, &this->settings.depth, -1,
-                              Display::PageHeight - 30, Display::WIDTH - 20,
-                              20);
-
-        patternNameDisplay =
-            draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
-
-        drawForceGauge();
-
-        // Create a left encoder dial with Speed parameter
-        std::map<String, float *> leftParams = {
-            {"Speed", &this->settings.speed}};
-        leftEncoderDial = draw<EncoderDial>(EncoderDial::Props{
-            .encoder = &leftEncoder,
-            .parameters = leftParams,
-            .focusedIndex = &this->leftFocusedIndex,
-            .x = 0 + 5,
-            .y = (int16_t)(Display::PageY +
-                           35),      // Both dials aligned 10px lower
-            .mapToLeftLed = true,  // Map to left LED
-            .writer = knob::Writer::Device});  // setSpeed
-
-        // Set the left encoder dial color to purple (always active since it
-        // only has one parameter)
-        if (leftEncoderDial) {
-            std::vector<uint16_t> leftColors = {
-                Colors::speed};  // Purple for Speed
-            leftEncoderDial->setParameterColors(leftColors);
-        }
-
-        // Create a right encoder dial with all parameters, its colors
-        // matching the tabs
-        drawRightDial((int16_t)(DISPLAY_WIDTH - 90 - 5));
-        onResume();  // Clear the red LED and reset button count any time we
-                     // enter controls
+    ui::PlayLook playLook() const override {
+        return ossm_play::look(
+            {.settings = settings,
+             .streaming = streaming,
+             .simplePenetration = isInSimplePenetrationMode(),
+             .warmUp = operationMode == OssmMode::WarmUp,
+             .homing = isHoming(),
+             .hasHat = hasHat,
+             .paused = isPaused,
+             .still = isStill(),
+             .pattern = playedPattern(),
+             .hasPatterns = !menu.empty(),
+             .focused = rightFocusedIndex,
+             .forceLoad = forceLoad->load()});
     }
 
     // Takes the settings the OSSM is using from its state characteristic.
@@ -364,12 +271,9 @@ class OSSM : public Device {
                     menuItem.metaIndex = idx;
                     this->menu.push_back(menuItem);
                 }
-
-                updatePatternNameFromState();
             });
 
             setMiddleLed(Colors::white, 50);
-            updateMenuButtonState();
         }
 
         // finally, we set inital preferences and go to the active mode
@@ -401,11 +305,8 @@ class OSSM : public Device {
         // treated like an error page (on the Test Rig an unreadable state
         // let two presses restart an OSSM on its error page).
         streaming = false;
-        const char *wanted = operationMode == OssmMode::SimplePenetration
-                                 ? "simplePenetration"
-                                 : operationMode == OssmMode::WarmUp
-                                       ? "warmUp"
-                                       : "strokeEngine";
+        isPaused = false;
+        const char *wanted = playedMode();
         std::string ossmState;
         const bool stateKnown = readOssmState(ossmState);
         switch (ossm_mode_follow::connectAction(stateKnown, ossmState, wanted,
@@ -416,15 +317,15 @@ class OSSM : public Device {
                          wanted);
                 break;
             case ossm_mode_follow::ConnectAction::PressOnce:
-                send("command", ossm_command::go(wanted));
+                askForMode(wanted, stateKnown);
                 break;
             case ossm_mode_follow::ConnectAction::PressTwice:
-                send("command", ossm_command::go(wanted));
+                askForMode(wanted);
                 vTaskDelay(pdMS_TO_TICKS(250));
                 // TODO: A bug on AJ's dev unit requires two "go:strokeEngine"
                 // commands. Only for OSSM firmware without RAD BLE replies,
                 // where no follower can ask again.
-                send("command", ossm_command::go(wanted));
+                askForMode(wanted);
                 break;
         }
         // The OSSM resets its settings when it enters a mode (see
@@ -442,9 +343,9 @@ class OSSM : public Device {
         vTaskDelay(pdMS_TO_TICKS(250));
 
         // Ask whether the OSSM serves its machine settings (once per
-        // connection; also on a return to play while still unknown), so Menu
-        // goes straight to the main menu on one that has none. Before the
-        // mode follower starts, so the two do not wait on each other.
+        // connection; also on a return to play while still unknown): Machine
+        // Setup is in the menu only then. Before the mode follower starts, so
+        // the two do not wait on each other.
         radBle->probeMachineSettings(ossm_rad_ble::kMachineSettingsProbeMs);
 
         // The request above is lost if the OSSM is homing, and starts a home
@@ -456,64 +357,35 @@ class OSSM : public Device {
         isFirstConnect = false;
     }
 
-    void onPause() override {
-        playBuzzerPattern(BuzzerPattern::PAUSED);
-        isPaused = true;
-        setSpeed(0);
+    // Speed 0, sent also when the remote's copy says it is 0 already: the copy
+    // holds what was sent last, not what the OSSM does.
+    void halt() override {
+        hasLeftEncoderChanged(true);
+        settings.speed = 0;
         leftEncoder.setEncoderValue(0);
+        send("command", ossm_command::set(ossm_command::Setting::Speed, 0));
+    }
 
-        patternName = "Paused";
-
-        // Guard: Only update UI elements if displayObjects hasn't been cleared
-        // This prevents crashes from race conditions during state transitions
-        if (displayObjects.empty()) {
-            return;
-        }
-
-        // Set the pattern name color to red when paused
-        if (patternNameDisplay) {
-            patternNameDisplay->setColor(Colors::red);
-        }
-
-        // Change pause button to red STOP button
-        if (pauseStopButton) {
-            pauseStopButton->setText("Resume");
-            pauseStopButton->setColors(Colors::resumeFill,
-                                       Colors::resumeLabel);
-        }
-
-        updateMenuButtonState();
-
-        // Set middle LED to red to indicate STOP state
-        setMiddleLed(Colors::red, 255);
+    void onPause() override {
+        isPaused = true;
+        halt();
+        playBuzzerPattern(BuzzerPattern::PAUSED);
+        showPauseState();
     }
 
     void onResume() override {
-        leftEncoder.setBoundaries(0, 100);
         isPaused = false;
-        setMiddleLed(Colors::white, 50);
+        showPauseState();
+    }
 
-        // Guard: Only update UI elements if displayObjects hasn't been cleared
-        if (displayObjects.empty()) {
-            return;
+    // The middle light: red while paused, on the control screens and in the
+    // menus over them.
+    void showPauseState() {
+        if (isPaused) {
+            setMiddleLed(Colors::pauseLight, 255);
+        } else {
+            setMiddleLed(Colors::white, 50);
         }
-
-        // Reset the pattern name color to default when resuming
-        if (patternNameDisplay) {
-            patternNameDisplay->setColor(Colors::textUnfocused);
-        }
-
-        // Change button back to default Pause button styling
-        if (pauseStopButton) {
-            pauseStopButton->setText("Pause");
-            pauseStopButton->setColors(Colors::textBackground,
-                                       Colors::buttonLabel);
-        }
-
-        // Menu stays enabled after resuming while the speed is still 0
-        updateMenuButtonState();
-
-        updatePatternNameFromState();
     }
 
     void onExit() override {
@@ -561,16 +433,31 @@ class OSSM : public Device {
         send("command", "go:menu");
     }
 
-    // Stop on the Streaming screen (rad-app#3392). The OSSM follows no
-    // speed of the remote's while it streams, so a pause would not hold it:
-    // its menu is the stop it honours there. Leaving streaming for the menu
-    // switches its motor off and ends the stream (ReturnToMenu in its
-    // streaming.idle runs emergencyStop). onMenuOpen also clears the wanted
-    // mode, so the mode follower does not ask for streaming again, and leaves
-    // an OSSM that is homing to end in its menu by itself.
+    // Stop on the Streaming screen (rad-app#3392). A pause would not hold an
+    // OSSM that streams: its menu is the stop it honours there. Leaving
+    // streaming for the menu switches its motor off and ends the stream
+    // (ReturnToMenu in its streaming.idle runs emergencyStop).
     void onStreamingStop() override {
+        // First, so that the mode follower does not ask for streaming again.
+        radBle->setWantedMode(nullptr);
+        halt();
+        send("command", ossm_command::go("menu"));
         playBuzzerPattern(BuzzerPattern::PAUSED);
-        onMenuOpen();
+    }
+
+    // Speed 0 is out (onPause, onStreamingStop). It does not end a homing, and
+    // a slow stroke brakes for seconds, so the remote asks the OSSM what it
+    // does and says "stopped" only when nothing moves (ossm_stop.h). No mode is
+    // wanted from here on: the OSSM homes or plays again only after a press.
+    StopResult confirmStop() override {
+        radBle->setWantedMode(nullptr);
+        radBle->beginStop();
+        showTextPage(stoppingPage);
+        StopLink link{*this};
+        const StopResult result = ossm_stop::stop(link);
+        radBle->endStop(result == StopResult::Unhomed);
+        ESP_LOGI(TAG, "Stop: %s", stopResultName(result));
+        return result;
     }
 
     void onRestart() override {
@@ -608,8 +495,10 @@ class OSSM : public Device {
         requestMode("warmUp");
     }
 
+    // The right knob starts on Stroke, also when there is a force limit.
     void enterSimplePenetrationMode() override {
         operationMode = OssmMode::SimplePenetration;
+        rightFocusedIndex = 0;
         requestMode("simplePenetration");
     }
 
@@ -621,44 +510,46 @@ class OSSM : public Device {
         return operationMode == OssmMode::SimplePenetration;
     }
 
-    bool canOpenSettings() const override {
-        return isPaused || settings.speed <= 0;
+    bool isStreaming() const override { return streaming; }
+
+    bool isInMode() const override { return !radBle->wantedMode().empty(); }
+
+    // No OSSM release serves `setting.machine.*` yet (rad-app#3386), so
+    // Machine Setup is listed only on an OSSM that has answered such a read.
+    main_menu::Features menuFeatures() const override {
+        return {.ossm = true,
+                .warmUp = hasHat,
+                .machineSetup = radBle->machineSettings() ==
+                                ossm_rad_ble::MachineSettings::Served};
     }
 
-    // No OSSM release serves `setting.machine.*` yet, so Menu opens the
-    // machine settings only on an OSSM that may serve them; on one known to
-    // have none it goes to the main menu (rad-app#3386).
+    bool isPlaying(const MenuItem &item) const override {
+        switch (item.id) {
+            case MenuItemE::DEVICE_MENU_ITEM:
+                return item.metaIndex == static_cast<int>(settings.pattern);
+            case MenuItemE::OSSM_STREAMING:
+                return streaming;
+            case MenuItemE::OSSM_STROKE_ENGINE:
+                return !streaming && operationMode == OssmMode::StrokeEngine;
+            case MenuItemE::OSSM_WARM_UP:
+                return !streaming && operationMode == OssmMode::WarmUp;
+            case MenuItemE::OSSM_SIMPLE_PENETRATION:
+                return !streaming &&
+                       operationMode == OssmMode::SimplePenetration;
+            default:
+                return false;
+        }
+    }
+
+    bool isStill() const override {
+        return !streaming && !isHoming() && (isPaused || settings.speed <= 0);
+    }
+
+    bool isHoming() const override { return radBle->isHoming(); }
+
     bool hasMachineSettings() const override {
-        return ossm_rad_ble::menuOpensMachineSettings(
-            radBle->isAvailable(), radBle->machineSettings());
-    }
-
-    void onMenuBlocked() override {
-        TextButton *button = menuButton;
-        if (button != nullptr) {
-            button->flashText("Pause First", MENU_BLOCKED_MS);
-        }
-    }
-
-    // Lights the Menu button whenever it would open the settings pages.
-    void updateMenuButtonState() {
-        TextButton *button = menuButton;
-        if (button == nullptr) return;
-        if (canOpenSettings()) {
-            button->clearFlash();
-            button->setColors(Colors::textBackground, Colors::buttonLabel);
-        } else {
-            button->setColors(Colors::disabled, Colors::textUnfocused);
-        }
-    }
-
-    void onDisplayObjectsCleared() override {
-        patternNameDisplay = nullptr;
-        menuButton = nullptr;
-        pauseStopButton = nullptr;
-        for (TextButton *&tab : rightTabs) tab = nullptr;
-        leftEncoderDial = nullptr;
-        rightEncoderDial = nullptr;
+        return ossm_rad_ble::mayHaveMachineSettings(radBle->isAvailable(),
+                                                    radBle->machineSettings());
     }
 
     bool readControlSetting(const String &name, float &value) const override {
@@ -673,48 +564,51 @@ class OSSM : public Device {
         return true;
     }
 
+    // From an app. The knobs go along: one left where it was sends the old
+    // value plus one on its next step, however far that is from what the app
+    // set. In a menu the right knob is the place in the list, and the control
+    // screen puts it right when it opens. An OSSM that homes forgets all it is
+    // sent but the pattern (see sendDue).
     bool writeControlSetting(const String &name, int value) override {
-        if (name == "speed") return setSpeed(value);
-        if (name == "stroke") return setStroke(value);
-        if (name == "depth") return setDepth(value);
-        if (name == "sensation") return setSensation(value);
-        if (name == "pattern") return setPattern(value);
-        return false;
+        if (isHoming() && name != "pattern") return false;
+        bool sent = false;
+        if (name == "speed") {
+            sent = setSpeed(value);
+            leftEncoder.setEncoderValue(getLeftEncoderPercent());
+        } else if (name == "stroke") {
+            sent = setStroke(value);
+        } else if (name == "depth") {
+            sent = setDepth(value);
+        } else if (name == "sensation") {
+            sent = setSensation(value);
+        } else if (name == "pattern") {
+            return setPattern(value);
+        } else {
+            return false;
+        }
+        if (isControlScreenOpen()) syncRightEncoder();
+        return sent;
     }
 
-    void onDeviceMenuItemSelected(int index) override { setPattern(index); }
-
-    void drawDeviceMenu() override {
-        tabBarHeight = 0;
-        activeMenu = &menu;
-        activeMenuCount = menu.size();
-
-        // Find the menu index that corresponds to the current pattern
-        currentOption = 0;  // Default to first item
-        for (int i = 0; i < menu.size(); i++) {
-            if (menu[i].metaIndex == static_cast<int>(settings.pattern)) {
-                currentOption = i;
-                break;
-            }
-        }
-
-        drawMenu();
+    void onDeviceMenuItemSelected(int index) override {
+        if (index < 0 || index >= static_cast<int>(menu.size())) return;
+        setPattern(menu[index].metaIndex);
     }
 
     // Helper functions.
-    // Each setter reads and clears its dial's moved flag on every call, and
+    // Each setter reads and clears its knob's moved flag on every call, and
     // sends only what ossm_command::shouldWriteSetting allows: a new whole
-    // percent, or the same one turned against the dial's end stop (radr#134).
-    // `settings` holds what the OSSM was last sent, or reported itself, so on
-    // the control screens only the setters write it from a dial
-    // (knob::Writer::Device).
+    // percent, or the same one turned against the knob's end stop (radr#134).
+    // `settings` holds what the OSSM was last sent, or reported itself. Only
+    // the setters write it from a knob, and the control screen only shows it:
+    // when the screen wrote it too and came first, the new value looked sent
+    // and never was (rad-app#3554).
     bool setSpeed(int speed) {
         if (!ossm_command::shouldWriteSetting(speed, settings.speed,
                                               hasLeftEncoderChanged(true))) {
             return true;
         }
         settings.speed = speed;
-        updateMenuButtonState();
         return send("command",
                     ossm_command::set(ossm_command::Setting::Speed, speed));
     }
@@ -765,33 +659,38 @@ class OSSM : public Device {
                     ossm_command::set(ossm_command::Setting::Force, force));
     }
 
+    // `pattern` is the OSSM's own number for it, as in `settings` and in the
+    // metaIndex of `menu`. False for one that is not in its pattern list.
     bool setPattern(int pattern) {
-        if (menu.empty()) {
-            ESP_LOGW(TAG, "setPattern called but menu is empty");
-            playingPattern = EMPTY_STRING;
-            patternName = playLabel();
+        if (pattern == static_cast<int>(settings.pattern)) return true;
+        if (nameOfPattern(pattern) == nullptr) {
+            ESP_LOGW(TAG, "No pattern %d", pattern);
             return false;
         }
-        if (pattern < 0) return false;  // a negative index would read before menu[0]
-        if (pattern == static_cast<int>(settings.pattern)) {
-            return true;
-        }
         settings.pattern = static_cast<StrokePatterns>(pattern);
-        pattern = pattern % menu.size();
-        int patternIdx = menu[pattern].metaIndex;
-        playingPattern = menu[pattern].name;
-        patternName = playLabel();
-
-        // Reset color to default when selecting a new pattern
-        if (patternNameDisplay) {
-            patternNameDisplay->setColor(Colors::textForeground);
-        }
-
         return send("command", ossm_command::set(ossm_command::Setting::Pattern,
-                                                 patternIdx));
+                                                 pattern));
     }
 
-    // The settings on the right dial of the current control screen, in
+    // A pattern's name in the OSSM's list, null when it is not there.
+    const char *nameOfPattern(int pattern) const {
+        for (const MenuItem &item : menu) {
+            if (item.metaIndex == pattern) return item.name.c_str();
+        }
+        return nullptr;
+    }
+
+    // The pattern the OSSM plays. Without its list (an OSSM that did not
+    // answer) only the first one has a name.
+    const char *playedPattern() const {
+        const int pattern = static_cast<int>(settings.pattern);
+        if (const char *name = nameOfPattern(pattern)) return name;
+        return pattern == 0 ? DEFAULT_OSSM_PATTERN_NAME : EMPTY_STRING;
+    }
+
+    using RightSetting = ossm_screen_label::RightSetting;
+
+    // The settings of the right knob on the current control screen, in
     // RightSetting order; returns how many (at least one). See
     // ossm_screen_label::rightSettings.
     int rightSettings(RightSetting shown[4]) const {
@@ -800,33 +699,25 @@ class OSSM : public Device {
             shown);
     }
 
-    // The setting the right dial is on.
+    // The setting the right knob turns.
     RightSetting focusedRightSetting() const {
         RightSetting shown[4];
         const int count = rightSettings(shown);
         return shown[constrain(rightFocusedIndex, 0, count - 1)];
     }
 
-    static const RightSettingInfo &rightInfo(RightSetting setting) {
-        return RIGHT_SETTINGS[static_cast<uint8_t>(setting)];
-    }
-
-    // The dials take the whole percent the setters compare with, so a
+    // The knob takes the whole percent the setters compare with, so a
     // setting read from the OSSM as a fraction is not written back on entry.
     void syncRightEncoder() {
         rightEncoder.setEncoderValue(ossm_command::wholePercent(
-            settings.*rightInfo(focusedRightSetting()).value));
+            settings.*ossm_play::rightInfo(focusedRightSetting()).value));
     };
-
-    void syncLeftEncoder() {
-        leftEncoder.setEncoderValue(ossm_command::wholePercent(settings.speed));
-    }
 
     void onLeftBumperClick() override { stepRightSetting(-1); }
 
     void onRightBumperClick() override { stepRightSetting(1); }
 
-    // Moves the right dial to the previous (-1) or next (1) setting.
+    // Moves the right knob to the previous (-1) or next (1) setting.
     void stepRightSetting(int step) {
         RightSetting shown[4];
         const int count = rightSettings(shown);
@@ -834,11 +725,13 @@ class OSSM : public Device {
         rightFocusedIndex =
             (rightFocusedIndex + count + step) % count;  // Safe wrap
         syncRightEncoder();
-        updateTabAppearance();
-        updateEncoderDialColors();
     }
 
     void onRightEncoderChange(int value) override {
+        if (isHoming()) {
+            holdDials();
+            return;
+        }
         switch (focusedRightSetting()) {
             case RightSetting::Depth:
                 setDepth(value);
@@ -855,27 +748,134 @@ class OSSM : public Device {
         }
     }
 
+    void setUpLeftEncoder() override {
+        leftEncoder.setBoundaries(0, 100);
+        leftEncoder.setAcceleration(50);
+        leftEncoder.setEncoderValue(getLeftEncoderPercent());
+    }
+
     void onLeftEncoderChange(int value) override {
+        if (isHoming()) {
+            holdDials();
+            return;
+        }
         setSpeed(value);
         if (isPaused && value > 0) {
             onResume();
         }
     }
 
-    void shareWiFi() override { shareWiFiCredentials(); }
-
-    // Enable persistent encoder monitoring for safety-critical speed control
-    bool needsPersistentLeftEncoderMonitoring() const override { return true; }
-
-    // Provide current speed value for status display
-    int getCurrentLeftEncoderValue() const override {
-        return static_cast<int>(settings.speed);
+    // The OSSM resets its settings when it enters the mode at the end of a
+    // homing, so whatever the dials were turned to before counts for nothing.
+    // The remote takes the entry settings as soon as it sees the homing, and
+    // the dials stay there until it is over: a dial that kept its value would
+    // send it with its next step, to an OSSM that stands at 0.
+    //
+    // A pause does not hold a homing. One that was pressed before the remote
+    // knew of the homing is what the button means there: Stop.
+    void sendDue() override {
+        const bool homes = isHoming();
+        const bool begins = homes && !wasHoming;
+        wasHoming = homes;
+        if (!begins) return;
+        applyEntrySettings(streaming ? "streaming" : playedMode());
+        holdDials();
+        if (!isPaused) return;
+        onResume();
+        fireStateMachineMiddleButtonEvent();
     }
 
-    // Provide the left encoder parameter name for display
     const char *getLeftEncoderParameterName() const override { return "Speed"; }
+    int getLeftEncoderPercent() const override {
+        return ossm_command::wholePercent(settings.speed);
+    }
+
+    WifiShare shareWiFi() override { return shareWiFiCredentials(); }
 
   private:
+    // The link, as the stop works with it (ossm_stop.h).
+    struct StopLink {
+        OSSM &ossm;
+
+        uint32_t now() const { return millis(); }
+        void wait(uint32_t ms) const { vTaskDelay(pdMS_TO_TICKS(ms)); }
+        bool connected() const {
+            return ossm.pClient != nullptr && ossm.pClient->isConnected() &&
+                   !ossm.connectionAborted();
+        }
+        // It has RAD BLE replies.
+        bool answers() const { return ossm.radBle->isAvailable(); }
+        uint32_t sinceModeRequest() const {
+            return ossm.radBle->sinceModeRequest();
+        }
+
+        void sendSpeedZero() const { ossm.halt(); }
+        void sendMenu() const { ossm.send("command", ossm_command::go("menu")); }
+        bool emergencyStop(uint32_t timeoutMs) const {
+            return ossm.radBle->emergencyStop(timeoutMs);
+        }
+
+        ossm_stop::Look look(uint32_t timeoutMs) const {
+            if (answers()) return ossm.radBle->look(timeoutMs);
+            ossm_stop::Look seen;
+            seen.answered = ossm.readLegacyState(seen.state);
+            return seen;
+        }
+        bool readState(std::string &state, uint32_t timeoutMs) const {
+            return ossm.radBle->readStateName(state, timeoutMs);
+        }
+        bool readSpeed(float &percent, uint32_t timeoutMs) const {
+            return ossm.radBle->readSpeed(percent, timeoutMs);
+        }
+        bool readHomed(bool &homed, uint32_t timeoutMs) const {
+            return ossm.radBle->readHomed(homed, timeoutMs);
+        }
+    };
+
+    bool wasHoming = false;  // when sendDue last looked
+
+    // The mode of the control screen, as the OSSM is asked for it.
+    const char *playedMode() const {
+        switch (operationMode) {
+            case OssmMode::SimplePenetration:
+                return "simplePenetration";
+            case OssmMode::WarmUp:
+                return "warmUp";
+            case OssmMode::StrokeEngine:
+                break;
+        }
+        return "strokeEngine";
+    }
+
+    // Puts both dials back to the settings; nothing is sent.
+    void holdDials() {
+        hasLeftEncoderChanged(true);
+        leftEncoder.setEncoderValue(getLeftEncoderPercent());
+        if (!isControlScreenOpen()) return;  // it is the place in a list
+        hasRightEncoderChanged(true);
+        syncRightEncoder();
+    }
+
+    // `answers`: it has just answered, so one question more costs little.
+    void askForMode(const char *mode, bool answers = false) {
+        if (answers) radBle->learnHomed(ossm_mode_follow::kPickStateReadMs);
+        radBle->noteModeRequest();
+        send("command", ossm_command::go(mode));
+    }
+
+    // The state from the characteristic of OSSM firmware without RAD BLE
+    // replies.
+    bool readLegacyState(std::string &state) {
+        const std::string json = readString("state");
+        OssmStateInfo info;
+        if (!parseOssmState(json.c_str(), json.size(), info) ||
+            info.state.empty()) {
+            return false;
+        }
+        state = info.state;
+        return true;
+    }
+
     // The OSSM's state name ("menu.idle", "error.idle", ...). Uses a RAD BLE
     // state.read when the OSSM answers those: a short indication that
     // arrives whole. The legacy state characteristic needs a long read,
@@ -887,22 +887,33 @@ class OSSM : public Device {
             if (attempt > 0) vTaskDelay(pdMS_TO_TICKS(400));
             if (radBle->isAvailable()) {
                 if (radBle->readStateName(state)) return true;
-                continue;
-            }
-            const std::string json = readString("state");
-            OssmStateInfo info;
-            if (parseOssmState(json.c_str(), json.size(), info) &&
-                !info.state.empty()) {
-                state = info.state;
+            } else if (readLegacyState(state)) {
                 return true;
             }
         }
         return false;
     }
 
+    // Sends the OSSM to its menu and waits until it is out of the mode it
+    // plays (ossm_mode_follow::leaveFirst). False when it did not say where it
+    // is now.
+    bool leaveMode(std::string &ossmState) {
+        radBle->setWantedMode(nullptr);
+        StopLink link{*this};
+        const bool stateKnown = ossm_stop::leaveMode(link, ossmState);
+        if (!stateKnown || ossm_mode_follow::showsMode(ossmState)) {
+            ESP_LOGW(TAG, "OSSM still shows %s after go:menu",
+                     stateKnown ? ossmState.c_str() : "an unknown state");
+        }
+        return stateKnown;
+    }
+
     // Asks the OSSM for `mode` and follows it there. The OSSM resets its
     // settings on the way in, so the remote's copy is reset with them. The
     // control screen is drawn after this and takes its dials from the copy.
+    //
+    // It may still play another mode, because the menu opens over it. It
+    // takes a request only in its own menu, so it goes there first.
     //
     // The request is a button press on the OSSM, so the OSSM's state is read
     // first (ossm_mode_follow::pickAction): nothing is sent to an error or
@@ -911,12 +922,28 @@ class OSSM : public Device {
     // answer in time, gets the press as before.
     void requestMode(const char *mode) {
         using ossm_mode_follow::PickAction;
+        // A step of the left knob is a speed for the mode that is left. The
+        // screen that opens next starts the knob again.
+        stopLeftEncoderMonitoring();
+        const std::string current = radBle->wantedMode();
+        // The mode that is left stops at once: the question below may wait.
+        if (!current.empty() && current != mode) halt();
         streaming = strcmp(mode, "streaming") == 0;
         std::string ossmState;
-        const bool stateKnown =
+        bool stateKnown =
             radBle->isAvailable() &&
             radBle->readStateName(ossmState,
                                   ossm_mode_follow::kPickStateReadMs);
+        if (!stateKnown && current == mode) {
+            // It ignores a request for the mode it is in, and the entry
+            // settings would show speed 0 for an OSSM that moves.
+            followWantedMode(mode);
+            return;
+        }
+        if (ossm_mode_follow::leaveFirst(stateKnown, ossmState, current,
+                                         mode)) {
+            stateKnown = leaveMode(ossmState);
+        }
         const PickAction action =
             ossm_mode_follow::pickAction(stateKnown, ossmState, mode);
         // An OSSM already in the mode keeps its settings, so the remote
@@ -932,8 +959,11 @@ class OSSM : public Device {
         } else if (!readOssmSettings(2)) {
             applyEntrySettings(mode, false);
         }
+        // Only an OSSM that stood still in this mode is still paused.
+        isPaused = isPaused && action == PickAction::AlreadyThere &&
+                   settings.speed <= 0;
         if (action == PickAction::Press) {
-            send("command", ossm_command::go(mode));
+            askForMode(mode, stateKnown);
         } else {
             ESP_LOGW(TAG, "OSSM shows %s; not requesting %s now",
                      ossmState.c_str(), mode);
@@ -987,7 +1017,7 @@ class OSSM : public Device {
         // Let the request that started this follower and the rest of the
         // connection setup finish first.
         vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kStartDelayMs));
-        const uint32_t started = millis();
+        uint32_t started = millis();
         std::string mode;
         int requests = 0;
         int failedReads = 0;
@@ -998,6 +1028,7 @@ class OSSM : public Device {
             if (wanted != mode) {
                 mode = wanted;
                 requests = 0;
+                started = millis();
             }
             std::string state;
             if (!client->readStateName(state)) {
@@ -1008,25 +1039,27 @@ class OSSM : public Device {
             failedReads = 0;
             const Step step = ossm_mode_follow::next(state, mode, requests);
             if (step == Step::Ready || step == Step::GiveUp) {
+                // A mode picked just now found this follower running.
+                if (!client->endFollowOf(mode)) continue;
                 if (waitedForHoming || requests > 0)
                     ESP_LOGI("OSSM_FOLLOW", "OSSM %s (wanted %s, %d requests)",
                              state.c_str(), mode.empty() ? "none" : mode.c_str(),
                              requests);
-                break;
+                return;
             }
             if (step == Step::WaitForHoming) {
                 waitedForHoming = true;
                 vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kHomingPollMs));
                 continue;
             }
-            // The RADR menu may have opened while the state was being read
-            // (it clears the wanted mode and sends go:menu). A request sent
-            // now would start the mode, or a second home, behind the menu.
-            if (client->wantedMode() != mode) continue;
-            ESP_LOGI("OSSM_FOLLOW", "OSSM %s: asking for %s again", state.c_str(),
-                     mode.c_str());
+            // The RADR menu may have opened, or the OSSM been stopped, while
+            // the state was being read (both clear the wanted mode). A request
+            // sent now would start the mode, or a second home, behind them.
             const std::string command = ossm_command::go(mode);
-            if (command.empty() || !client->sendCommand(command)) break;
+            if (command.empty()) break;
+            if (!client->requestWanted(mode, command)) continue;
+            ESP_LOGI("OSSM_FOLLOW", "OSSM %s: asked for %s again", state.c_str(),
+                     mode.c_str());
             ++requests;
             vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kRequestSettleMs));
         }
@@ -1036,36 +1069,36 @@ class OSSM : public Device {
     // Writes this remote's Wi-Fi name and password to the OSSM's pairing
     // characteristic. Runs only from the Share Wi-Fi button (shareWiFi), and
     // only for a Paired OSSM on a code-paired link (canShareWiFi);
-    // the OSSM then joins the network and the user starts Pairing or
-    // Update again.
-    void shareWiFiCredentials() {
+    // the OSSM then joins the network and the page that shows the result
+    // offers to try again.
+    WifiShare shareWiFiCredentials() {
         // The password goes only over a link encrypted with a key from code
         // pairing; an open OSSM sets up its Wi-Fi itself.
         if (!canShareWiFi()) {
             ESP_LOGW(TAG, "Not sharing Wi-Fi: this OSSM is not paired with "
                           "the remote");
-            return;
+            return WifiShare::NotPaired;
         }
         if (WiFi.status() != WL_CONNECTED) {
             ESP_LOGW(TAG, "Not sharing Wi-Fi: this remote is not connected");
-            return;
+            return WifiShare::RemoteOffline;
         }
 
         // "MAC;chip;wifiConnected;md5;version[;efuseMacHex]"
         const std::string pairingInfo = readString("pairing");
         if (pairingInfo.empty()) {
             ESP_LOGW(TAG, "Could not read pairing characteristic");
-            return;
+            return WifiShare::NoAnswer;
         }
         if (pairingInfoHasWifi(pairingInfo)) {
             ESP_LOGI(TAG, "OSSM already has Wi-Fi, not sharing");
-            return;
+            return WifiShare::AlreadyOnWifi;
         }
 
         wifi_config_t conf;
         if (esp_wifi_get_config(WIFI_IF_STA, &conf) != ESP_OK) {
             ESP_LOGW(TAG, "Failed to get Wi-Fi config");
-            return;
+            return WifiShare::CannotSend;
         }
         // Neither field is terminated when it is full (a 32-byte name, a
         // 64-digit key).
@@ -1080,128 +1113,15 @@ class OSSM : public Device {
             ossm_wifi_share::pairingWrite(ssid, password);
         if (value.empty()) {
             ESP_LOGW(TAG, "This remote's Wi-Fi network cannot be sent to the OSSM");
-            return;
+            return WifiShare::CannotSend;
         }
 
-        if (send("pairing", value)) {
-            ESP_LOGI(TAG, "Wi-Fi shared with OSSM");
-        } else {
+        if (!send("pairing", value)) {
             ESP_LOGW(TAG, "Failed to write Wi-Fi credentials to OSSM");
+            return WifiShare::NoAnswer;
         }
-    }
-
-    void drawSimplePenetrationControls() {
-        leftEncoder.setBoundaries(0, 100);
-        leftEncoder.setAcceleration(50);
-
-        rightEncoder.setBoundaries(0, 100);
-        rightEncoder.setAcceleration(50);
-
-        // Speed and Stroke start at 0 when the mode is entered
-        // (applyEntrySettings). Drawing the screen again, after the settings
-        // pages or a reconnect, keeps the values the OSSM is using.
-        syncLeftEncoder();
-
-        // Bottom buttons — Menu (left, enabled when paused or at speed 0),
-        // Pause/Stop (center)
-        menuButton = draw<TextButton>(
-            "Menu", pins::BTN_UNDER_L, control_footer::kLeftX,
-            Display::HEIGHT - 30, control_footer::kSideWidth);
-        pauseStopButton = draw<TextButton>(
-            "Pause", pins::BTN_UNDER_C, control_footer::kMiddleX,
-            Display::HEIGHT - 30, control_footer::kMiddleWidth);
-
-        updateMenuButtonState();
-
-        // LinearRailGraph — stroke visualization (depth fixed at 100 for full
-        // range)
-        settings.depth = 100;
-        draw<LinearRailGraph>(&this->settings.stroke, &this->settings.depth, -1,
-                              Display::PageHeight - 30, Display::WIDTH - 20,
-                              20);
-
-        // Mode label (must use member variable — DynamicText stores a
-        // reference). onResume below keeps it (updatePatternNameFromState).
-        patternName = ossm_screen_label::kSimplePenetration;
-        patternNameDisplay =
-            draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
-
-        drawForceGauge();
-
-        // Left encoder dial — Speed (purple)
-        std::map<String, float *> leftParams = {
-            {"Speed", &this->settings.speed}};
-        leftEncoderDial = draw<EncoderDial>(
-            EncoderDial::Props{.encoder = &leftEncoder,
-                               .parameters = leftParams,
-                               .focusedIndex = &this->leftFocusedIndex,
-                               .x = 0 + 5,
-                               .y = (int16_t)(Display::PageY + 35),
-                               .mapToLeftLed = true,
-                               .writer = knob::Writer::Device});  // setSpeed
-
-        if (leftEncoderDial) {
-            std::vector<uint16_t> leftColors = {Colors::speed};
-            leftEncoderDial->setParameterColors(leftColors);
-        }
-
-        // Right encoder dial — Stroke (green), which stays the focused one.
-        // An OSSM with an OSSM HAT adds Force Limit, and tabs to reach it.
-        RightSetting shown[4];
-        const int count = rightSettings(shown);
-        rightFocusedIndex = count - 1;
-        syncRightEncoder();
-        if (count > 1) drawRightTabs();
-        drawRightDial((int16_t)(DISPLAY_WIDTH - 90 - 5));
-
-        onResume();
-    }
-
-    // Streaming has nothing to adjust on the remote except the force limit,
-    // so this screen exists only for an OSSM with an OSSM HAT (drawStreaming
-    // in state/actions.hpp shows the text page otherwise).
-    void drawStreamingControls() {
-        rightEncoder.setBoundaries(0, 100);
-        rightEncoder.setAcceleration(50);
-
-        rightFocusedIndex = 0;
-        syncRightEncoder();
-
-        // Menu always opens here: the state machine does not ask for a pause.
-        draw<TextButton>("Menu", pins::BTN_UNDER_L, control_footer::kLeftX,
-                         Display::HEIGHT - 30, control_footer::kSideWidth);
-
-        // Stop: the middle button, pressed or held, stops the OSSM
-        // (streaming_stop, rad-app#3392).
-        draw<TextButton>(STREAMING_STOP_BUTTON, pins::BTN_UNDER_C,
-                         control_footer::kMiddleX, Display::HEIGHT - 30,
-                         control_footer::kMiddleWidth);
-
-        // Mode label (must use member variable — DynamicText stores a
-        // reference). The remote cannot see whether positions arrive, so it
-        // names the mode only.
-        patternName = ossm_screen_label::kStreaming;
-        patternNameDisplay =
-            draw<DynamicText>(this->patternName, -1, Display::HEIGHT - 70);
-
-        // Where the other screens show the stroke on the rail.
-        if (hasHat) {
-            draw<ForceGauge>(forceLoad, &this->settings.force, (int16_t)10,
-                             (int16_t)(Display::PageHeight - 19),
-                             (int16_t)(Display::WIDTH - 20), (int16_t)14);
-        }
-
-        drawRightDial(-1);  // centered: there is no speed dial beside it
-    }
-
-    // The force gauge between the two dials, one pixel per percent. Only an
-    // OSSM with an OSSM HAT has a force reading.
-    void drawForceGauge() {
-        if (!hasHat) return;
-        draw<ForceGauge>(forceLoad, &this->settings.force,
-                         (int16_t)(DISPLAY_WIDTH / 2 - 51),
-                         (int16_t)(Display::PageY + 74), (int16_t)102,
-                         (int16_t)14);
+        ESP_LOGI(TAG, "Wi-Fi shared with OSSM");
+        return WifiShare::Sent;
     }
 
     // Asks the OSSM for its status notifications, which carry the live force
@@ -1259,125 +1179,6 @@ class OSSM : public Device {
             forceLoad->load() < 0) {
             forceLoad->store(force_gauge::clampPercent(value));
         }
-    }
-
-    // One tab per right dial setting across the top of the page, and the
-    // shoulder buttons that move between them.
-    void drawRightTabs() {
-        const int16_t tabY =
-            Display::StatusbarHeight;  // Position near top without padding
-        const int16_t tabHeight = 24;
-        RightSetting shown[4];
-        const int count = rightSettings(shown);
-        const int16_t tabWidth = DISPLAY_WIDTH / count;
-
-        for (int i = 0; i < count; i++) {
-            const char *label = rightInfo(shown[i]).tabLabel;
-            // Four tabs are too narrow for "Sensation" in the tab font.
-            if (count > 3 && shown[i] == RightSetting::Sensation) {
-                label = rightInfo(shown[i]).dialLabel;
-            }
-            rightTabs[i] = draw<TextButton>(label, TEXT_BUTTON_NO_PIN, i * tabWidth, tabY,
-                                            tabWidth, tabHeight);
-        }
-
-        // Update tab appearance based on current focus
-        updateTabAppearance();
-
-        // Top bumpers - positioned intentionally with negative margin to square
-        // off with screen edge
-        draw<TextButton>("<<", pins::BTN_L_SHOULDER, -5, -5);
-        draw<TextButton>(">>", pins::BTN_R_SHOULDER, DISPLAY_WIDTH - 65, -5);
-    }
-
-    // The right encoder dial with every setting of this screen, the focused
-    // arc in its tab color. x = -1 centers it.
-    void drawRightDial(int16_t x) {
-        RightSetting shown[4];
-        const int count = rightSettings(shown);
-        std::map<String, float *> rightParams;
-        for (int i = 0; i < count; i++) {
-            const RightSettingInfo &setting = rightInfo(shown[i]);
-            rightParams[setting.dialLabel] = &(settings.*setting.value);
-        }
-        rightEncoderDial = draw<EncoderDial>(EncoderDial::Props{
-            .encoder = &rightEncoder,
-            .parameters = rightParams,
-            .focusedIndex = &this->rightFocusedIndex,
-            .x = x,
-            .y = (int16_t)(Display::PageY +
-                           35),  // Both dials aligned 10px lower
-            .mapToRightLed = true,  // Map to right LED
-            .offAtMax = rightInfo(RightSetting::Force).dialLabel,
-            .writer = knob::Writer::Device});  // onRightEncoderChange
-        updateEncoderDialColors();
-    }
-
-    void updatePatternNameFromState() {
-        // Simple Penetration and Streaming name their mode: the pattern the
-        // OSSM keeps for Stroke Engine is not what they play (rad-app#3391).
-        if (const char *mode = ossm_screen_label::modeName(
-                streaming, operationMode == OssmMode::SimplePenetration)) {
-            patternName = mode;
-            return;
-        }
-
-        // Find the pattern name that corresponds to the current pattern from
-        // BLE state
-        for (const auto &menuItem : menu) {
-            if (menuItem.metaIndex == static_cast<int>(settings.pattern)) {
-                playingPattern = menuItem.name;
-                patternName = playLabel();
-                return;
-            }
-        }
-
-        // If no match found, keep the last pattern known (Warm Up Mode still
-        // names itself)
-        ESP_LOGW(TAG, "Could not find pattern name for pattern index: %d",
-                 static_cast<int>(settings.pattern));
-        patternName = playLabel();
-    }
-
-    // The name Stroke Engine and Warm Up Mode show for playingPattern.
-    std::string playLabel() const {
-        return ossm_screen_label::playLabel(operationMode == OssmMode::WarmUp,
-                                            playingPattern);
-    }
-
-    void updateTabAppearance() {
-        RightSetting shown[4];
-        const int count = rightSettings(shown);
-        for (int i = 0; i < count; i++) {
-            if (!rightTabs[i]) continue;
-            if (i == rightFocusedIndex) {
-                // Active: the setting's color with a black label (white
-                // on it was 2.0:1 to 4.3:1, rad-app#3395)
-                rightTabs[i]->setColors(rightInfo(shown[i]).color,
-                                        Colors::litTabLabel);
-            } else {
-                // Inactive: a dark tab with a readable label (black on it
-                // was 1.1:1, rad-app#3385)
-                rightTabs[i]->setColors(Colors::disabled,
-                                        Colors::textUnfocused);
-            }
-        }
-    }
-
-    void updateEncoderDialColors() {
-        if (!rightEncoderDial) return;
-
-        // All arcs default to white; the active parameter's arc takes the
-        // color of its tab
-        RightSetting shown[4];
-        const int count = rightSettings(shown);
-        std::vector<uint16_t> arcColors(count, ST77XX_WHITE);
-        if (rightFocusedIndex >= 0 && rightFocusedIndex < count) {
-            arcColors[rightFocusedIndex] =
-                rightInfo(shown[rightFocusedIndex]).color;
-        }
-
-        rightEncoderDial->setParameterColors(arcColors);
     }
 };
 

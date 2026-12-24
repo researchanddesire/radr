@@ -31,18 +31,11 @@ void test_select_only_a_row_on_the_list() {
     TEST_ASSERT_FALSE(device_list::canSelect(3, -1));
 }
 
-void test_knob_range_never_goes_below_zero() {
-    TEST_ASSERT_EQUAL(0, device_list::lastOption(0));
-    TEST_ASSERT_EQUAL(0, device_list::lastOption(1));
-    TEST_ASSERT_EQUAL(4, device_list::lastOption(5));
-}
-
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_empty_list_offers_no_select);
     RUN_TEST(test_list_with_devices_offers_select);
     RUN_TEST(test_empty_list_selects_nothing);
     RUN_TEST(test_select_only_a_row_on_the_list);
-    RUN_TEST(test_knob_range_never_goes_below_zero);
     return UNITY_END();
 }

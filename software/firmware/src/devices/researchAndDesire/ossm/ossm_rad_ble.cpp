@@ -11,12 +11,14 @@ OssmRadBle::OssmRadBle() {
     requestMutex = xSemaphoreCreateMutex();
     replySemaphore = xSemaphoreCreateBinary();
     stateMutex = xSemaphoreCreateMutex();
+    modeMutex = xSemaphoreCreateMutex();
 }
 
 OssmRadBle::~OssmRadBle() {
     if (requestMutex != nullptr) vSemaphoreDelete(requestMutex);
     if (replySemaphore != nullptr) vSemaphoreDelete(replySemaphore);
     if (stateMutex != nullptr) vSemaphoreDelete(stateMutex);
+    if (modeMutex != nullptr) vSemaphoreDelete(modeMutex);
 }
 
 void OssmRadBle::attach(NimBLERemoteCharacteristic *command,
@@ -76,9 +78,17 @@ Reply OssmRadBle::request(const char *op, const char *path,
     uint32_t id = ++nextId;
     if (id == 0) id = ++nextId;
     xSemaphoreTake(stateMutex, portMAX_DELAY);
-    pendingId = id;
-    pendingReply = Reply();
+    const bool waitsForStop =
+        stopTask != nullptr && stopTask != xTaskGetCurrentTaskHandle();
+    if (!waitsForStop) {
+        pendingId = id;
+        pendingReply = Reply();
+    }
     xSemaphoreGive(stateMutex);
+    if (waitsForStop) {
+        xSemaphoreGive(requestMutex);
+        return ossm_rad_ble::failedReply("busy", "The OSSM is being stopped");
+    }
 
     const std::string message =
         ossm_rad_ble::buildRequest(id, op, path, argsJson, lease);
@@ -114,12 +124,22 @@ bool OssmRadBle::readStateName(std::string &state, uint32_t timeoutMs) {
     std::string name;
     if (!reply.ok || !ossm_mode_follow::parseStateName(reply.resultJson, name))
         return false;
-    xSemaphoreTake(stateMutex, portMAX_DELAY);
-    lastState = name;
-    lastStateAtMs = millis();
-    xSemaphoreGive(stateMutex);
+    noteState(name);
     state = std::move(name);
     return true;
+}
+
+void OssmRadBle::noteState(const std::string &state) {
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    lastState = state;
+    lastStateAtMs = millis();
+    homing = ossm_mode_follow::homesAfter(homing, state, wanted);
+    // It homes now, or it plays, which it does only when it has homed.
+    if (ossm_mode_follow::isHoming(state) ||
+        ossm_mode_follow::isPlaying(state)) {
+        unhomed = false;
+    }
+    xSemaphoreGive(stateMutex);
 }
 
 bool OssmRadBle::lastStateName(std::string &state, uint32_t &ageMs) {
@@ -133,10 +153,79 @@ bool OssmRadBle::lastStateName(std::string &state, uint32_t &ageMs) {
     return known;
 }
 
+void OssmRadBle::beginStop() {
+    bool cancelled = false;
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    stopTask = xTaskGetCurrentTaskHandle();
+    if (pendingId != 0) {
+        pendingReply = ossm_rad_ble::failedReply("cancelled",
+                                                 "The OSSM is being stopped");
+        pendingId = 0;
+        cancelled = true;
+    }
+    xSemaphoreGive(stateMutex);
+    if (cancelled) xSemaphoreGive(replySemaphore);
+}
+
+void OssmRadBle::endStop(bool isUnhomed) {
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    stopTask = nullptr;
+    xSemaphoreGive(stateMutex);
+    unhomed = isUnhomed;
+}
+
+ossm_stop::Look OssmRadBle::look(uint32_t timeoutMs) {
+    ossm_stop::Look seen;
+    const Reply reply =
+        request("sensor.read", "essential.live", "", 0, timeoutMs);
+    if (reply.ok && ossm_stop::parseLook(reply.resultJson, seen)) {
+        noteState(seen.state);
+    } else if (reply.code == "unknown_path") {
+        seen.answered = readStateName(seen.state, timeoutMs);
+    }
+    return seen;
+}
+
+bool OssmRadBle::readSpeed(float &percent, uint32_t timeoutMs) {
+    const Reply reply =
+        request("setting.read", "motion.speed", "", 0, timeoutMs);
+    ossm_rad_ble::SettingRead speed;
+    if (!reply.ok || !ossm_rad_ble::parseSettingRead(reply.resultJson, speed))
+        return false;
+    percent = speed.value;
+    return true;
+}
+
+bool OssmRadBle::readHomed(bool &homed, uint32_t timeoutMs) {
+    const Reply reply =
+        request("sensor.read", "motion.homed", "", 0, timeoutMs);
+    return reply.ok && ossm_rad_ble::parseHomed(reply.resultJson, homed);
+}
+
+bool OssmRadBle::emergencyStop(uint32_t timeoutMs) {
+    const Reply acquired = request(
+        "control.acquire", nullptr,
+        ossm_rad_ble::ttlArgs(ossm_rad_ble::kStopLeaseTtlSeconds), 0,
+        timeoutMs);
+    uint32_t lease = 0;
+    const bool leased =
+        acquired.ok && ossm_rad_ble::parseLease(acquired.resultJson, lease);
+    // Sent without a lease as well: an app that holds it must not keep the
+    // OSSM moving. The OSSM refuses that until rad-app#3641.
+    const Reply stopped = request("target.set", "target.emergencyStop", "",
+                                  lease, timeoutMs);
+    if (leased) request("control.release", nullptr, "", lease, timeoutMs);
+    return stopped.ok;
+}
+
 void OssmRadBle::setWantedMode(const char *mode) {
+    xSemaphoreTake(modeMutex, portMAX_DELAY);
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     wanted = mode != nullptr ? mode : "";
     xSemaphoreGive(stateMutex);
+    // It homes on its way into any mode, however long it takes to hear of it.
+    if (mode != nullptr && unhomed) homing = true;
+    xSemaphoreGive(modeMutex);
 }
 
 std::string OssmRadBle::wantedMode() {
@@ -152,12 +241,54 @@ bool OssmRadBle::sendCommand(const std::string &text) {
     return commandCharacteristic->writeValue(text);
 }
 
+bool OssmRadBle::requestWanted(const std::string &mode,
+                               const std::string &command) {
+    xSemaphoreTake(modeMutex, portMAX_DELAY);
+    const bool stillWanted = wantedMode() == mode;
+    if (stillWanted) noteModeRequest();
+    const bool sent = stillWanted && sendCommand(command);
+    xSemaphoreGive(modeMutex);
+    return sent;
+}
+
+void OssmRadBle::learnHomed(uint32_t timeoutMs) {
+    bool homed = false;
+    if (readHomed(homed, timeoutMs)) unhomed = !homed;
+}
+
+void OssmRadBle::noteModeRequest() {
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    modeRequested = true;
+    modeRequestedAtMs = millis();
+    xSemaphoreGive(stateMutex);
+    if (unhomed) homing = true;
+}
+
+uint32_t OssmRadBle::sinceModeRequest() {
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    const uint32_t since =
+        modeRequested ? millis() - modeRequestedAtMs : UINT32_MAX;
+    xSemaphoreGive(stateMutex);
+    return since;
+}
+
 bool OssmRadBle::tryStartFollow() {
     bool expected = false;
     return following.compare_exchange_strong(expected, true);
 }
 
-void OssmRadBle::endFollow() { following = false; }
+void OssmRadBle::endFollow() {
+    homing = false;
+    following = false;
+}
+
+bool OssmRadBle::endFollowOf(const std::string &mode) {
+    xSemaphoreTake(modeMutex, portMAX_DELAY);
+    const bool ends = wantedMode() == mode;
+    if (ends) endFollow();
+    xSemaphoreGive(modeMutex);
+    return ends;
+}
 
 bool OssmRadBle::readSetting(const char *path, ossm_rad_ble::SettingRead &out,
                              Reply &failure) {

@@ -16,48 +16,6 @@ void fireStateMachineOssmLinkLostEvent();
 void fireStateMachineTaskFailedEvent();
 #include "utils/psramTask.h"
 
-// OSSM Update page definitions (extern-declared in TextPages.h)
-const TextPage ossmUpdateCheckPage = {
-    .title = "Update OSSM",
-    .description = "Checking for updates...",
-    .leftButtonText = GO_BACK,
-};
-
-const TextPage ossmUpdateUpdatingPage = {
-    .title = "Updating OSSM",
-    .description =
-        "Your OSSM is downloading and installing an update. "
-        "Please wait...",
-};
-
-const TextPage ossmUpdateNonePage = {
-    .title = "Up to Date",
-    .description = "Your OSSM is running the latest firmware.",
-    .leftButtonText = GO_BACK,
-};
-
-const TextPage ossmUpdateWifiPage = {
-    .title = "WiFi Required",
-    .description =
-        "Your OSSM needs WiFi to check for updates. Share Wi-Fi sends this "
-        "remote's WiFi name and password to it. Then try again.",
-    .leftButtonText = GO_BACK,
-    .rightButtonText = "Share Wi-Fi",
-};
-
-const TextPage ossmUpdateFailedPage = {
-    .title = "Update Failed",
-    .description = "",
-    .leftButtonText = GO_BACK,
-};
-
-const TextPage ossmUpdateAvailablePage = {
-    .title = "Update Available",
-    .description = "",
-    .leftButtonText = CANCEL_STRING,
-    .rightButtonText = "Update",
-};
-
 static const char *UPDATE_TAG = "OSSM_UPDATE";
 static constexpr uint32_t OSSM_RESPONSE_TIMEOUT_MS = 10000;
 static constexpr uint32_t OSSM_POLL_INTERVAL_MS = 400;

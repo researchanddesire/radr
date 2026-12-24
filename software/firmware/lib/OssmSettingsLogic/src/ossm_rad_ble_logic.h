@@ -18,6 +18,8 @@ namespace ossm_rad_ble {
 
 constexpr uint32_t kRequestTimeoutMs = 2000;
 constexpr uint32_t kLeaseTtlSeconds = 5;
+// For the emergency stop, which is one command.
+constexpr uint32_t kStopLeaseTtlSeconds = 2;
 
 // ---------------------------------------------------------------------------
 // Requests and replies
@@ -123,6 +125,16 @@ inline bool parseSettingRead(const std::string &resultJson, SettingRead &out) {
     return true;
 }
 
+/// Result of sensor.read motion.homed: {"value":true,...}.
+inline bool parseHomed(const std::string &resultJson, bool &homed) {
+    JsonDocument document;
+    if (deserializeJson(document, resultJson) != DeserializationError::Ok)
+        return false;
+    if (!document["value"].is<bool>()) return false;
+    homed = document["value"].as<bool>();
+    return true;
+}
+
 /// What the remote knows about the OSSM's machine settings
 /// (`setting.machine.*`) on this connection.
 enum class MachineSettings : uint8_t { Unknown, Served, Missing };
@@ -153,11 +165,11 @@ inline MachineSettings mergeMachineSettings(MachineSettings known,
     return latest == MachineSettings::Unknown ? known : latest;
 }
 
-/// Menu on the OSSM control screens opens the machine settings list unless
-/// the OSSM is known to have none; then it goes to the main menu, as it did
-/// before the list existed.
-inline bool menuOpensMachineSettings(bool repliesAvailable,
-                                     MachineSettings known) {
+/// Whether the machine settings pages can stay open. Machine Setup is in the
+/// menu only on an OSSM known to serve its settings; the pages close again on
+/// one that turns out to have none.
+inline bool mayHaveMachineSettings(bool repliesAvailable,
+                                   MachineSettings known) {
     return repliesAvailable && known != MachineSettings::Missing;
 }
 
@@ -329,6 +341,11 @@ inline std::string formatValue(int index, float value) {
 
 inline std::string formatField(int index, float value) {
     return std::string(kFields[index].label) + ": " + formatValue(index, value);
+}
+
+/// "Max stroke: 500 mm > 400 mm".
+inline std::string formatChange(int index, float from, float to) {
+    return formatField(index, from) + " > " + formatValue(index, to);
 }
 
 // ---------------------------------------------------------------------------

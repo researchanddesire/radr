@@ -72,16 +72,29 @@ inline bool inMode(const std::string &state, const std::string &mode) {
 /// Next step for an OSSM in `state` when the RADR wants `mode`
 /// ("strokeEngine", "simplePenetration", "streaming" or "warmUp"; empty for
 /// none). `requestsSent` counts requests since `mode` was set.
+///
+/// A homing is followed to its end also when no mode is wanted: the RADR's
+/// menus offer Stop for as long as it lasts (rad-app#2897).
 inline Step next(const std::string &state, const std::string &mode,
                  int requestsSent) {
+    if (isHoming(state)) return Step::WaitForHoming;
     if (mode.empty()) return Step::GiveUp;
     if (inMode(state, mode)) return Step::Ready;
     // The OSSM shows an error or an update; never press through it from
     // here (see neverPress).
     if (neverPress(state)) return Step::GiveUp;
-    if (isHoming(state)) return Step::WaitForHoming;
     if (requestsSent >= kMaxRequests) return Step::GiveUp;
     return Step::Request;
+}
+
+/// Whether the OSSM homes on its way into `mode`, after a read that found it
+/// in `state`. Homing ends in the OSSM's menu, where it waits for the next
+/// request, so one that homed `before` still does until it is in the mode.
+inline bool homesAfter(bool before, const std::string &state,
+                       const std::string &mode) {
+    if (isHoming(state)) return true;
+    return before && !mode.empty() && !inMode(state, mode) &&
+           !neverPress(state);
 }
 
 enum class ConnectAction {
@@ -139,6 +152,46 @@ inline PickAction pickAction(bool stateKnown, const std::string &state,
     return PickAction::Leave;
 }
 
+// The modes an OSSM plays, as its state names start.
+constexpr const char *kModeStates[] = {"strokeEngine", "simplePenetration",
+                                       "streaming"};
+
+/// True when an OSSM in `state` shows one of its play modes, the preflight
+/// page that leads into it included.
+inline bool showsMode(const std::string &state) {
+    for (const char *mode : kModeStates) {
+        if (startsWith(state, mode)) return true;
+    }
+    return false;
+}
+
+// An OSSM takes a mode request only in its menu: while it shows a play mode
+// it ignores one. The RADR's menu opens over a running mode (rad-app#2441),
+// so picking another one there sends go:menu first and waits until the OSSM
+// is out of the old mode. The wait runs in the state machine, so it is short:
+// the command is sent up to kLeaveAttempts times, and after each the state is
+// read every kLeavePollMs for at most kLeaveWaitMs.
+constexpr int kLeaveAttempts = 2;
+constexpr uint32_t kLeaveWaitMs = 800;
+constexpr uint32_t kLeavePollMs = 100;
+// OSSM firmware without RAD BLE replies cannot say when it is back.
+constexpr uint32_t kLeaveBlindMs = 500;
+
+/// True when the OSSM has to go to its menu before it can take `wanted`.
+/// `current` is the mode the RADR asked for last, empty once it sent the
+/// OSSM to its menu.
+inline bool leaveFirst(bool stateKnown, const std::string &state,
+                       const std::string &current, const std::string &wanted) {
+    // An OSSM that cannot be asked is where the RADR put it.
+    if (!stateKnown) return !current.empty() && current != wanted;
+    if (!showsMode(state)) return false;
+    if (!inMode(state, wanted)) return true;
+    // Warm Up Mode shows the states of Stroke Engine. Only the RADR knows
+    // which of the two it asked for; taken for the same, switching would
+    // keep the old force limit.
+    return current != wanted && inMode(state, current);
+}
+
 // The RADR sends go:menu each time its own menu opens. A state read at most
 // this long ago counts as what the OSSM shows now (the follower polls every
 // kHomingPollMs while the OSSM homes).
@@ -170,16 +223,11 @@ inline bool menuStateReadNeeded(bool stateKnown, const std::string &state,
 /// reports. A mode's preflight page comes before the mode: the OSSM resets
 /// its settings when it leaves that page.
 inline bool isPlaying(const std::string &state) {
-    static const char *const modes[] = {"strokeEngine", "simplePenetration",
-                                        "streaming"};
     static const std::string preflight = ".preflight";
-    for (const char *mode : modes) {
-        if (!startsWith(state, mode)) continue;
-        return state.size() < preflight.size() ||
-               state.compare(state.size() - preflight.size(),
-                             preflight.size(), preflight) != 0;
-    }
-    return false;
+    if (!showsMode(state)) return false;
+    return state.size() < preflight.size() ||
+           state.compare(state.size() - preflight.size(), preflight.size(),
+                         preflight) != 0;
 }
 
 enum class ConnectSettings {

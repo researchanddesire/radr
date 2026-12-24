@@ -69,6 +69,11 @@ void wakeLedsTask() {
 }
 }  // namespace
 
+// What an LED shows that no screen has taken for itself.
+static CRGB sharedColor(const LedState& state) {
+    return CHSV(state.currentColor.value_or(0), 255, state.currentBrightness);
+}
+
 // One step of the fade towards the target. False when the LEDs are there.
 // Called with ledsLock() held.
 static bool fadeStep(LedState* state) {
@@ -108,8 +113,7 @@ static bool fadeStep(LedState* state) {
         state->startColor = state->targetColor.value_or(0);
     }
 
-    const CRGB shared = CHSV(state->currentColor.value_or(0), 255,
-                             state->currentBrightness);
+    const CRGB shared = sharedColor(*state);
     for (uint8_t i = 0; i < pins::NUM_LEDS; i++) {
         leds[i] = individualLedStates[i].isIndividuallyControlled
                       ? individualLedStates[i].color
@@ -256,16 +260,25 @@ void setRightEncoderLed(uint16_t rgb565Color, uint8_t brightness) {
     setIndividualLed(2, rgb565Color, brightness);
 }
 
+// Gives LEDs back to the shared fade. They change at once: with no fade under
+// way nothing paints them again, and those of a control screen stayed lit in
+// Sleep.
+static void releaseLeds(uint8_t from, uint8_t to) {
+    LedsGuard guard;
+    bool changed = false;
+    for (uint8_t i = from; i < to && i < pins::NUM_LEDS; i++) {
+        if (!individualLedStates[i].isIndividuallyControlled) continue;
+        individualLedStates[i] = IndividualLedState();
+        leds[i] = sharedColor(ledState);
+        changed = true;
+    }
+    if (changed) FastLED.show();
+}
+
 // Release individual LED control back to global LED task
 void releaseIndividualLed(uint8_t ledIndex) {
-    if (ledIndex >= pins::NUM_LEDS) return;
-    individualLedStates[ledIndex].isIndividuallyControlled = false;
-    individualLedStates[ledIndex].color = CRGB::Black;
+    releaseLeds(ledIndex, ledIndex + 1);
 }
 
 // Release all individual LEDs back to global control
-void releaseAllIndividualLeds() {
-    for (uint8_t i = 0; i < pins::NUM_LEDS; i++) {
-        releaseIndividualLed(i);
-    }
-}
+void releaseAllIndividualLeds() { releaseLeds(0, pins::NUM_LEDS); }

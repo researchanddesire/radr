@@ -113,8 +113,8 @@ neither: the remote then reads `hat` as `false` and `force` as `100`
 - **Purpose**: Device identity and Wi-Fi credential sharing
 - **Read**: `MAC;chipModel;wifiConnected;md5;version;efuseMacHex`
 - **Write**: `9;SSID;PASSWORD` shares Wi-Fi credentials with the OSSM. The RADR writes it
-  only when the user presses Share Wi-Fi on a WiFi Required page (`shareWiFi`), never on
-  connecting, and never logs the value. It writes it only to an OSSM that reports
+  only when the user presses Share Wi-Fi on a Wi-Fi Required page (`shareWiFi`), never on
+  connecting, and never logs the value. The next page says whether it went (`WifiShare`). It writes it only to an OSSM that reports
   `"security":"paired"` in its Protocol Info, over a link encrypted with a key from code
   pairing (`canShareWiFi`, `ossm_link::maySendWifiPassword`, native test
   `test/test_ossm_link_security`). An OSSM on older, open firmware never gets it.
@@ -160,10 +160,22 @@ never enters a mode on its own afterwards. So every mode request also records
 the wanted mode on the RAD BLE client and starts a follower task
 (`ossm_mode_follow_logic.h`, native test `test/test_ossm_mode_follow`). It
 polls `state.read` while the OSSM homes, asks for the mode again when homing
-ends (at most 3 times), and stops on an error page, on a menu, restart,
-update or pairing request, on disconnect, or after 150 s. It holds only the
-shared RAD BLE client, never the device, and does nothing on OSSM firmware
+ends (at most 3 times), and stops on an error page, on a restart, update or
+pairing request, on disconnect, or after 150 s. A menu request takes back the
+wanted mode, but the follower stays until a homing has ended. It holds only
+the shared RAD BLE client, never the device, and does nothing on OSSM firmware
 without RAD BLE replies.
+
+The follower is also how the remote knows that the OSSM homes
+(`OssmRadBle::isHoming`, `ossm_mode_follow::homesAfter`): from its first read
+that finds a homing, about 1.5 s after the mode request, until the OSSM is in
+the mode. The screens then say "Homing" and offer Stop. So that they do not
+offer Pause in those 1.5 s, the remote asks `motion.homed` right before the
+request (`learnHomed`): for an OSSM that is not homed they say so from the
+request on, and a pause that was pressed even earlier stops the homing as soon
+as the remote knows of it. The OSSM throws away
+every setting but the pattern that it gets during a homing, so the remote
+keeps its knobs at the entry settings until the homing has ended.
 
 A mode request is a press of the OSSM's button, so the remote reads the
 OSSM's state before it sends one, both on connect and when a mode is picked
@@ -181,6 +193,67 @@ the OSSM is known to be homing (`menuCommandNeeded`), because on OSSM firmware
 up to 1.0.77 that cancels the home. If the last state read said "homing" but
 is more than 2 s old, the state is read again first (`menuStateReadNeeded`).
 
+### Leaving a mode
+
+The OSSM takes a mode request only in its menu, so a change of mode goes
+through it (`ossm_stop::leaveMode`): `set:speed:0` at once, then `go:menu`,
+then reads of the state until the OSSM has left the old mode, then the next
+mode. The waits between them are part of the design. The OSSM's Bluetooth
+counts every packet and starts again when more than 12 pile up
+(researchanddesire/OSSM#134), which drops the link. So the remote never sends
+more than three messages without a wait in between, and starts no long read
+right before a mode change.
+
+### Stopping
+
+Speed 0 alone does not stop every OSSM. One that homes ignores it. One that
+strokes very slowly brakes for seconds, because released firmware brakes as
+gently as it strokes. One that streams is moved by another app. So a held
+middle button, and Stop, do this (`OSSM::confirmStop`, `ossm_stop::stop`):
+
+1. `set:speed:0` goes out at once, before anything that can wait. The wanted
+   mode is taken back, and the page says "Stopping".
+2. The remote reads `sensor.read essential.live`, which names the OSSM's state
+   and position, every 100 ms, and answers what it finds:
+
+| The OSSM | The remote |
+| --- | --- |
+| is in its menu, on an error page or on another page where nothing moves (`motionIn`) | Done. `motion.homed` says whether it has to home again. |
+| strokes at a speed above 0 | Sends speed 0 again. |
+| stands at speed 0 and reports the same position for 150 ms (300 ms with an OSSM HAT) | Done, still homed and in its mode. |
+| still brakes after 1.5 s, streams, or does not say where it is | `go:menu`, which stops the motor at once and keeps the OSSM homed. |
+| homes, or moves on 0.5 s after `go:menu` | The emergency stop: `control.acquire`, `target.set` with the path `target.emergencyStop`, `control.release`. The OSSM has to home again. |
+| is in a state that this remote does not know, or does not answer | `go:menu`, then the emergency stop. |
+
+3. After 2.5 s, plus the time of the question that is still open, the remote
+   gives up. Only `Stopped` and `Unhomed` (`devices/stopResult.h`) lead to a
+   page that says "stopped"; `Moves`, `NoAnswer` and `Lost` lead to a red page
+   that names the OSSM's own knob and its power plug.
+
+An app's stop over Bluetooth (`state.stop`) does the same and gets the result:
+success only for `Stopped` and `Unhomed`. On the page after an `Unhomed` stop the
+app's `state.resume` and `state.deviceControl` are refused (`guard_rejected`): the
+new homing takes a press on the remote.
+
+The OSSM refuses the emergency stop while an app holds its control lease
+(researchanddesire/rad-app#3641). The remote sends it anyway, and the page then
+says "The OSSM didn't stop". Nothing starts by itself after a stop: a new
+homing takes a press on Start Homing. After a stop through the menu, Back asks
+for the mode again, and its settings start from the entry values below.
+
+The native test `test/test_ossm_stop` runs the loop against a simulated OSSM:
+every state, slow strokes, lost answers, a lease held elsewhere, old firmware,
+and the packet counter of its Bluetooth. A new state of the OSSM belongs into
+`motionIn` and that test; until then it counts as motion.
+
+### Updating the OSSM
+
+The OSSM loads the update over its own Wi-Fi, restarts and homes by itself. The
+remote stays on its page for as long as the OSSM reports `update.installing`
+(`ossm_update_wait.h`). After 3 minutes the page says that it takes longer than
+usual. After a minute without that report, or 16 minutes in all, it says that the
+update is not confirmed and that the OSSM may still restart and home.
+
 ### Force limit and Warm Up Mode
 
 An OSSM with an OSSM HAT can limit its stroke force. The limit is a
@@ -193,27 +266,25 @@ on connect has `"hat": true`. Without that, every screen is as it was.
   ...), so the follower asks again with `go:warmUp` and treats a
   `strokeEngine` state as reached (`ossm_mode_follow::inMode`). The remote
   shows the Stroke Engine controls.
-- **Force Limit** is one more setting on the right dial, between Depth and
-  Sens. (the dial orders its settings by name), with a Force tab. It is
-  changed like the others and sent as `set:force:<0-100>`; the dial shows 100
-  as "Off". Simple Penetration gains Force and Stroke tabs. Streaming shows
-  a Force Limit dial instead of the text page.
-- **The force gauge** is a bar that fills with the OSSM's live force reading,
-  with a tick at the force limit (`components/ForceGauge.h`). Both are 0 to
-  100 on one scale, so the OSSM backs off where the fill reaches the tick;
-  there is no tick while the limit is off. It sits between the two dials on
-  the Stroke Engine, Warm Up Mode and Simple Penetration screens and under
-  the dial on the streaming screen. The reading is `forceLoad` in the OSSM's
-  RAD BLE status notification (characteristic `...2010...`), which the remote
-  subscribes to on connect, only for an OSSM with an OSSM HAT, and reads once
-  so the gauge is there before the OSSM moves. That characteristic is looked
-  up after every other one, not through `characteristics` (see
-  `subscribeForceGauge` for why the order matters). The notification arrives when
-  the OSSM's status changes, four times a second at most; the callback reads
-  the one number without building a JSON document
-  (`force_gauge::readInt`). OSSM firmware from before the gauge sends no
-  reading, and the gauge stays hidden. The tick follows the remote's own copy
-  of the limit, so it moves with the dial.
+- **Force Limit** is one more setting of the right knob, after Depth, Stroke
+  and Sensation (`ossm_screen_label::rightSettings`). It is changed like the
+  others and sent as `set:force:<0-100>`; the screen shows 100 as "Off".
+  Simple Penetration then has Stroke and Force Limit. Streaming shows the
+  Force Limit instead of the text page.
+- **The bar of the Force Limit** fills with the OSSM's live force reading and
+  has a tick at the limit (`ui/playPage.cpp`, `force_gauge::bar`). Both are 0
+  to 100 on one scale, so the OSSM backs off where the fill reaches the tick;
+  there is no tick while the limit is off. The tick follows the remote's own
+  copy of the limit, so it moves with the knob. The reading is `forceLoad` in
+  the OSSM's RAD BLE status notification (characteristic `...2010...`), which
+  the remote subscribes to on connect, only for an OSSM with an OSSM HAT, and
+  reads once so the bar is right before the OSSM moves. That characteristic is
+  looked up after every other one, not through `characteristics` (see
+  `subscribeForceGauge` for why the order matters). The notification arrives
+  when the OSSM's status changes, four times a second at most; the callback
+  reads the one number without building a JSON document
+  (`force_gauge::readInt`). OSSM firmware from before the reading sends none,
+  and the bar shows the limit itself, like the bars of the other settings.
 - The OSSM resets the limit each time it enters a mode: to 100 in Stroke
   Engine, Simple Penetration and streaming, to 30 in Warm Up Mode. The remote
   resets its copy with the other settings (see "Settings on entering a mode").
@@ -230,8 +301,8 @@ before:
 | Simple Penetration | 0 | 0 | 50 | 50 | 100 (off) |
 | Streaming | 0 | 50 | 50 | 50 | 100 (off) |
 
-The remote reads the state once, on connect, and sends a dial only when it
-changes. So it sets its copy to the same values whenever it asks for a mode
+The remote reads the state once, on connect, and sends a setting only when its
+knob turns. So it sets its copy to the same values whenever it asks for a mode
 (`ossm_command::settingsOnEntry`, which mirrors the OSSM's reset functions in
 `software/firmware/src/ossm/state/actions.cpp`; keep the two in step). Nothing
 is sent for this, and the control screen is drawn afterwards from the copy.
@@ -247,16 +318,16 @@ When a mode is picked and the OSSM is already in it, the remote reads the
 settings again instead of taking the entry settings: the OSSM did not reset
 them, and the remote's copy can be old.
 
-Simple Penetration has no depth on the remote. Its stroke bar is drawn with
-depth 100.
+Simple Penetration has no depth: the OSSM strokes from the start of its rail to
+the stroke, and the remote's rail bar shows that (`ossm_play::look`).
 
-### When a dial value is sent
+### When a knob's value is sent
 
 The remote keeps the settings as floats and the OSSM's state can report a
-fraction, while the dials and `set:` use whole percents. A setter compares
-the dial value with the rounded setting (`ossm_command::wholePercent`) and
+fraction, while the knobs and `set:` use whole percents. A setter compares
+the knob's value with the rounded setting (`ossm_command::wholePercent`) and
 sends `set:` once for each new whole percent. The same value goes out again
-only when the dial is turned against its end stop, so turning Speed down at 0
+only when the knob is turned against its end stop, so turning Speed down at 0
 repeats the stop (`ossm_command::shouldWriteSetting`, native test
 `test/test_ossm_command_encoding`). The quarter steps between two detents do
 not send anything (radr#134).
@@ -304,12 +375,13 @@ The whole set must also give at least 2 steps/mm and at most 100000 steps/s.
 The OSSM checks each write against its stored values with only that field
 changed, so the remote orders multi-field writes so every step is valid.
 An OSSM without the response characteristic, or one that replies
-`unknown_path` or times out, shows "Update OSSM to change settings".
+`unknown_path`, has no Machine Setup in the main menu. When a read fails or
+times out, the list says "Could not read settings" and offers Retry.
 
 ### Remote UI
 
-On the control screens, Menu is lit when the OSSM is paused or at speed 0 and
-opens the settings list (its first row opens the main menu). Pressing it
-while it is grey shows "Pause First" for 1.5 s. Kept edits stay on the remote
+The settings are Machine Setup in the main menu, listed once the OSSM has
+served them. Choosing it while the OSSM may move shows "Pause First" for 1.5 s;
+the OSSM stands still while the list is open. Kept edits stay on the remote
 until the confirm screen's Restart writes them and restarts the OSSM; Cancel
 drops them and Edit returns to the list.
