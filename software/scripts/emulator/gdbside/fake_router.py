@@ -36,6 +36,7 @@ class Radio:
         self.login = None                  # (tick at which it ends, network)
         self.online = False
         self.joined = None                 # the last network that let the remote in
+        self.stored = None                 # the last one that was found in the flash
         self.typed = set()                 # every password the phone has saved
         self.look_at = None                # when to look into the flash
         self.calls = []                    # (function, arguments) for the button task
@@ -104,12 +105,14 @@ class Radio:
         with open(world.W.flash_path, "rb") as f:
             flash = b"".join(f.seek(start) and f.read(end - start) for start, end in world.W.flash_data)
         for password in self.typed:
-            if password.encode() in flash:
-                if self.joined and self.joined[1] == password:
-                    world.W.script.milestone(world.W, STORED)
-                else:
-                    world.W.event("a password that did not work is in the flash")
-                    world.W.end("wrong network stored")
+            if password.encode() not in flash:
+                continue
+            if not self.joined or self.joined[1] != password:
+                world.W.event("a password that did not work is in the flash")
+                world.W.end("wrong network stored")
+            elif self.stored != self.joined:
+                self.stored = self.joined
+                world.W.script.milestone(world.W, STORED)
 
 
 class CallInstead(gdb.Breakpoint):

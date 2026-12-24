@@ -4,12 +4,13 @@
   "name": "Wi-Fi setup",
   "description": "Wi-Fi Settings from the main menu, with one network in range. The phone saves its name with a mistyped password: the remote says that it tries, and then that the password is wrong. Saved again, but Back is pressed in the middle of the try: Settings comes at once, and the try ends. Then the right password: the remote joins the network. Last a network that is not there: the remote says so and, once the page is left, goes back to the one it had. A password that did not work must never be in the flash (gdbside/fake_router.py looks after every change).",
   "limits": {"firmware_ms": 130000, "wall_s": 1800},
-  "expect": {"milestones": ["bluetooth start", "device list", "main menu", "settings menu", "setup network opens", "joining", "says why not", "network joined", "network stored"], "ram_free_min_at_least": 100000, "ram_largest_min_at_least": 60000},
+  "expect": {"milestones": ["bluetooth start", "device list", "main menu", "settings menu", "setup network opens", "joining", "says why not", "network joined", "network stored"], "ram_free_min_at_least": 124000, "ram_largest_min_at_least": 83000},
   "router": {"name": "Home", "password": "correct horse"},
   "milestones": [
     {"symbol": "startSetupPortal", "label": "setup network opens"},
     {"symbol": "wifiJoiningText", "label": "joining"},
-    {"symbol": "wifiJoinText", "label": "says why not"}
+    {"symbol": "wifiJoinText", "label": "says why not"},
+    {"symbol": "WiFiManager::stopConfigPortal", "label": "setup network closes"}
   ],
   "steps": [
     {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [

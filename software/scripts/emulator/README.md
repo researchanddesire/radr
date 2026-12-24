@@ -127,7 +127,7 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `shoulder-tab-dial` | on the main menu with no OSSM connected, each shoulder button and then one detent of the right dial; the remote must not restart | about 18 s |
 | `search-soak` | memory test: seven device searches in a row; free RAM measured after the second and after the seventh | about 55 s |
 | `menu-soak` | memory test: four round trips between the main menu and Settings; free RAM measured after the first and after the fourth | about 70 s |
-| `wifi-setup` | Wi-Fi Settings with a network in range: a mistyped password, Back during a try, the right password, then a network that is not there, after which the remote goes back to the one it had. The flash must never hold a password that did not work | about 95 s |
+| `wifi-setup` | Wi-Fi Settings with a network in range: a mistyped password, Back during a try, the right password, then a network that is not there, after which the remote goes back to the one it had. The flash must never hold a password that did not work | about 90 s |
 
 `boot-menu`, `menu-walk`, `device-scan`, `search-soak` and `menu-soak` also expect at least
 124,000 bytes of free internal RAM at their lowest and a largest block that never falls below
@@ -136,9 +136,9 @@ Before that the same five measured 117,192 and 76,552, on the build that built t
 once, halved the RAD BLE request queues and ended a device search without a task of its own, and
 73,896 and 33,284 on staging `5b35a56` before it. The floors are there to hold those gains: 25 KB
 was seven pages of text defined in a header and so built again in each of the 21 files that
-included it, which no review had noticed. `back-during-redraw` and `shoulder-tab-dial` keep the
-floors they were written with (60,000 free and a largest block of 24,576, the firmware's own
-budget).
+included it, which no review had noticed. `wifi-setup` has the same floors (measured 144,744 and
+104,220). `back-during-redraw` and `shoulder-tab-dial` keep the floors they were written with (60,000
+free and a largest block of 24,576, the firmware's own budget).
 
 The two soak scenarios are the memory tests. They repeat one action and `measure` free RAM at the
 same point of an early round and of the last one; the summary's `ram_free_drift` is the first
