@@ -266,6 +266,8 @@ class Device : public NimBLEClientCallbacks {
     // What the screens show for it.
     virtual const char *getLeftEncoderParameterName() const { return "Value"; }
     virtual int getLeftEncoderPercent() const { return 0; }
+    // From nothing to full.
+    virtual int getLeftEncoderSteps() const { return 100; }
 
     // The screen over the running device (pages/controller.h). It opens: the
     // right knob gets its range, and the middle light shows a pause.

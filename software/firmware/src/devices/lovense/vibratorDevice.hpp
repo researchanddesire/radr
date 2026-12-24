@@ -95,6 +95,7 @@ class VibratorDevice : public Device {
         return "Vibrate";
     }
     int getLeftEncoderPercent() const override { return strength.percent(); }
+    int getLeftEncoderSteps() const override { return lovense::kStrongest; }
 
     void openControls() override {
         showPauseState();  // a pause lasts while the menu is open

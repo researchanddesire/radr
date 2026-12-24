@@ -767,13 +767,14 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
         const bool isControl =
             path == "encoder.left" ? connected : connected && controlsActive;
         bool limited = false;
-        const int value =
-            isControl
-                ? limitBleRaise(path == "encoder.left"
-                                    ? BleRaiseControl::Speed
-                                    : BleRaiseControl::RightDial,
-                                current, requested, limited)
-                : requested;
+        int value = requested;
+        if (isControl && path == "encoder.left") {
+            value = limitBleRaise(BleRaiseControl::Speed, current, requested,
+                                  limited, device->getLeftEncoderSteps());
+        } else if (isControl) {
+            value = limitBleRaise(BleRaiseControl::RightDial, current,
+                                  requested, limited);
+        }
         if (path == "encoder.left") {
             leftEncoder.setEncoderValue(value);
             if (controlsActive && device != nullptr)
