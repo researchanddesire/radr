@@ -6,182 +6,174 @@ sidebarTitle: "OTA Updates"
 
 Source and data paths on this page are relative to the PlatformIO project in `software/firmware/`.
 
-This document describes the over-the-air (OTA) update system used by the Research And Desire wireless Remote (RADR), including the update chain, state machine flow, and what components get updated.
+This document describes how the Research And Desire Wireless Remote (RADR) updates itself over Wi-Fi: how it asks for a release, what it checks before it installs one, and what happens when something goes wrong.
 
 ## Overview
 
-RADR uses a two-part OTA update system:
+RADR asks the dashboard which release it should run. The answer names the images of that release and carries a signature over them. RADR installs only what the signature covers, then restarts.
 
-| Component | Description | Binary |
-|-----------|-------------|--------|
-| **Firmware** | ESP32 application binary | `firmware.bin` |
-| **Filesystem** | LittleFS partition containing device registry and protocol specs | `littlefs.bin` |
+A release has two images that RADR installs:
 
-The filesystem update is particularly important for device support — it contains the Buttplug.io registry that maps Bluetooth service UUIDs to device configurations. This allows adding support for new devices without requiring firmware changes.
+| Image | Role in the answer | What it holds |
+|-------|--------------------|---------------|
+| **Filesystem** | `filesystem` | The LittleFS partition: the device registry and the Buttplug.io protocol files from `data/` |
+| **Application** | `application` | The firmware itself |
 
-## Update Architecture
+The filesystem goes in first and the application last, because installing the application is what makes RADR start the new release.
 
 ```mermaid
-flowchart TB
-    subgraph OTA[OTA Update System]
-        direction LR
-        subgraph FW[Firmware Update]
-            FWBin[firmware.bin]
-            FWBin --> AppCode[Application Code]
-        end
-        subgraph FS[Filesystem Update]
-            FSBin[littlefs.bin]
-            FSBin --> Registry[/registry.json]
-            FSBin --> Protocols[/protocols/*.json]
-            Protocols --> ButtplugSpecs[Buttplug.io Device Specs]
-        end
-    end
-    Server[Supabase Storage] --> OTA
+sequenceDiagram
+    participant R as RADR
+    participant D as Dashboard
+    participant S as Storage
+    R->>D: POST /api/firmware/v1/check (what it is and what it runs)
+    D-->>R: Release, images with hash and size, signed provenance
+    Note over R: Checks the signature against the offer
+    R->>S: GET filesystem image
+    S-->>R: Image, checked while it is written
+    R->>S: GET application image
+    S-->>R: Image, checked while it is written
+    Note over R: Restarts into the new release
 ```
-
-### Update Server
-
-Updates are served from Supabase Storage. The server URL is defined in `platformio.ini`:
-
-```ini
-UPDATE_SERVER_URL="https://acjajruwevyyatztbkdf.supabase.co/storage/v1/object/public/radr-firmware"
-```
-
-Binary URLs follow the pattern:
-- Firmware: `{UPDATE_SERVER_URL}/master/firmware.bin`
-- Filesystem: `{UPDATE_SERVER_URL}/master/littlefs.bin`
 
 ## State Machine Flow
 
-Updates are managed by the RADR state machine. The update flow is triggered from the Settings menu.
+Updates are managed by the RADR state machine. The update flow is triggered from the Settings menu. RADR never looks for an update by itself.
 
 ```mermaid
 flowchart TD
-    SettingsMenu[settings_menu] -->|"User selects Update Device"| UpdateCheck{WiFi Connected?}
+    SettingsMenu[settings_menu] -->|"User selects Update Remote"| UpdateCheck{Wi-Fi Connected?}
     UpdateCheck -->|No| UpdateWifi[update.wifi]
-    UpdateWifi -->|"WiFi connects"| Update
+    UpdateWifi -->|"Wi-Fi connects"| Update
     UpdateCheck -->|Yes| Update[update]
 
     Update -->|hasFilesystemUpdate| UpdateFS[update.filesystem]
     Update -->|hasSoftwareUpdate| UpdateSW[update.software]
-    Update -->|"No updates"| UpdateDone[update.done]
+    Update -->|"No updates"| UpToDate[update.uptodate]
+    Update -->|"Failed"| Failed[update.failed]
+    Update -->|"Cancel"| Restart[restart]
 
     UpdateFS -->|"Has software update"| UpdateSW
-    UpdateFS -->|"No software update"| Restart[restart]
+    UpdateFS -->|"Failed"| Failed
 
-    UpdateSW --> Restart
-    UpdateDone --> Restart
+    UpdateSW -->|"Installed"| Restart
+    UpdateSW -->|"Failed"| Failed
+    UpToDate -->|"Restart, or 10 seconds"| Restart
+    Failed -->|"Restart, or 10 seconds"| Restart
 ```
 
 ### State Transitions
 
 | From | To | Condition |
 |------|-----|-----------|
-| `settings_menu` | `update` | User selects "Update Device" + WiFi connected |
-| `settings_menu` | `update.wifi` | User selects "Update Device" + WiFi not connected |
-| `update.wifi` | `update` | WiFi connection established |
+| `settings_menu` | `update` | User selects "Update Remote" + Wi-Fi connected |
+| `settings_menu` | `update.wifi` | User selects "Update Remote" + Wi-Fi not connected |
+| `update.wifi` | `update` | Wi-Fi connection established |
 | `update` | `update.filesystem` | `hasFilesystemUpdate` guard returns true |
 | `update` | `update.software` | `hasSoftwareUpdate` guard returns true (no filesystem update) |
-| `update` | `update.done` | No updates available |
+| `update` | `update.uptodate` | Nothing to install. The page says "Up to Date" for the reason `already-current`, and "No Update" for any other |
+| `update` | `restart` | Left button (Cancel) |
+| `update`, `update.filesystem`, `update.software` | `update.failed` | The step stopped for a reason (`UpdateFailure` in `src/pages/TextPages.h`) |
 | `update.filesystem` | `update.software` | Filesystem update complete + software update available |
-| `update.filesystem` | `restart` | Filesystem update complete, no software update |
 | `update.software` | `restart` | Software update complete (always restarts) |
-| `update.done` | `restart` | User acknowledges |
+| `update.uptodate`, `update.failed` | `restart` | Right button (Restart), or 10 seconds |
 
-## What Gets Updated
+Bluetooth is switched off for the check (`shutdownBleForNetwork`), so every way
+out of an update is a restart. Bluetooth and a secure connection do not fit in
+the internal memory together: when less than 28 KB is free in one piece after
+that, the update stops there. The two install pages have no button: nothing may
+stop an install. The Update Failed page says what happened, what to do next and
+that the remote restarts in 10 seconds.
 
-### Firmware Update
+## Asking for an Update
 
-The firmware update replaces the ESP32 application binary. This includes:
+`updateTask()` in `src/tasks/update.cpp` sends a report to the dashboard: `POST {RAD_SERVER}/api/firmware/v1/check`. The build profile decides which dashboard that is:
 
-- Core application logic
-- UI and display code
-- Bluetooth stack and device communication
-- State machine and navigation
-- Input handling (encoders, buttons, bumpers)
+| Profile | `FIRMWARE_TRACK` | `RAD_SERVER` |
+|---------|------------------|--------------|
+| `development` | `dev` | `http://localhost:3000` |
+| `staging` | `staging` | `https://staging.researchanddesire.com` |
+| `production` | `main` | `https://dashboard.researchanddesire.com` |
 
-**Implementation:** `updateSoftwareTask()` in `src/tasks/update.cpp`
+The report says which RADR is asking (device type `radr` and the identity in the chip's eFuse), what it runs (track, version, build and the SHA-256 of the running image) and what fits on it (chip, hardware revision, sizes of the flash, the OTA slot and the PSRAM, partition layout). It also carries the signed provenance of the release that is installed, when RADR has it.
 
-```cpp
-void updateSoftwareTask(void *pvParameters) {
-    // Uses ESP32 HTTPUpdate library
-    httpUpdate.setRebootOnUpdate(true);  // Auto-reboot on success
+The dashboard decides. Its answer has `shouldUpdate`, and a `reason`:
 
-    String url = String(UPDATE_SERVER_URL) + "/master/firmware.bin";
-    httpUpdate.update(client, url);
-}
+| `reason` | Meaning |
+|----------|---------|
+| `update-available` | There is a release to install |
+| `already-current` | RADR runs the release it should run |
+| `no-target` | No release is set for this RADR's track |
+| `updates-disabled`, `release-paused`, `rollout-denied` | Updates or this release are held back, for everyone or for this RADR |
+| `incompatible-device` | The release does not fit this RADR |
+
+With `shouldUpdate`, `update` describes the release: its id, `kind`, build, signed provenance, and up to eight `artifacts`. Each artifact has a `role`, a `url`, a `sha256`, a `sizeBytes` and an `installOrder`. RADR passes over the roles `bootloader`, `partitions` and `manifest`, which are for flashing over USB. A role that it does not know makes the whole offer invalid.
+
+An offer can also be for an older version than the one that runs. That is how a release is taken back, and RADR installs it like a newer one.
+
+## What RADR Checks
+
+Nothing is written before all of this holds:
+
+1. **The plan makes sense.** There is exactly one application image. There is at most one filesystem image, and it comes before the application (`validateInstallPlan`).
+2. **The images come from the dashboard's own Storage.** Their addresses use HTTPS and one of the two hosts in `TRUSTED_ARTIFACT_HOSTS`, below `/storage/v1/object/public/radr-firmware/releases/`. Both hosts are trusted on every build, because the dashboard can move a RADR to the other track.
+3. **The signature covers the offer.** `provenance::stageUpdate` verifies the provenance token with the release key of the offered track. Then `checkSignedOffer` compares it with the offer: track, device type, hardware variant, version, build, kind, and the hash and size of both images.
+
+An offer that fails the third check is refused, and the log says why:
+
+```
+Refusing firmware update release=<id> version=<version>: <reason>
 ```
 
-The firmware update automatically reboots the device on success.
+| Reason in the log | What happened |
+|-------------------|---------------|
+| `the release has no signed provenance` | The answer carries no token |
+| `the release's provenance does not verify` | No trusted release key signed it, or it is for another track, device type, version or build |
+| `the signed provenance does not cover the offered release` | The token is real, but the offer is not the release it describes |
+| `the release asks for an image that is not signed` | For example a filesystem image that the token does not mention |
+| `the release was built for other hardware` | The hardware variant differs |
 
-### Filesystem Update
+## Installing
 
-The filesystem update replaces the LittleFS partition, which contains:
+`installSignedArtifact` installs both images. It works with the size and hash that the signature vouches for, not with the ones in the answer. It writes the image while it downloads and works out its SHA-256 at the same time. An image that is too long, too short or has another hash does not count as installed.
+
+### Filesystem
+
+`updateFilesystemTask()` unmounts LittleFS, installs the image and mounts it again. When that fails, the application is not installed either.
+
+There is one filesystem partition and no second copy of it. An install that breaks off can therefore leave the files unreadable. RADR then still finds an OSSM, which is built into the firmware, but no toys. **Update Remote** offers the release again and repairs it.
 
 | File | Purpose |
 |------|---------|
-| `/registry.json` | Maps BLE service UUIDs to protocol spec files |
+| `/registry.json` | Maps BLE service UUIDs to protocol files |
 | `/protocols/*.json` | Buttplug.io v4 device configuration files |
 
-**Implementation:** `updateFilesystemTask()` in `src/tasks/update.cpp`
+RADR reads the registry when it starts (`initRegistry()` in `src/devices/registry.cpp`). A new filesystem can therefore teach RADR Lovense models that came out after its firmware. It cannot add other brands: those need a driver in the firmware. See [Device Registry](../device-registry/introduction.md).
 
-```cpp
-void updateFilesystemTask(void *pvParameters) {
-    LittleFS.end();  // Unmount before update
+### Application
 
-    httpUpdate.setRebootOnUpdate(false);  // Don't reboot yet
+There are two application slots. `updateSoftwareTask()` installs into the one that is not running, and restarts. The running firmware stays selected until the new image is complete and has the signed hash.
 
-    String url = String(UPDATE_SERVER_URL) + "/master/littlefs.bin";
-    httpUpdate.updateSpiffs(client, url);
+### When the New Firmware Does Not Start
 
-    LittleFS.begin();  // Remount after update
-}
-```
+The new application starts on trial. `setup()` calls `confirmRunningFirmware()` once the screen, Bluetooth and the state machine have started, and that keeps it. Firmware that crashes or restarts before that point is not confirmed, and the bootloader goes back to the one before.
 
-!!! info
-    The filesystem update does not trigger an automatic reboot. This allows both filesystem and firmware to be updated in sequence before restarting.
+## When an Update Fails
 
-### Registry Update Chain
+`updateFailure` keeps the reason, and the Update Failed page has a text for each one (`updateFailureText` in `src/pages/pageTexts.cpp`):
 
-When the filesystem is updated, the Buttplug.io device registry is refreshed:
+| `UpdateFailure` | When |
+|-----------------|------|
+| `NoWifi` | Wi-Fi was gone when RADR wanted to ask |
+| `NoServer` | The dashboard did not answer |
+| `BadPlan` | The dashboard answered with an error or with something that RADR cannot use, or the first check above failed |
+| `NotVerified` | The offer was refused |
+| `NoMemory` | Too little free memory after Bluetooth was switched off, or a task could not start |
+| `ConnectionLost` | Wi-Fi was gone before an install began |
+| `LibraryNotInstalled` | The filesystem was not installed: its download broke off, or the image was not the signed one. Toys may be missing until an update succeeds, and the page says so |
+| `NotInstalled` | The application was not installed, for the same reasons |
 
-```mermaid
-flowchart LR
-    OTA[OTA downloads littlefs.bin] --> LittleFS[LittleFS partition updated]
-    LittleFS --> Init["initRegistry() loads on boot"]
-    Init --> NewDevices[New devices supported]
-```
-
-The registry is loaded at boot time by `initRegistry()` in `src/devices/registry.cpp`:
-
-1. Hardcoded devices are registered first (e.g., OSSM)
-2. `/registry.json` is read from LittleFS
-3. Each service UUID is mapped to a `ButtplugIODeviceFactory`
-4. Protocol specs are loaded on-demand when devices are discovered
-
-## Update Availability
-
-Update availability is determined by guard functions in `src/state/guards.hpp`:
-
-```cpp
-bool hasFilesystemUpdate(const State &state, const Event &event) {
-    return isFilesystemUpdateAvailable;
-}
-
-bool hasSoftwareUpdate(const State &state, const Event &event) {
-    return isSoftwareUpdateAvailable;
-}
-```
-
-These flags are controlled by:
-
-| Flag | Set When |
-|------|----------|
-| `isSoftwareUpdateAvailable` | `FORCE_UPDATE` compile flag, or server indicates update |
-| `isFilesystemUpdateAvailable` | `FORCE_UPDATE` compile flag, or server indicates update |
-
-!!! warning
-    The current implementation has a TODO for automatic update checking. Currently, updates are triggered manually and availability must be set via compile flags or external mechanisms.
+RADR runs the firmware it had before in every one of these cases. The device files can be newer than that firmware: when the filesystem was installed and the application then failed, the new files stay.
 
 ## Bluetooth Transfers
 
@@ -193,27 +185,25 @@ Asking the RADR over Bluetooth to run its network update (`ota.start` with `tran
 
 | File | Purpose |
 |------|---------|
-| `src/tasks/update.cpp` | Update task implementations (`updateSoftwareTask`, `updateFilesystemTask`) |
-| `src/tasks/update.h` | Update task declarations and availability flags |
-| `src/state/machine.h` | State machine definition with update states |
-| `src/state/guards.hpp` | Guard functions for update availability |
+| `src/tasks/update.cpp` | The report, the check and the two install tasks |
+| `lib/FirmwareUpdateProtocol/src/FirmwareUpdateProtocol.h` | The report and the answer, the trusted hosts, and what a signature has to cover |
+| `lib/FirmwareUpdateProtocol/src/FirmwareProvenance.h` | The release keys and the verification of the token |
+| `lib/FirmwareUpdateProtocol/src/FirmwareUpdateRuntime.h` | The request to the dashboard, the download and the install |
+| `src/state/machine.h`, `src/state/guards.hpp` | The update states and their guards |
+| `src/pages/pageTexts.cpp` | What the update pages say |
 | `src/services/directOtaPolicy.h` | Which builds offer Bluetooth (direct OTA) image transfers |
-| `src/devices/registry.cpp` | Registry initialization from LittleFS |
-| `data/registry.json` | Service UUID to protocol spec mappings |
-| `data/protocols/*.json` | Buttplug.io v4 device specifications |
+| `src/devices/registry.cpp` | Loads the registry from LittleFS |
+| `partition.csv` in `config/` | The two OTA slots and the LittleFS partition |
+
+The native test `test_firmware_update_protocol` covers the answer, the hosts, what a signature has to cover and the texts of a refusal. `test/security_firmware_provenance` covers the verification of the token.
 
 ## Development Notes
 
-### Forcing Updates
+### Trying an Update
 
-For development and testing, use the `FORCE_UPDATE` compile flag:
+A development build asks `http://localhost:3000`, which on the remote is the remote itself. To try the flow, point `RAD_SERVER` in the `development` profile at a dashboard that the remote can reach.
 
-```ini
-build_flags =
-    -D FORCE_UPDATE
-```
-
-This sets both `isSoftwareUpdateAvailable` and `isFilesystemUpdateAvailable` to `true`.
+The two release keys sign the tracks `staging` and `main`. There is none for `dev`. So the dashboard has to move the remote to one of those two tracks and offer a signed release of it, and the remote runs that release afterwards.
 
 ### Local Filesystem Updates
 

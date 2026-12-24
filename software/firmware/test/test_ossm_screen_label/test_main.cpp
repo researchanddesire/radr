@@ -1,78 +1,82 @@
 #include <unity.h>
 
+#include <initializer_list>
+
 #include "ossm_screen_label_logic.h"
 
 using ossm_screen_label::entryFocus;
-using ossm_screen_label::modeName;
-using ossm_screen_label::playLabel;
 using ossm_screen_label::RightSetting;
 using ossm_screen_label::rightSettings;
+using ossm_screen_label::Title;
+using ossm_screen_label::title;
 
 namespace {
 
-void test_simple_penetration_names_its_mode() {
-    TEST_ASSERT_EQUAL_STRING("Simple Penetration", modeName(false, true));
+void assertTitle(const char *mode, const char *name, const Title &actual) {
+    TEST_ASSERT_EQUAL_STRING(mode, actual.mode);
+    TEST_ASSERT_EQUAL_STRING(name, actual.name);
 }
 
-void test_streaming_names_its_mode() {
-    TEST_ASSERT_EQUAL_STRING("Streaming", modeName(true, false));
+void assertSettings(std::initializer_list<RightSetting> expected,
+                    bool streaming, bool simplePenetration, bool forceLimit) {
+    RightSetting shown[4];
+    const int count =
+        rightSettings(streaming, simplePenetration, forceLimit, shown);
+    TEST_ASSERT_EQUAL_INT(expected.size(), count);
+    int index = 0;
+    for (const RightSetting setting : expected) {
+        TEST_ASSERT_TRUE(shown[index++] == setting);
+    }
+}
+
+void test_a_mode_without_patterns_names_itself() {
+    // Not the pattern the OSSM keeps for Stroke Engine (rad-app#3391).
+    assertTitle("", "Simple Penetration",
+                title(false, true, false, "Simple Stroke"));
+    assertTitle("", "Streaming", title(true, false, false, "Simple Stroke"));
 }
 
 void test_streaming_wins_over_the_mode_picked_before() {
-    // drawControls checks streaming first: an OSSM sent to streaming from
-    // Simple Penetration shows the Streaming screen.
-    TEST_ASSERT_EQUAL_STRING("Streaming", modeName(true, true));
+    // An OSSM sent to streaming from another mode shows the Streaming screen.
+    assertTitle("", "Streaming", title(true, true, false, ""));
+    assertTitle("", "Streaming", title(true, false, true, ""));
 }
 
 void test_stroke_engine_shows_the_pattern() {
-    // Stroke Engine and Warm Up Mode keep the OSSM's pattern name.
-    TEST_ASSERT_NULL(modeName(false, false));
-    TEST_ASSERT_EQUAL_STRING("Simple Stroke",
-                             playLabel(false, "Simple Stroke").c_str());
+    assertTitle("STROKE ENGINE", "Simple Stroke",
+                title(false, false, false, "Simple Stroke"));
 }
 
-void test_warm_up_names_its_mode_before_the_pattern() {
+void test_warm_up_names_its_mode_over_the_pattern() {
     // rad-app#3393: Warm Up Mode looked exactly like Stroke Engine.
-    TEST_ASSERT_EQUAL_STRING("Warm Up: Simple Stroke",
-                             playLabel(true, "Simple Stroke").c_str());
-    TEST_ASSERT_EQUAL_STRING("Warm Up: Teasing or Pounding",
-                             playLabel(true, "Teasing or Pounding").c_str());
+    assertTitle("WARM UP MODE", "Teasing or Pounding",
+                title(false, false, true, "Teasing or Pounding"));
 }
 
-void test_warm_up_without_a_pattern_name_still_names_its_mode() {
-    TEST_ASSERT_EQUAL_STRING("Warm Up", playLabel(true, "").c_str());
-    TEST_ASSERT_EQUAL_STRING("", playLabel(false, "").c_str());
+void test_a_mode_without_a_pattern_name_still_names_itself() {
+    assertTitle("STROKE ENGINE", "", title(false, false, false, ""));
+    assertTitle("WARM UP MODE", "", title(false, false, true, ""));
 }
 
-void test_stroke_engine_tabs_with_a_force_limit() {
-    RightSetting shown[4];
-    TEST_ASSERT_EQUAL_INT(4, rightSettings(false, false, true, shown));
-    TEST_ASSERT_TRUE(shown[0] == RightSetting::Depth);
-    TEST_ASSERT_TRUE(shown[1] == RightSetting::Force);
-    TEST_ASSERT_TRUE(shown[2] == RightSetting::Sensation);
-    TEST_ASSERT_TRUE(shown[3] == RightSetting::Stroke);
+void test_settings_of_stroke_engine() {
+    assertSettings({RightSetting::Depth, RightSetting::Stroke,
+                    RightSetting::Sensation},
+                   false, false, false);
+    assertSettings({RightSetting::Depth, RightSetting::Stroke,
+                    RightSetting::Sensation, RightSetting::Force},
+                   false, false, true);
 }
 
-void test_stroke_engine_tabs_without_a_force_limit() {
-    RightSetting shown[4];
-    TEST_ASSERT_EQUAL_INT(3, rightSettings(false, false, false, shown));
-    TEST_ASSERT_TRUE(shown[0] == RightSetting::Depth);
-    TEST_ASSERT_TRUE(shown[1] == RightSetting::Sensation);
-    TEST_ASSERT_TRUE(shown[2] == RightSetting::Stroke);
+void test_settings_of_simple_penetration() {
+    assertSettings({RightSetting::Stroke}, false, true, false);
+    assertSettings({RightSetting::Stroke, RightSetting::Force}, false, true,
+                   true);
 }
 
-void test_simple_penetration_and_streaming_tabs() {
-    RightSetting shown[4];
-    TEST_ASSERT_EQUAL_INT(1, rightSettings(false, true, false, shown));
-    TEST_ASSERT_TRUE(shown[0] == RightSetting::Stroke);
-    TEST_ASSERT_EQUAL_INT(2, rightSettings(false, true, true, shown));
-    TEST_ASSERT_TRUE(shown[0] == RightSetting::Force);
-    TEST_ASSERT_TRUE(shown[1] == RightSetting::Stroke);
-    // Streaming has the force limit only, whatever mode came before.
-    TEST_ASSERT_EQUAL_INT(1, rightSettings(true, false, true, shown));
-    TEST_ASSERT_TRUE(shown[0] == RightSetting::Force);
-    TEST_ASSERT_EQUAL_INT(1, rightSettings(true, true, true, shown));
-    TEST_ASSERT_TRUE(shown[0] == RightSetting::Force);
+void test_streaming_has_the_force_limit_only() {
+    // Whatever mode came before.
+    assertSettings({RightSetting::Force}, true, false, true);
+    assertSettings({RightSetting::Force}, true, true, true);
 }
 
 void test_warm_up_starts_on_the_force_limit() {
@@ -92,8 +96,8 @@ void test_stroke_engine_starts_on_depth() {
 }
 
 void test_warm_up_without_a_force_limit_starts_on_depth() {
-    // Warm Up Mode is offered only with an OSSM HAT; without the Force tab
-    // the knob falls back to the first tab.
+    // Warm Up Mode is offered only with an OSSM HAT; without the force limit
+    // the knob falls back to the first setting.
     TEST_ASSERT_EQUAL_INT(0, entryFocus(true, false));
 }
 
@@ -104,15 +108,14 @@ void tearDown() {}
 
 int main(int, char **) {
     UNITY_BEGIN();
-    RUN_TEST(test_simple_penetration_names_its_mode);
-    RUN_TEST(test_streaming_names_its_mode);
+    RUN_TEST(test_a_mode_without_patterns_names_itself);
     RUN_TEST(test_streaming_wins_over_the_mode_picked_before);
     RUN_TEST(test_stroke_engine_shows_the_pattern);
-    RUN_TEST(test_warm_up_names_its_mode_before_the_pattern);
-    RUN_TEST(test_warm_up_without_a_pattern_name_still_names_its_mode);
-    RUN_TEST(test_stroke_engine_tabs_with_a_force_limit);
-    RUN_TEST(test_stroke_engine_tabs_without_a_force_limit);
-    RUN_TEST(test_simple_penetration_and_streaming_tabs);
+    RUN_TEST(test_warm_up_names_its_mode_over_the_pattern);
+    RUN_TEST(test_a_mode_without_a_pattern_name_still_names_itself);
+    RUN_TEST(test_settings_of_stroke_engine);
+    RUN_TEST(test_settings_of_simple_penetration);
+    RUN_TEST(test_streaming_has_the_force_limit_only);
     RUN_TEST(test_warm_up_starts_on_the_force_limit);
     RUN_TEST(test_stroke_engine_starts_on_depth);
     RUN_TEST(test_warm_up_without_a_force_limit_starts_on_depth);

@@ -18,7 +18,8 @@
 struct DiscoveredDevice {
     NimBLEAdvertisedDevice advertisement;
     const DeviceFactory *factory = nullptr;
-    // The advertised service UUID the device was listed by.
+    // The advertised service UUID the device was listed by, empty for one that
+    // was listed by its name.
     NimBLEUUID service;
     std::string name;
     int rssi = 0;
@@ -38,5 +39,11 @@ void connectToDiscoveredDevice(int index);
 bool startScanWithTimeout(int timeoutMs, void (*onComplete)());
 // Ends the search whose time has passed. Called from the button task's loop.
 void serviceScanTimeout();
+
+// Starts advertising again when it has ended and nobody is connected
+// (services/advertisingKeeper.h). Called from the button task's loop.
+void serviceAdvertising();
+// Ends advertising for good, before Bluetooth is taken down.
+void endAdvertising();
 
 #endif

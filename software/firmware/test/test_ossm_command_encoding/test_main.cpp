@@ -5,7 +5,6 @@
 #include <string>
 #include <vector>
 
-#include "components/knobValue.h"
 #include "ossm_command_logic.h"
 
 using ossm_command::Setting;
@@ -218,16 +217,14 @@ void test_turning_against_an_end_stop_repeats_it() {
     TEST_ASSERT_FALSE(ossm_command::shouldWriteSetting(100, 100.0f, false));
 }
 
-// A knob, the setting its dial shows and the two tasks that read the knob: the
-// screen, before it draws the dial, and the one that sends to the OSSM.
+// A knob and the setting it changes. Only the setter writes the setting, as it
+// sends it; the screen shows the setting and never the knob
+// (ossm_play_look.h).
 struct ControlScreen {
-    explicit ControlScreen(knob::Writer writer) : writer(writer) {}
-
     void turnTo(int count) {
         knobCount = count;
         moved = true;
     }
-    void screenPass() { knob::refresh(writer, knobCount, 0, 100, setting); }
     // OSSM::setSpeed and the other setters.
     void sendPass() {
         const bool dialMoved = moved;
@@ -239,7 +236,6 @@ struct ControlScreen {
     }
     int shown() const { return ossm_command::wholePercent(setting); }
 
-    knob::Writer writer;
     int knobCount = 0;
     bool moved = false;
     float setting = 0;
@@ -249,61 +245,32 @@ struct ControlScreen {
 // rad-app#3554: ten clicks up from 0 left the OSSM at an earlier speed, or
 // without one, because the screen put the new value into the setting before
 // the setter compared the two.
-void test_every_click_is_sent_once_whichever_task_reads_the_knob_first() {
-    for (const bool screenFirst : {true, false}) {
-        ControlScreen control(knob::Writer::Device);
-        for (int click = 1; click <= 10; click++) {
-            control.turnTo(click);
-            if (screenFirst) control.screenPass();
-            control.sendPass();
-            control.screenPass();
-            control.sendPass();
-            TEST_ASSERT_EQUAL(click, static_cast<int>(control.sent.size()));
-            TEST_ASSERT_EQUAL(click, control.sent.back());
-            TEST_ASSERT_EQUAL(click, control.shown());
-        }
+void test_every_click_is_sent_once_and_then_shown() {
+    ControlScreen control;
+    for (int click = 1; click <= 10; click++) {
+        control.turnTo(click);
+        TEST_ASSERT_EQUAL(click - 1, control.shown());
+        control.sendPass();
+        control.sendPass();
+        TEST_ASSERT_EQUAL(click, static_cast<int>(control.sent.size()));
+        TEST_ASSERT_EQUAL(click, control.sent.back());
+        TEST_ASSERT_EQUAL(click, control.shown());
     }
 }
 
-// Until a value is sent, the dial shows the one the OSSM has.
-void test_the_dial_shows_what_was_sent() {
-    ControlScreen control(knob::Writer::Device);
-    control.turnTo(40);
-    control.sendPass();
-    control.turnTo(41);
-    control.screenPass();
-    TEST_ASSERT_EQUAL(40, control.shown());
-    control.sendPass();
-    TEST_ASSERT_EQUAL(41, control.sent.back());
-    TEST_ASSERT_EQUAL(41, control.shown());
-}
-
 // Pause sends 0 and sets the knob to 0. A task that read the knob just before
-// sends the old speed after it; its next pass has to send 0 again, also when
-// the screen was drawn in between.
+// sends the old speed after it; its next pass has to send 0 again.
 void test_a_pause_while_the_knob_turns_ends_at_zero() {
-    ControlScreen control(knob::Writer::Device);
+    ControlScreen control;
     control.turnTo(50);
     control.sendPass();
     control.setting = 0;
     control.sent.push_back(0);
     control.sendPass();
     control.knobCount = 0;
-    control.screenPass();
     control.sendPass();
     TEST_ASSERT_EQUAL(0, control.sent.back());
     TEST_ASSERT_EQUAL(0, control.shown());
-}
-
-// A toy's dial still writes the strength itself, within the dial's range.
-void test_a_toys_dial_takes_the_knob() {
-    float strength = 3;
-    knob::refresh(knob::Writer::Dial, 9, 0, 16, strength);
-    TEST_ASSERT_EQUAL_FLOAT(9, strength);
-    knob::refresh(knob::Writer::Dial, 20, 0, 16, strength);
-    TEST_ASSERT_EQUAL_FLOAT(16, strength);
-    knob::refresh(knob::Writer::Dial, -1, 0, 16, strength);
-    TEST_ASSERT_EQUAL_FLOAT(0, strength);
 }
 
 void test_grammar_copy_rejects_what_the_ossm_rejects() {
@@ -336,10 +303,8 @@ int main(int, char **) {
     RUN_TEST(test_a_new_dial_value_is_always_written);
     RUN_TEST(test_the_same_dial_value_is_not_written_twice);
     RUN_TEST(test_turning_against_an_end_stop_repeats_it);
-    RUN_TEST(test_every_click_is_sent_once_whichever_task_reads_the_knob_first);
-    RUN_TEST(test_the_dial_shows_what_was_sent);
+    RUN_TEST(test_every_click_is_sent_once_and_then_shown);
     RUN_TEST(test_a_pause_while_the_knob_turns_ends_at_zero);
-    RUN_TEST(test_a_toys_dial_takes_the_knob);
     RUN_TEST(test_grammar_copy_rejects_what_the_ossm_rejects);
     return UNITY_END();
 }
