@@ -122,7 +122,7 @@ lists what stands in for what.
 ## 7. When the firmware changes under the tooling
 
 The stand-ins hook firmware names: the functions in `stubs-radr.json`, the milestones in
-`gdbside/scenario.py`, and in `gdbside/world.py` the button and encoder objects, `activeMenu`,
-`mainMenu`, `settingsMenu`, `serviceSetupPortal` (the 100 Hz tick) and the display driver's pixel
-functions. A rename shows up as `hook not placed` or `milestones not in this build` in `gdb.log` and
+`gdbside/scenario.py` (with the pages in `main_menu::Page`), and in `gdbside/world.py` the button and
+encoder objects, `activePage`, `currentOption`, `serviceSetupPortal` (the 100 Hz tick) and the
+display driver's pixel functions. A rename shows up as `hook not placed` or `milestones not in this build` in `gdb.log` and
 as an `incomplete` run. Change the tooling in the same pull request as the rename.

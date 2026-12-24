@@ -1,20 +1,22 @@
 #ifndef CONTROLLER_H
 #define CONTROLLER_H
 
-#include "esp_event.h"
-#include "esp_log.h"
-#include "esp_http_server.h"
-
 class Device;
 
-void drawControllerTask(void *pvParameters);
+// The screen over a running device: its speed or strength, the settings of the
+// right knob and a pause (ui/playPage.h). One task draws it and reads the
+// right knob and the shoulder buttons; the left knob has a task of its own
+// (services/leftEncoderMonitor.h).
 
-// Starts the controller UI task for `device`, first stopping any menu task and
-// any previous controller task so only one task ever owns
-// device->displayObjects at a time.
+// Opens it for `device`. The task of the page before ends first, so only one
+// task at a time reads the right knob.
 void startControllerTask(Device *device);
 
-// Cooperatively stops the controller UI task (if running) and waits for it.
+// Closes it and waits until its task has ended.
 void stopControllerTask();
 
-#endif
+// The right knob is on one of the device's settings now, and not on the row of
+// a list.
+bool isControlScreenOpen();
+
+#endif  // CONTROLLER_H

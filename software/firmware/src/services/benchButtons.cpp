@@ -6,12 +6,14 @@
 #endif
 
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <NimBLEDevice.h>
 
 #include <cstdlib>
 #include <cstring>
 #include <strings.h>
 
+#include "pages/menus.h"
 #include "services/coms.h"
 #include "services/encoder.h"
 #include "services/lastInteraction.h"
@@ -46,7 +48,9 @@ void press(const char* which) {
     }
     if (strcmp(which, "left") == 0) {
         setNotIdle("bench_left");
-        handled = stateMachine->process_event(left_button_pressed());
+        left_button_pressed event;
+        event.byHand = true;
+        handled = stateMachine->process_event(event);
     } else if (strcmp(which, "middle") == 0) {
         setNotIdle("bench_middle");
         handled = stateMachine->process_event(middle_button_pressed());
@@ -91,6 +95,47 @@ void link() {
                   share, bonded, NimBLEDevice::getNumBonds());
 }
 
+// Of the OSSM's report only its state and its settings are printed, not the
+// pairing code or the session that come with them.
+void lookAt(Device& current, JsonDocument& seen) {
+    const ui::PlayLook shown = current.playLook();
+    seen["knob"] = shown.knob.percent;
+    seen["paused"] = shown.paused;
+    seen["still"] = current.isStill();
+    seen["homing"] = current.isHoming();
+    for (int i = 0; i < shown.settingCount; ++i) {
+        const ui::PlaySetting& setting = shown.settings[i];
+        seen["settings"][setting.name] = setting.value;
+        if (i == shown.focused) seen["dial"] = setting.name;
+    }
+    JsonDocument reported;
+    if (deserializeJson(reported, current.readRawState()) !=
+        DeserializationError::Ok)
+        return;
+    for (const char* key : {"state", "speed", "stroke", "depth", "sensation",
+                            "pattern", "force"}) {
+        if (!reported[key].isNull()) seen["ossm"][key] = reported[key];
+    }
+}
+
+// What the right button would do in a list, and the settings of a connected
+// device twice: as the remote shows them, and as the OSSM reports them over
+// Bluetooth.
+void look() {
+    JsonDocument seen;
+    seen["state"] = stateName();
+    const int row = selectedRow();
+    if (row < static_cast<int>(activeMenu->size()))
+        seen["item"] = (*activeMenu)[row].name;
+    seen["stop"]["result"] = stopResultName(lastStop.result);
+    seen["stop"]["ms"] = lastStop.tookMs;
+    Device* current = device;
+    if (current != nullptr && current->isConnected) lookAt(*current, seen);
+    Serial.print("RADR_BENCH look ");
+    serializeJson(seen, Serial);
+    Serial.println();
+}
+
 // What the RAD BLE state.disconnect target does: the control page leaves
 // for the main menu and the link is closed.
 void disconnectDevice() {
@@ -109,10 +154,16 @@ bool command(const char* text) {
         const long position = strtol(value, nullptr, 10);
         rightEncoder.setEncoderValue(position);
         Serial.printf("RADR_BENCH dial %ld\n", position);
+    } else if (const char* value = argument(text, "bench-knob")) {
+        const long position = strtol(value, nullptr, 10);
+        leftEncoder.setEncoderValue(position);
+        Serial.printf("RADR_BENCH knob %ld\n", position);
     } else if (const char* which = argument(text, "bench-press")) {
         press(which);
     } else if (const char* address = argument(text, "bench-pick")) {
         pick(address);
+    } else if (argument(text, "bench-look")) {
+        look();
     } else if (argument(text, "bench-link")) {
         link();
     } else if (argument(text, "bench-disconnect")) {

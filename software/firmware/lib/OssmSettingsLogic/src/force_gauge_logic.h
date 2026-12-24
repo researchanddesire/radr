@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstring>
 
-// The force gauge of an OSSM with an OSSM HAT, as ForceGauge draws it. The
+// The bar of the Force Limit of an OSSM with an OSSM HAT (ui/playPage.cpp). The
 // OSSM sends its live force reading in the RAD BLE status notification
 // ("forceLoad", 0-100) on the same scale as the Force Limit, so the machine
 // backs off where the reading meets the limit. No hardware dependencies, so

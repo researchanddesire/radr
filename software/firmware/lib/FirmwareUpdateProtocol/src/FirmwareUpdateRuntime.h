@@ -20,8 +20,11 @@ extern "C" esp_err_t esp_crt_bundle_attach(void *configuration);
 
 namespace firmware {
 
+// `answered` tells a server that sent something else than a decision from one
+// that could not be reached.
 inline bool postCheck(const char *apiBaseUrl, const DeviceReport &report,
-                      Decision &decision, String &error) {
+                      Decision &decision, String &error,
+                      bool *answered = nullptr) {
     String url = apiBaseUrl;
     if (url.endsWith("/")) url.remove(url.length() - 1);
     url += "/api/firmware/v1/check";
@@ -69,6 +72,7 @@ inline bool postCheck(const char *apiBaseUrl, const DeviceReport &report,
     } else {
         esp_http_client_fetch_headers(client);
         const int status = esp_http_client_get_status_code(client);
+        if (answered != nullptr) *answered = status > 0;
         String response;
         char buffer[512];
         int read = 0;

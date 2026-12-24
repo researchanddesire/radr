@@ -13,6 +13,9 @@
 #include <NimBLEDevice.h>
 #include <esp_log.h>
 
+#include <atomic>
+
+#include "advertisingKeeper.h"
 #include "blePairing.h"
 #include "rad_ble.h"
 #include "scanTimeout.h"
@@ -44,6 +47,9 @@ struct DiscoveredDevicesGuard {
 // task; the button task ends them.
 static portMUX_TYPE scanDeadlineMux = portMUX_INITIALIZER_UNLOCKED;
 static scan_timeout::Deadline scanDeadline;
+
+// From initBLE() until Bluetooth is taken down for an update.
+static std::atomic<bool> shouldAdvertise{false};
 
 class PeripheralCallbacks final : public NimBLEServerCallbacks {
     void onConnect(NimBLEServer *, NimBLEConnInfo &connection) override {
@@ -96,9 +102,9 @@ class ScanCallbacks : public NimBLEScanCallbacks {
             }
         }
 
-        if (!factory) {
-            return;
-        }
+        // Some toys advertise nothing but their name.
+        if (factory == nullptr) factory = findDeviceFactoryByName(name);
+        if (factory == nullptr) return;
 
         // Check if device already exists in list (by address)
         const NimBLEAddress address = advertisedDevice->getAddress();
@@ -117,9 +123,10 @@ class ScanCallbacks : public NimBLEScanCallbacks {
         newDevice.advertisement = *advertisedDevice;
         newDevice.factory = factory;
         newDevice.service = matchedService;
-        newDevice.name = advertisedDevice->getName().c_str();
+        newDevice.name = name;
         newDevice.rssi = advertisedDevice->getRSSI();
-        ESP_LOGI(TAG_COMS, "Found a supported device: service %s (RSSI: %d)",
+        ESP_LOGI(TAG_COMS, "Found a supported device by its %s %s (RSSI: %d)",
+                 matchedService.bitSize() != 0 ? "service" : "name",
                  matchedService.toString().c_str(), newDevice.rssi);
         discoveredDevices.push_back(std::move(newDevice));
 
@@ -191,6 +198,7 @@ void initBLE() {
         advertising->addServiceUUID(radBleServer.serviceUuid());
         advertising->enableScanResponse(true);
         advertising->start();
+        shouldAdvertise = true;
         ESP_LOGI(TAG_COMS, "RAD BLE peripheral advertising started");
     } else {
         ESP_LOGE(TAG_COMS, "RAD BLE peripheral initialization failed");
@@ -199,6 +207,26 @@ void initBLE() {
     /** Start scanning for advertisers */
     // pScan->start(scanTimeMs);
     ESP_LOGI(TAG_COMS, "Scanning for peripherals");
+}
+
+void serviceAdvertising() {
+    static AdvertisingKeeper keeper;
+    if (!shouldAdvertise) return;
+    NimBLEAdvertising *advertising = NimBLEDevice::getAdvertising();
+    const bool wanted = NimBLEDevice::getServer()->getConnectedCount() == 0;
+    if (!keeper.due(wanted, advertising->isAdvertising(), millis())) return;
+
+    const bool started = advertising->start();
+    // Bluetooth is taken down on another task, perhaps just now.
+    if (!shouldAdvertise) advertising->stop();
+    ESP_LOGW(TAG_COMS, "Not advertising and nobody connected; %s",
+             started ? "started again" : "could not start");
+}
+
+void endAdvertising() {
+    shouldAdvertise = false;
+    NimBLEAdvertising *advertising = NimBLEDevice::getAdvertising();
+    if (advertising != nullptr) advertising->stop();
 }
 
 std::vector<DiscoveredDevice> getDiscoveredDevices() {

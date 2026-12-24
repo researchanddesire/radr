@@ -1,5 +1,7 @@
 #include "imu.h"
 
+#include "sensorBus.h"
+
 // Initialize the global service instance
 LSM6DS3 imuInstance(0x6A);
 
@@ -32,6 +34,7 @@ IMUSnapshot getIMUSnapshot()
 void updateIMUReadings()
 {
     if (!imuAvailable) return;
+    const std::lock_guard<std::mutex> bus(sensorBus());
     // Read accelerometer data
     accelX = imuInstance.readFloatAccelX();
     accelY = imuInstance.readFloatAccelY();
