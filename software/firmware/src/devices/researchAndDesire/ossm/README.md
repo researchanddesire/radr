@@ -72,6 +72,12 @@ neither: the remote then reads `hat` as `false` and `force` as `100`
 - `strokeEngine` - Stroke engine mode
 - `error` - Error state
 
+The OSSM renews this value at most four times a second, so right after a
+request it can still say what was before. That matters on the page that follows
+an update (`pages/ossmUpdate.cpp`): it reads the state once before it asks, and
+takes the end of an earlier check for the answer only when the state has changed
+since, or after 3 s (`ossm_update_answer.h`).
+
 ### 3. Speed Knob Config Characteristic (Write)
 
 - **UUID**: `522b443a-4f53-534d-1010-420badbabe69`
