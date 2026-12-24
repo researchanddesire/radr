@@ -33,6 +33,10 @@ MENU_PAGES = (
 )
 MENU_LABELS = tuple(dict.fromkeys(label for _, label in MENU_PAGES))
 
+# Reported by the router's stand-in (fake_router.py), in a scenario that has a `router`: the remote is
+# on the network, and the flash holds that network.
+JOINED, STORED = "network joined", "network stored"
+
 SCHEMA = "rad-scenario/1"
 BUTTONS = ("left", "middle", "right", "left_shoulder", "right_shoulder")
 ENCODERS = ("left", "right")
@@ -46,7 +50,7 @@ PRESS_GAP_MS = 150        # between the presses of a double press
 # A "measure" action leaves this event; the run's summary reads free RAM there (runfile.py).
 MEASURE = "measure: "
 ACTION_KEYS = {"at", "label", "chapter", "press", "ms", "times", "gap_ms", "button", "level", "turn", "by",
-               "every_ms", "battery", "end", "retry_until", "retry_ms", "retries", "measure"}
+               "every_ms", "battery", "end", "retry_until", "retry_ms", "retries", "measure", "save"}
 STEP_KEYS = {"after", "nth", "label", "chapter", "timeout_ms", "do"}
 
 
@@ -68,6 +72,12 @@ def validate(sc):
         if not isinstance(m, dict) or not isinstance(m.get("symbol"), str) or not isinstance(m.get("label"), str):
             raise ScenarioError("each milestone needs a 'symbol' and a 'label'")
         labels.add(m["label"])
+    if "router" in sc:
+        router = sc["router"]
+        if not isinstance(router, dict) or set(router) != {"name", "password"} or not all(
+                isinstance(v, str) and v for v in router.values()):
+            raise ScenarioError("router needs a 'name' and a 'password'")
+        labels |= {JOINED, STORED}
     steps = sc.get("steps", [])
     if not isinstance(steps, list):
         raise ScenarioError("'steps' must be a list")
@@ -100,6 +110,9 @@ def validate(sc):
                 raise ScenarioError(f"{here}: ms, times and gap_ms go with press")
             if act.get("times", 1) not in (1, 2, 3):
                 raise ScenarioError(f"{here}: times is 1, 2 or 3")
+            if "save" in act and ("router" not in sc or not isinstance(act["save"], list) or len(act["save"]) != 2
+                                  or not all(isinstance(v, str) for v in act["save"])):
+                raise ScenarioError(f"{here}: save is [name, password], in a scenario with a router")
             if "measure" in act and (not isinstance(act["measure"], str) or not act["measure"].strip()):
                 raise ScenarioError(f"{here}: measure names the point being measured")
     limits = sc.get("limits", {})
@@ -170,6 +183,8 @@ class Player:
             fn = (lambda n, v: lambda: w.set_button(n, v))(act["button"], 1 if act["level"] == "down" else 0)
         elif "battery" in act:
             fn = (lambda v: lambda: w.set_battery(v))(act["battery"])
+        elif "save" in act:
+            fn = (lambda network: lambda: w.router.save(*network))(act["save"])
         elif act.get("end"):
             fn = lambda: self._finish(w)
         else:
