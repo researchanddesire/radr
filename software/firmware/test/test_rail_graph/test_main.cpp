@@ -34,10 +34,10 @@ void test_stroke_pulls_away_once_depth_passes_stroke() {
     assertSpan(70, 20, span(20.0f, 90.0f, kWidth));
 }
 
-// Simple Penetration fixes depth at 100: the stroke is drawn back from the
-// right edge, as before.
-void test_simple_penetration_draws_back_from_the_right_edge() {
-    assertSpan(75, 25, span(25.0f, 100.0f, kWidth));
+// Simple Penetration strokes from the start of the rail to its stroke.
+void test_simple_penetration_strokes_from_the_start_of_the_rail() {
+    assertSpan(0, 1, span(0.0f, 0.0f, kWidth));
+    assertSpan(0, 25, span(25.0f, 25.0f, kWidth));
     assertSpan(0, 100, span(100.0f, 100.0f, kWidth));
 }
 
@@ -74,7 +74,7 @@ int main(int, char **) {
     RUN_TEST(test_default_stroke_engine_settings_start_at_the_rail_start);
     RUN_TEST(test_stroke_is_not_a_share_of_depth);
     RUN_TEST(test_stroke_pulls_away_once_depth_passes_stroke);
-    RUN_TEST(test_simple_penetration_draws_back_from_the_right_edge);
+    RUN_TEST(test_simple_penetration_strokes_from_the_start_of_the_rail);
     RUN_TEST(test_span_keeps_one_pixel_inside_the_bar);
     RUN_TEST(test_out_of_range_settings_are_clamped);
     RUN_TEST(test_span_scales_to_the_bar_width);

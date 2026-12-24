@@ -30,6 +30,28 @@ inline Reply makeReply(const uint8_t *data, std::size_t length) {
     return reply;
 }
 
+// How many commands that ask for nothing the toy answers here: "OK;" is one,
+// "ERR;" one that it does not know, and two of them can come in one piece. 0
+// for anything else.
+inline int acknowledgements(const Reply &reply) {
+    int count = 0;
+    std::size_t at = 0;
+    const auto skip = [&reply, &at](const char *text) {
+        const std::size_t length = std::strlen(text);
+        if (at + length > reply.length ||
+            std::memcmp(reply.text + at, text, length) != 0) {
+            return false;
+        }
+        at += length;
+        return true;
+    };
+    while (at < reply.length) {
+        if (!skip("OK;") && !skip("ERR;")) return 0;
+        ++count;
+    }
+    return count;
+}
+
 // Device type identifiers in lovense.json are 1 to 6 characters ("C",
 // "EI-FW3").
 constexpr std::size_t MAX_IDENTIFIER_LENGTH = 16;

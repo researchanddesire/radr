@@ -2,7 +2,7 @@
   "schema": "rad-scenario/1",
   "id": "shoulder-tab-dial",
   "name": "Shoulder button, then the dial",
-  "description": "On the main menu with no OSSM connected: a shoulder button switches to the OSSM tab (\"No OSSM connected\"), then the right dial turns one detent. The remote must stay up on that tab: the dial once made drawMenuFrame read the null activeMenu the tab switch had set, and the remote restarted (rad-app#3472).",
+  "description": "On the main menu with no OSSM connected: each shoulder button, then one detent of the right dial. The shoulder buttons jump between the OSSM and Remote sections, and without an OSSM there is only one, so they do nothing. The remote must stay up on the menu: when the menu had tabs, a shoulder button opened the OSSM's without a list, and the dial then read a null pointer and restarted the remote (rad-app#3472).",
   "limits": {"firmware_ms": 60000, "wall_s": 1500},
   "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu"], "ram_free_min_at_least": 60000, "ram_largest_min_at_least": 24576},
   "steps": [
@@ -10,9 +10,11 @@
       {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
     ]},
     {"after": "main menu", "chapter": "Main menu", "do": [
-      {"at": 1500, "press": "left_shoulder", "label": "left shoulder button: OSSM tab"},
+      {"at": 1500, "press": "left_shoulder", "label": "left shoulder button"},
       {"at": 3000, "turn": "right", "by": 1, "label": "right dial: one detent"},
-      {"at": 6000, "end": true}
+      {"at": 4500, "press": "right_shoulder", "label": "right shoulder button"},
+      {"at": 6000, "turn": "right", "by": 1, "label": "right dial: one detent"},
+      {"at": 9000, "end": true}
     ]}
   ]
 }

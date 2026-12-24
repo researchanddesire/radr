@@ -1,63 +1,21 @@
 #include "pairing.h"
 
-#include <Fonts/FreeSans9pt7b.h>
-#include <Fonts/FreeSansBold12pt7b.h>
-#include <components/TextButton.h>
-#include <constants/Colors.h>
-#include <constants/Sizes.h>
 #include <devices/device.h>
 #include <esp_heap_caps.h>
 #include <pages/displayUtils.h>
 #include <pages/genericPages.h>
-#include <pins.h>
 #include <services/display.h>
 
 #include "devices/researchAndDesire/ossm/ossm_state.h"
+#include "ui/pairingPage.h"
 // Defined in remote.cpp; keeps the state-machine headers (and their
 // header-static pages) out of this translation unit.
+bool isOssmPairingCodeShown();
 void fireStateMachineOssmNoWifiEvent();
 void fireStateMachineOssmUnsupportedEvent();
 void fireStateMachineOssmLinkLostEvent();
 void fireStateMachineTaskFailedEvent();
 #include "utils/psramTask.h"
-
-// OSSM Pairing page definitions (extern-declared in TextPages.h)
-const TextPage ossmPairingConnectingPage = {
-    .title = "OSSM Pairing",
-    .description = "Connecting to the RAD Dashboard...",
-    .leftButtonText = GO_BACK,
-};
-
-const TextPage ossmPairingSuccessPage = {
-    .title = "Already Paired",
-    .description =
-        "This OSSM is already linked to your RAD Dashboard account.",
-    .leftButtonText = GO_BACK,
-    .rightButtonText = GO_HOME,
-};
-
-const TextPage ossmPairingWifiPage = {
-    .title = "WiFi Required",
-    .description =
-        "Your OSSM needs WiFi to pair with the dashboard. Share Wi-Fi sends "
-        "this remote's WiFi name and password to it. Then try again.",
-    .leftButtonText = GO_BACK,
-    .rightButtonText = "Share Wi-Fi",
-};
-
-const TextPage ossmPairingFailedPage = {
-    .title = "Pairing Failed",
-    .description = "",
-    .leftButtonText = GO_BACK,
-};
-
-const TextPage ossmUnsupportedPage = {
-    .title = "Update Your OSSM",
-    .description =
-        "Your OSSM firmware is too old for this feature. Update the OSSM "
-        "using the web flasher or contact support.",
-    .leftButtonText = GO_BACK,
-};
 
 static const char *PAIRING_TAG = "PAIRING";
 
@@ -66,67 +24,24 @@ static const char *PAIRING_TAG = "PAIRING";
 static constexpr uint32_t OSSM_RESPONSE_TIMEOUT_MS = 10000;
 static constexpr uint32_t OSSM_POLL_INTERVAL_MS = 400;
 
-static void drawPairingCodeScreen(const String &pairingCode) {
+void drawOssmPairingCodeFromState() {
+    const OssmObservedState observed = getOssmObservedState();
+    const char *code = observed.info.pairingCode.c_str();
+    const String link = String(RAD_SERVER) + "?ossm=" + code;
     clearPage();
-    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(200)) != pdTRUE) {
-        return;
-    }
-
-    // Title
-    tft.setFont(&FreeSansBold12pt7b);
-    tft.setTextColor(Colors::white);
-
-    int16_t x1, y1;
-    uint16_t tw, th;
-    tft.getTextBounds("OSSM Pairing", 0, 0, &x1, &y1, &tw, &th);
-    int16_t titleX = (Display::WIDTH - tw) / 2;
-    int16_t titleY = Display::PageY + Display::Padding::P3 - y1;
-    tft.setCursor(titleX, titleY);
-    tft.print("OSSM Pairing");
-
-    // Description text (left side, next to QR code)
-    tft.setFont(&FreeSans9pt7b);
-    tft.setTextColor(Colors::lightGray);
-
-    const int16_t textMargin = Display::Padding::P2;
-    int16_t descY = titleY + th + Display::Padding::P3;
-
-    // QR code (right-aligned, next to text): its light square starts level
-    // with the top of the first line of text and ends above the Back button.
-    const int16_t buttonY = Display::HEIGHT - 30;
-    String qrUrl = String(RAD_SERVER) + "?ossm=" + pairingCode;
-    const int16_t qrTop = descY - Display::Padding::P2;
-    int qrCodeWidth = drawQRCode(
-        tft, qrUrl,
-        {.y = qrTop,
-         .maxHeight = buttonY - Display::Padding::P1 - qrTop});
-
-    wrapText(tft, "Enter on your\nRAD Dashboard:",
-             {.x = textMargin,
-              .y = descY,
-              .rightPadding = textMargin + qrCodeWidth});
-
-    // Pairing code — large and prominent
-    tft.setFont(&FreeSansBold12pt7b);
-    tft.setTextColor(Colors::white);
-
-    tft.getTextBounds(pairingCode.c_str(), 0, 0, &x1, &y1, &tw, &th);
-    int16_t codeX = textMargin;
-    int16_t codeY = descY + Display::Padding::P4 + Display::Padding::P3 - y1;
-    tft.setCursor(codeX, codeY);
-    tft.print(pairingCode);
-
+    xSemaphoreTake(displayMutex, portMAX_DELAY);
+    ui::pairingPage(tft, code, link.c_str());
     xSemaphoreGive(displayMutex);
-
-    // Back button (outside mutex — TextButton manages its own drawing)
-    TextButton backButton("Back", pins::BTN_UNDER_L, 20, buttonY);
-    backButton.tick();
     tft.endPage();
 }
 
-void drawOssmPairingCodeFromState() {
-    const OssmObservedState observed = getOssmObservedState();
-    drawPairingCodeScreen(String(observed.info.pairingCode.c_str()));
+// Moves the dots of the code's page on.
+static void drawStillWaiting(int step) {
+    if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE) return;
+    // Asked while the display is held: a page that comes after this one clears
+    // the screen once it has the display, and with it whatever is drawn here.
+    if (isOssmPairingCodeShown()) ui::pairingDots(tft, step);
+    xSemaphoreGive(displayMutex);
 }
 
 void drawOssmFailurePage(const TextPage &page, const char *reason) {
@@ -161,6 +76,7 @@ static void followOssmFlow(const char *prefix) {
     const uint32_t generation = ossmFollowGeneration();
     const uint32_t responseDeadline = millis() + OSSM_RESPONSE_TIMEOUT_MS;
     bool entered = false;
+    int polls = 0;
     while (ossmFollowGeneration() == generation && device != nullptr &&
            device->isConnected) {
         const std::string json = device->readRawState();
@@ -182,6 +98,7 @@ static void followOssmFlow(const char *prefix) {
                 return;
             }
         }
+        drawStillWaiting(polls++);
         vTaskDelay(pdMS_TO_TICKS(OSSM_POLL_INTERVAL_MS));
     }
 }

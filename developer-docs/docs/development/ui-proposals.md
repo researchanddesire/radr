@@ -1,10 +1,13 @@
 # UI Proposals
 
 Three directions for the redesigned remote UI, drawn for the OSSM control screen,
-the main menu and pairing. They are proposals to choose from, or to mix; nothing
-here is built yet. Each one starts from [Screens and Flows](screens-and-flows.md)
-and fixes the problems listed in its "Where people get stuck" section (numbers in
-brackets below refer to that list).
+the main menu and pairing. They were proposals to choose from, or to mix, and are
+kept here for the reasons behind the design. The firmware now has a mix: the control
+screen of direction B, the menu list of direction A and the pairing page of direction C,
+with the seven points under "Fixed in every direction".
+[Screens and Flows](screens-and-flows.md) describes the screens as they are; its
+"Where people get stuck" section lists the problems that the directions start from
+(numbers in brackets below refer to that list).
 
 ## Reading the pictures
 
@@ -27,7 +30,7 @@ brackets below refer to that list).
 
 1. **Every button that does something is labelled, and an unlabelled button does
    nothing.** No more silent Left on the main menu, the device list or a toy
-   screen, and no Cancel label that does nothing during an update (1, 3, 6, 17).
+   screen, and no Cancel label that does nothing during an update (1, 3, 6, 18).
 2. **The quick start-stop stays on the middle button.** On every OSSM and toy
    control screen it pauses and resumes, and holding it stops, as on the Stroke
    Engine screen today. Simple Penetration gets the hold-to-stop it is missing
@@ -42,12 +45,11 @@ brackets below refer to that list).
    hidden behind a tab (4). The mode that is playing is marked.
 5. **Copy:** "Wi-Fi" everywhere; "Remote" for the remote's own items (Update
    Remote, Restart Remote); a pairing that has just finished says "Paired", and
-   "Already paired" is kept for an OSSM that was; Device Stopped says that Home
-   disconnects (7, 8, 9).
+   "Already paired" is kept for an OSSM that was; Device Stopped names the button
+   that disconnects (7, 8, 9).
 6. **QR codes are dark on a light panel with a quiet zone.** Today's codes are
    light on dark and run to the edge of the screen; the pairing code is version 7
-   at 2 px per module, about 90 px wide, by the layout arithmetic in
-   `drawPairingCodeScreen`. The QR standard asks for dark modules on a light
+   at 2 px per module, about 90 px wide. The QR standard asks for dark modules on a light
    background with a clear margin, and not every phone camera reads inverted
    codes. This applies to the Wi-Fi Settings and Help codes as well.
 7. **Speed purple stays for fills only.** RGB(82, 0, 156) is hard to read as text
@@ -123,11 +125,10 @@ the right knob turns is on the right edge, and the middle shows the machine.
 - **Pairing:** phone first. The pairing link fits a version 3 code (29 modules),
   so the QR code is drawn at 5 px per module, more than twice today's module
   size, with the code beside it for typing and live progress dots.
-- **Work:** the most. A vertical gauge component, the rail with labels (an
-  extension of `LinearRailGraph`), 1-bit icons (about 1.5 KB for twelve 32 px
-  icons, which want a designer's hand before release), grid navigation in
-  `pages/menus.cpp`, and a QR version chosen from the link's length
-  (`drawQRCode` takes a fixed version today).
+- **Work:** the most. A vertical gauge component, the rail with labels, 1-bit
+  icons (about 1.5 KB for twelve 32 px icons, which want a designer's hand
+  before release), grid navigation in `pages/menus.cpp`, and a QR version chosen
+  from the link's length.
 
 ## Side by side
 
@@ -141,7 +142,8 @@ the right knob turns is on the right edge, and the middle shows the machine.
 | New fonts | Bold 18 pt | Bold 18 and 24 pt | Bold 12 pt only (already in use) |
 | Firmware work | Small | Medium | Large |
 
-The directions mix well: for example B's control screen, A's menu list and C's
-pairing page. Whichever is chosen, the next step is to check it on a device with
-[Display Capture](screen-capture.md), then draw the remaining screens (device
-list, toy control, Simple Penetration, Streaming, updates) in the same style.
+The directions mix well: B's control screen, A's menu list and C's pairing page are
+what the firmware has. The other screens (device list, toy control, Simple Penetration,
+Streaming, updates) follow the same style. `software/scripts/screens.py` draws every
+screen of a checkout as it is, and [Display Capture](screen-capture.md) reads one from
+a device.

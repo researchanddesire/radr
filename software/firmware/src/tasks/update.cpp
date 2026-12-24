@@ -144,7 +144,8 @@ TaskHandle_t updateSoftwareTaskHandle = nullptr;
 
 bool isSoftwareUpdateAvailable = false;
 bool isFilesystemUpdateAvailable = false;
-String updateFailureReason;
+UpdateFailure updateFailure = UpdateFailure::None;
+bool hasLatestFirmware = false;
 
 bool confirmRunningFirmware() {
     const esp_partition_t *running = esp_ota_get_running_partition();
@@ -174,16 +175,18 @@ bool confirmRunningFirmware() {
 
 bool isUpdateAvailable() {
     if (WiFi.status() != WL_CONNECTED) {
-        updateFailureReason = "Wi-Fi is not connected.";
+        updateFailure = UpdateFailure::NoWifi;
         return false;
     }
 
     firmware::Decision decision;
     String error;
+    bool answered = false;
     const auto report = makeDeviceReport();
-    if (!firmware::postCheck(RAD_SERVER, report, decision, error)) {
+    if (!firmware::postCheck(RAD_SERVER, report, decision, error, &answered)) {
         ESP_LOGE(UPDATE_TAG, "Firmware resolver failed: %s", error.c_str());
-        updateFailureReason = "Could not reach the update server.";
+        updateFailure =
+            answered ? UpdateFailure::BadPlan : UpdateFailure::NoServer;
         return false;
     }
     firmware::provenance::observeCurrent(report, decision);
@@ -192,10 +195,11 @@ bool isUpdateAvailable() {
              decision.assignedTrack.c_str(),
              decision.shouldUpdate ? "true" : "false",
              decision.targetVersion.c_str(), decision.nextHopVersion.c_str());
-    if (!decision.shouldUpdate) return false;  // up to date, no reason
+    hasLatestFirmware = decision.reason == "already-current";
+    if (!decision.shouldUpdate) return false;
     if (!validateInstallPlan(decision, error)) {
         ESP_LOGE(UPDATE_TAG, "Invalid install plan: %s", error.c_str());
-        updateFailureReason = "The update server sent an invalid plan.";
+        updateFailure = UpdateFailure::BadPlan;
         return false;
     }
     // Only a release whose signed provenance covers exactly this offer (its
@@ -208,7 +212,7 @@ bool isUpdateAvailable() {
         ESP_LOGW(UPDATE_TAG, "Refusing firmware update release=%s version=%s: %s",
                  decision.releaseId.c_str(), decision.nextHopVersion.c_str(),
                  firmware::describeUpdateRefusal(refusal));
-        updateFailureReason = "The update could not be verified.";
+        updateFailure = UpdateFailure::NotVerified;
         return false;
     }
 
@@ -227,7 +231,8 @@ void updateTask(void *pvParameters) {
     isSoftwareUpdateAvailable = false;
     decisionReady = false;
     pendingSignedRelease = firmware::SignedRelease{};
-    updateFailureReason = "";
+    updateFailure = UpdateFailure::None;
+    hasLatestFirmware = false;
 
     const BleShutdownResult ble = shutdownBleForNetwork();
     if (!ble.deinitOk || ble.largestInternal < RADR_OTA_MIN_LARGEST_BLOCK) {
@@ -236,7 +241,7 @@ void updateTask(void *pvParameters) {
                  "largest=%u need=%u deinit=%d",
                  (unsigned)ble.largestInternal,
                  (unsigned)RADR_OTA_MIN_LARGEST_BLOCK, ble.deinitOk ? 1 : 0);
-        updateFailureReason = "Not enough memory to check for updates.";
+        updateFailure = UpdateFailure::NoMemory;
         finishTask();
         return;
     }
@@ -249,7 +254,7 @@ void updateFilesystemTask(void *pvParameters) {
     const firmware::Artifact *artifact = artifactForRole("filesystem");
     if (artifact == nullptr) {
         ESP_LOGE(UPDATE_TAG, "Filesystem update is no longer available");
-        updateFailureReason = "The filesystem update is no longer available.";
+        updateFailure = UpdateFailure::BadPlan;
         isFilesystemUpdateAvailable = false;
         isSoftwareUpdateAvailable = false;
         finishTask();
@@ -260,15 +265,18 @@ void updateFilesystemTask(void *pvParameters) {
     // leaves the files as they are.
     LittleFS.end();
     String error;
+    bool hasWritten = false;
     const bool installed = firmware::installSignedArtifact(
         *artifact, pendingSignedRelease.filesystemSha256,
-        pendingSignedRelease.filesystemSizeBytes, U_SPIFFS, error);
+        pendingSignedRelease.filesystemSizeBytes, U_SPIFFS, error, &hasWritten);
     if (!LittleFS.begin()) {
         ESP_LOGE(UPDATE_TAG, "Failed to remount LittleFS after update");
     }
     if (!installed) {
         ESP_LOGE(UPDATE_TAG, "Filesystem update failed: %s", error.c_str());
-        updateFailureReason = "The filesystem update failed to install.";
+        // There is only one copy, and it names the toys that the remote knows.
+        updateFailure = hasWritten ? UpdateFailure::LibraryNotInstalled
+                                   : UpdateFailure::NotInstalled;
         // Do not install the application when the ordered filesystem step did
         // not verify. The existing bootable application remains selected.
         isSoftwareUpdateAvailable = false;
@@ -281,7 +289,7 @@ void updateSoftwareTask(void *pvParameters) {
     const firmware::Artifact *artifact = artifactForRole("application");
     if (artifact == nullptr) {
         ESP_LOGE(UPDATE_TAG, "Application update is no longer available");
-        updateFailureReason = "The application update is no longer available.";
+        updateFailure = UpdateFailure::BadPlan;
         isSoftwareUpdateAvailable = false;
         finishTask();
         return;
@@ -292,7 +300,7 @@ void updateSoftwareTask(void *pvParameters) {
             *artifact, pendingSignedRelease.applicationSha256,
             pendingSignedRelease.applicationSizeBytes, U_FLASH, error)) {
         ESP_LOGE(UPDATE_TAG, "Application update failed: %s", error.c_str());
-        updateFailureReason = "The application update failed to install.";
+        updateFailure = UpdateFailure::NotInstalled;
         isSoftwareUpdateAvailable = false;
         finishTask();
         return;
