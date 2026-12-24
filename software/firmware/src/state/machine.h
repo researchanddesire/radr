@@ -281,9 +281,9 @@ struct ossm_remote_state {
             // still under these pages. Back returns to the menu they were opened from.
             "ossm_settings"_s + on_entry<_> / enterOssmSettings,
             // An OSSM that turns out to have no machine settings: back to the menu.
-            "ossm_settings"_s + event<done>[!hasMachineSettings && isInMode] = "play_menu"_s,
-            "ossm_settings"_s + event<done>[!hasMachineSettings] = "main_menu"_s,
-            "ossm_settings"_s + event<done> / drawOssmSettings,
+            "ossm_settings"_s + event<ossm_settings_event>[!hasMachineSettings && isInMode] = "play_menu"_s,
+            "ossm_settings"_s + event<ossm_settings_event>[!hasMachineSettings] = "main_menu"_s,
+            "ossm_settings"_s + event<ossm_settings_event> / drawOssmSettings,
             "ossm_settings"_s + event<right_button_pressed>[isOssmSettingFieldSelected] = "ossm_setting_edit"_s,
             "ossm_settings"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_SETTINGS_INFO)] / retryOssmSettings,
             "ossm_settings"_s + event<left_button_pressed>[hasPendingOssmSettings] = "ossm_settings_confirm"_s,
@@ -307,8 +307,8 @@ struct ossm_remote_state {
             "ossm_settings_confirm"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             "ossm_settings_saving"_s + on_entry<_> / (drawPage(ossmSettingsSavingPage), saveOssmSettings),
-            "ossm_settings_saving"_s + event<done>[ossmSettingsSaved] / sendOssmRestart = "ossm_restarting"_s,
-            "ossm_settings_saving"_s + event<done> = "ossm_settings_confirm"_s,
+            "ossm_settings_saving"_s + event<ossm_settings_event>[ossmSettingsSaved] / sendOssmRestart = "ossm_restarting"_s,
+            "ossm_settings_saving"_s + event<ossm_settings_event> = "ossm_settings_confirm"_s,
             "ossm_settings_saving"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             // Streaming Screen. Stop (the middle button, pressed or held)
