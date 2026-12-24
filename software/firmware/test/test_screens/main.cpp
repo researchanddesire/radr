@@ -13,6 +13,7 @@ void tearDown() {}
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_every_text_page_fits_the_screen);
+    RUN_TEST(test_stop_comes_and_goes_with_a_homing);
     RUN_TEST(test_no_button_label_falls_back_to_the_small_font);
     RUN_TEST(test_text_ends_above_the_buttons);
     RUN_TEST(test_update_failed_says_what_to_do_next);

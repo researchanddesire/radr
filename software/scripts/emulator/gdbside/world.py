@@ -31,7 +31,7 @@ import zlib
 
 import gdb
 
-from scenario import MENU_PAGES
+from scenario import MENU_PAGES, OLD_MENUS, OLD_MILESTONES
 from stubs import EarlyReturn, find_calls, find_returns
 
 SCREEN_W, SCREEN_H = 320, 240
@@ -242,10 +242,16 @@ class World:
             except gdb.error:
                 pass
         self.enc_total = {name: 0 for name in ENCODERS}
+        self.menus = {}
         try:
             self.page_addr = addr_of("activePage")
         except gdb.error:
             self.page_addr = None
+            for symbol, label in OLD_MENUS.items():
+                try:
+                    self.menus[addr_of(symbol)] = label
+                except gdb.error:
+                    pass
         self.gauge = Max17048()
         self.flash_path = None
         self.flash_data = []
@@ -373,7 +379,10 @@ class World:
     def menu_kind(self):
         """At the entry of drawMenu(): the page that opens (one byte, main_menu::Page)."""
         if self.page_addr is None:
-            return "menu"
+            try:
+                return self.menus.get(int(gdb.parse_and_eval("(long)activeMenu")) & 0xFFFFFFFF, "device menu")
+            except gdb.error:
+                return "menu"
         page = self.rd(self.page_addr, 1)[0]
         return MENU_PAGES[page][1] if page < len(MENU_PAGES) else "menu"
 
@@ -666,7 +675,7 @@ def install(out_dir, script, end_tick, stub_specs, wall_s=0, log=print, flash=No
     except gdb.error as e:
         log(f"hook not placed: esp_restart ({e})")
     missing = []
-    for spec, label in script.milestones:
+    for spec, label in script.milestones + (OLD_MILESTONES if W.page_addr is None else []):
         try:
             addr = _addr(spec)
         except gdb.error:

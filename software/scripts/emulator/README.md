@@ -231,7 +231,7 @@ Milestones (a firmware function being entered):
 | `state machine start` | `initStateMachine` |
 | `device search` | `startScanWithTimeout` |
 | `scan complete` | `onScanComplete` |
-| `device list`, `main menu`, `playing menu`, `device menu`, `settings menu`, `machine setup` | `drawMenu`, named after the page that opens (`activePage`; `MENU_PAGES` in `gdbside/scenario.py`) |
+| `device list`, `main menu`, `playing menu`, `device menu`, `settings menu`, `machine setup` | `drawMenu`, named after the page that opens (`activePage`; `MENU_PAGES` in `gdbside/scenario.py`). Firmware up to 1.0.81 has no `activePage`: there the names come from `drawDeviceListMenu` and `activeMenu` (`OLD_MILESTONES`, `OLD_MENUS`) |
 | `page` | `drawPageTask` |
 
 A scenario can add its own: `"milestones": [{"symbol": "drawControllerTask", "label": "controller"}]`.

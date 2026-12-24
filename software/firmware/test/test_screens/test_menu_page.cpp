@@ -209,6 +209,21 @@ void test_main_menu_over_a_toy() {
         TEST_ASSERT_TRUE_MESSAGE(screen.wrote(text), text);
     }
     TEST_ASSERT_FALSE(screen.wrote("OSSM"));
+
+    // At full strength the name and the value end before the status icons, which
+    // a task of its own draws there.
+    toy.speed = 100;
+    Screen full;
+    draw(full, {Page::Playing, items, &toy}, 0, "page-toy-full");
+    TEST_ASSERT_TRUE(full.wrote("Vibrate"));
+    TEST_ASSERT_TRUE(full.wrote("100%"));
+    const int icons = (Display::WIDTH - Display::StatusbarWidth) / 2;
+    for (int y = 0; y < Display::StatusbarHeight; ++y) {
+        TEST_ASSERT_EQUAL_HEX16(Colors::black, full.getPixel(0, y));
+        for (int x = icons - 1; x < icons + Display::StatusbarWidth; ++x) {
+            TEST_ASSERT_EQUAL_HEX16(Colors::black, full.getPixel(x, y));
+        }
+    }
 }
 
 void test_pattern_list() {
