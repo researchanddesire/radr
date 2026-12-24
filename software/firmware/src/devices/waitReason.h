@@ -46,6 +46,13 @@ constexpr bool waitsInMenu(WaitReason reason) {
            reason == WaitReason::Ready;
 }
 
+// Somebody works with the device at the device itself, so it may move without a
+// request from the remote.
+constexpr bool movesByHand(WaitReason reason) {
+    return reason == WaitReason::OtherMode || reason == WaitReason::OwnPage ||
+           reason == WaitReason::Homes || reason == WaitReason::PlaysAgain;
+}
+
 // An error page is left by a restart, which the remote can ask for.
 constexpr bool canRestart(WaitReason reason) {
     return reason == WaitReason::Error;

@@ -91,6 +91,7 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - The RADR never opens a TLS socket while NimBLE is initialised. NimBLE plus the RAD BLE service cost ~100 KB of internal RAM at boot and a TLS handshake needs ~50 KB in one block; the largest free block with BLE up is ~24 KB. Network jobs about the OSSM (pairing, update) run on the OSSM over a BLE trigger; the RADR's own OTA tears BLE down first.
 - Every task on an internal-RAM stack is created through `createInternalTask` (or `startTask`) so an out-of-memory condition logs the heap state and shows on screen. Never call `xTaskCreate*` bare and drop the result.
 - Never define an object that owns memory (a `String`, a container) in a header: every file that includes the header builds its own copy. Seven text pages defined in `pages/TextPages.h` cost 25 KB of internal RAM, in 21 files, until 2026-12-18. Declare the object `extern` in the header and define it once.
+- The names in the state machine's log stay in flash: `StateLogger` takes them from `typeName` (`utils/typeName.h`, `test_type_name`). Boost.SML's own `get_type_name` copies each name into internal RAM for good, whatever the log level: 5.4 KB in all, and 45 KB of flash with the code for it.
 - A device search has no task of its own. It notes when it ends (`services/scanTimeout.h`, covered by `test_scan_timeout`) and the button task ends it (`serviceScanTimeout` in `services/coms.cpp`). Do not go back to a task per search: its 8 KB stack had to be found in one block of internal RAM every time, and a search whose task could not be created never ended.
 - The RAD BLE request queues hold 8 entries each (`queueDepth` in `services/rad_ble.cpp`, as on the OSSM); the library's default of 16 costs 8.4 KB more.
 - NimBLE's host takes its packet pools and tables from PSRAM first, internal RAM only when PSRAM has none (`src/services/bleMemory.cpp`, the two `--wrap` flags in `platformio.ini`): 23 KB of internal RAM. The Arduino core's precompiled configuration asks for internal RAM (`CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL`) and a build flag cannot change it, so the linker redirects NimBLE's two allocation functions instead; this is what Espressif's `CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL` does. Keep the wrap flags in every device profile, and never touch NimBLE's buffers from an interrupt: PSRAM cannot be read while a flash write has the cache off.
@@ -114,6 +115,11 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - The portal closes after five minutes without a browser request and on Exit; the page then returns to Settings (`wifi_portal_closed`). It also closes once its page has been left; while an OSSM homes, only when that is over.
 - WiFiManager still holds the button task while it opens the portal (half a second to a second), tries a password from the browser (up to 30 seconds for each try) or closes on Exit (a second). No button works meanwhile, Stop included.
 - It opens only on the remote's own Right button (`pressedByHand`); Bluetooth requests never open it.
+
+## Wi-Fi Connection
+
+- The remote looks for its saved network with growing pauses, two seconds to ten minutes, whatever ended the connection (`services/wifiKeeper.h`, covered by `test_wifi_keeper`; `keepStationLocked` in `services/wm.cpp` runs it in the button task). Opening Settings and closing the setup page ask for a try at once.
+- Never search for a network while a device moves: a search takes the radio from Bluetooth, and the remote answers late or loses its device. That is why the Arduino core's automatic reconnect, which searches without a pause, is on only during the first seconds of a try, on the setup page and during an update, which runs without Bluetooth. Code that calls `WiFi.begin()` or `WiFi.setAutoReconnect()` elsewhere works against this.
 
 ## Bluetooth Control
 

@@ -578,6 +578,7 @@ namespace actions {
     };
 
     inline auto drawSettingsMenu = []() {
+        lookForWifi();
         stopPageTasks();
         openSettingsMenu();
     };

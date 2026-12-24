@@ -1,6 +1,7 @@
 #include "TextPages.h"
 
 #include "constants/Strings.h"
+#include "constants/Version.h"
 
 // The words of every text page. No hardware and no heap: the pages stay in
 // flash, and the native test test_screens draws each one with the firmware's
@@ -312,8 +313,7 @@ const TextPage wifiConnectedPage = {.title = WIFI_CONNECTED_TITLE,
 
 const TextPage updateUpToDatePage = {
     .title = "Up to Date",
-    .description =
-        "This remote has the latest firmware." RESTARTS_BY_ITSELF,
+    .description = "Version " VERSION " is the latest." RESTARTS_BY_ITSELF,
     .rightButtonText = "Restart",
 };
 

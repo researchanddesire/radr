@@ -113,6 +113,11 @@ constexpr bool overHoming(Page page) {
     return page == Page::Connected || page == Page::Settings;
 }
 
+// The row only tells something, so the right button does nothing on it.
+constexpr bool isInfo(MenuItemE item) {
+    return item == MenuItemE::VERSION_INFO;
+}
+
 // The heading of a list with one section.
 constexpr const char *pageHeading(Page page) {
     switch (page) {

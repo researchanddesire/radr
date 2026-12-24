@@ -13,7 +13,7 @@ RADR uses Bluetooth Low Energy (BLE) for all device communication. As a BLE cent
 | Parameter | Value |
 |-----------|-------|
 | BLE Role | Central for devices, peripheral for apps |
-| Device Name | OSSM-REMOTE |
+| Device Name | `RADR`, unless an approved app has given it another name |
 | Transmit Power | 9 dBm |
 | Stack | NimBLE |
 
@@ -71,45 +71,55 @@ Every Lovense model has a service UUID of its own, and its name starts with `LVS
 
 ## OSSM Protocol
 
-RADR communicates with OSSM using a custom BLE protocol:
+RADR talks to an OSSM through the service `522b443a-4f53-534d-0001-420badbabe69`. The characteristics differ only in the fourth group of their UUID:
 
-### Service Structure
+| Characteristic | Fourth group | Access | What RADR does with it |
+|----------------|--------------|--------|------------------------|
+| Protocol Info | `0002` | Read | Learns whether the OSSM wants to be paired by code |
+| Pairing | `0010` | Read, write | Asks whether the OSSM has Wi-Fi; sends Wi-Fi details when **Share Wi-Fi** is pressed |
+| Command | `1000` | Write | Sends every command below |
+| Speed Knob Config | `1010` | Write | Sets whether the OSSM's own knob limits the speed |
+| Response | `1100` | Indicate | Gets the answers to RAD BLE requests |
+| State | `2000` | Read, notify | Follows the OSSM's state and settings |
+| Status | `2010` | Read, notify | Shows the force that an OSSM HAT measures |
+| Pattern List | `3000` | Read | Reads the patterns' names |
+| Pattern Description | `3010` | Write, read | Writes a pattern's number, then reads its description |
 
-```
-Service: 522B443A-4F53-534D-0001-420BADBABE69
-├── Position Characteristic
-├── Speed Characteristic
-├── Depth Characteristic
-├── Sensation Characteristic
-├── Stroke Characteristic
-└── Pattern Characteristic
-```
+### Commands
 
-### Command Format
+A command is a line of text:
 
-Commands are sent as byte arrays to the appropriate characteristic:
+| Command | Meaning |
+|---------|---------|
+| `set:speed:<0-100>` | Speed in percent |
+| `set:stroke:<0-100>` | Stroke length in percent |
+| `set:depth:<0-100>` | Depth in percent |
+| `set:sensation:<0-100>` | Sensation in percent |
+| `set:pattern:<number>` | Pattern, by its number in the pattern list |
+| `set:force:<0-100>` | Force limit in percent, 100 for no limit. Only for an OSSM with an OSSM HAT |
+| `go:strokeEngine`, `go:simplePenetration` | Start a mode |
+| `go:warmUp` | Start Warm Up Mode. Only for an OSSM with an OSSM HAT |
+| `go:menu` | Leave the mode and stop |
 
-| Parameter | Data Type | Range |
-|-----------|-----------|-------|
-| Speed | uint8_t | 0-100 |
-| Depth | uint8_t | 0-100 |
-| Sensation | uint8_t | 0-100 |
-| Stroke | uint8_t | 0-100 |
-| Pattern | uint8_t | Pattern index |
+The OSSM starts a mode only from its own menu, and only once it knows its position. When it has to home first, RADR asks for the mode again after the homing.
 
-### Pattern Selection
+RADR makes the OSSM home only after a press: **Start Homing**, or a mode chosen in the menu. Before each request that RADR sends by itself, for example right after connecting, it reads `motion.homed`. An OSSM that says it has not homed gets no request, and the page **OSSM is not homed** offers **Start Homing**. OSSM firmware that does not know this value gets the request.
 
-Patterns are selected by index:
+### State
 
-| Index | Pattern Name |
-|-------|--------------|
-| 0 | Simple Stroke |
-| 1 | Teasing Pounding |
-| 2 | Robo Stroke |
-| 3 | Half'n'Half |
-| 4 | Deeper |
-| 5 | Stop'n'Go |
-| 6 | Insist |
+The state is JSON: `state` (`idle`, `menu`, `simplePenetration`, `strokeEngine`, `error`, ...), `speed`, `stroke`, `depth`, `sensation` and `pattern`. Newer OSSM firmware adds `hat` and `force`.
+
+RADR compares the state with the mode that it asked for. When the OSSM does not play that mode, a page says why and what helps: for example that it has not homed, that its motor is too hot, or that somebody ended the mode at the machine. The rules are in `src/devices/waitReason.h`.
+
+### Patterns
+
+RADR has no list of its own. It reads the names, numbers and descriptions from the OSSM each time it connects, so new patterns appear without a RADR update.
+
+### Stopping
+
+Speed 0 alone does not stop every OSSM: one that homes does not listen to it. RADR therefore checks that the OSSM stands still, and goes on to `go:menu` and the emergency stop when it does not. A page says "stopped" only when the OSSM did.
+
+`src/devices/researchAndDesire/ossm/README.md` in the PlatformIO project (`software/firmware/`) describes all of this in full: pairing, changes of mode, homing, stopping and the force limit.
 
 ## Lovense Protocol
 
@@ -144,9 +154,19 @@ What happens when a link breaks off depends on the device.
 
 A toy that is switched off with its button normally ends the link itself. RADR does not look for it and opens the main menu.
 
+## RADR's Own Service
+
+Apps reach RADR through the RAD BLE service `522b443a-5241-4452-0001-420badbabe69`. It lists its own resources, among them the buttons, the dials, the motion sensor, the battery, Wi-Fi, the screen, the OSSM that is connected, and the pages an app may open. The [RadBLE repository](https://github.com/researchanddesire/rad-ble) describes the protocol, and `src/services/rad_ble.cpp` holds RADR's list.
+
+What an app may read, and what a person has to allow first, is described under [Security](#security).
+
 ## Security
 
-RADR's own connections to toys and to the OSSM use each device's standard Bluetooth link.
+### RADR's connections to devices
+
+A toy uses its ordinary Bluetooth link. So does an OSSM that reports `"security": "open"`, or has no Protocol Info.
+
+An OSSM that reports `"security": "paired"` answers only a remote that is paired with it by code. The OSSM shows six digits, and a person types them on RADR with the knob. RADR never answers a pairing question by itself. It gives its Wi-Fi details only to an OSSM that is paired this way, and only when a person presses **Share Wi-Fi**.
 
 ### Pairing an app with RADR
 
@@ -180,7 +200,7 @@ RADR also offers the RAD BLE service, so R+D tools can read its state and drive 
 For BLE debugging during development:
 
 1. Use a BLE sniffer (nRF Connect, Wireshark with BLE adapter)
-2. Enable serial logging in firmware (`LOG_LEVEL_DEBUG`)
+2. Use the `development` profile, which logs up to debug level (`CORE_DEBUG_LEVEL=4` in `platformio.ini`; 5 shows everything)
 3. Monitor connection events and characteristic writes
 
 ## Further Reading

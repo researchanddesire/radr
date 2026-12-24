@@ -169,6 +169,12 @@ class Device : public NimBLEClientCallbacks {
     // button task's loop.
     static void serviceCurrent();
 
+    // For work that needs the radio, such as a search for Wi-Fi: a device
+    // moves, also by a hand at the device itself, or a connection to one is
+    // being made. Asked by the button task.
+    static bool currentMoves();
+    static bool isBeingConnected() { return runningConnectionTasks.load() > 0; }
+
     // The current device homes. Not while the page that connects it still
     // shows, where no button stops it.
     static bool currentHomes();
