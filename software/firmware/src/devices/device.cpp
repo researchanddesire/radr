@@ -145,6 +145,11 @@ void Device::serviceCurrent() {
     if (current != nullptr) current->sendDue();
 }
 
+bool Device::currentMoves() {
+    Device *const current = device;
+    return current != nullptr && current->isConnected && !current->isStill();
+}
+
 bool Device::currentHomes() {
     Device *const current = device;
     return current != nullptr && current->isConnected && current->isHoming() &&

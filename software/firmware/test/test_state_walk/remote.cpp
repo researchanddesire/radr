@@ -254,6 +254,7 @@ int WiFiClass::status() const {
     return remote.online ? WL_CONNECTED : WL_DISCONNECTED;
 }
 void WiFiClass::disconnect(bool) { remote.online = false; }
+void lookForWifi() {}
 void prepareSetupPortal() {}
 const char *setupPortalPassword() { return ""; }
 String setupPortalQrValue() { return ""; }
