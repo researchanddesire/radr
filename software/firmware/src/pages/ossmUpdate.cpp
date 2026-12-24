@@ -7,6 +7,7 @@
 
 #include "constants/Strings.h"
 #include "devices/researchAndDesire/ossm/ossm_state.h"
+#include "devices/researchAndDesire/ossm/ossm_update_answer.h"
 #include "pages/TextPages.h"
 // Defined in remote.cpp; keeps the state-machine headers (and their
 // header-static pages) out of this translation unit.
@@ -39,16 +40,20 @@ static std::string readOssmPairingInfo() {
 // follow generation is current and the OSSM stays connected. The first
 // OSSM_RESPONSE_TIMEOUT_MS decide whether the OSSM entered the requested flow
 // (state prefix); if it never does, its firmware predates the command.
+// `answer` holds back what the state still says about the check before.
 static const char *const TERMINAL_STATES[] = {"update.failed", "update.idle"};
 
-static void followOssmFlow(const char *prefix) {
+static void followOssmFlow(const char *prefix, OssmUpdateAnswer &answer) {
     const uint32_t generation = ossmFollowGeneration();
-    const uint32_t responseDeadline = millis() + OSSM_RESPONSE_TIMEOUT_MS;
+    const uint32_t askedMs = millis();
+    const uint32_t responseDeadline = askedMs + OSSM_RESPONSE_TIMEOUT_MS;
     bool entered = false;
     while (ossmFollowGeneration() == generation && device != nullptr &&
            device->isConnected) {
         const std::string json = device->readRawState();
-        if (!json.empty()) ingestOssmStateJson(json.c_str(), json.size());
+        if (!json.empty() && answer.isIn(json, millis() - askedMs)) {
+            ingestOssmStateJson(json.c_str(), json.size());
+        }
         {
             const OssmObservedState observed = getOssmObservedState();
             if (observed.valid) {
@@ -77,7 +82,10 @@ static void ossmUpdateTaskSteps() {
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL |
                                                         MALLOC_CAP_8BIT));
+    const uint32_t generation = ossmFollowGeneration();
     const std::string pairingInfo = readOssmPairingInfo();
+    // Left meanwhile: nobody asks for an update any more.
+    if (ossmFollowGeneration() != generation) return;
     if (pairingInfo.empty()) {
         ESP_LOGW(UPDATE_TAG, "Could not read OSSM pairing info");
         // A failed read on a "connected" OSSM means the link is dead (the
@@ -93,8 +101,10 @@ static void ossmUpdateTaskSteps() {
         return;
     }
 
-    if (device != nullptr) device->onUpdate();
-    followOssmFlow("update");
+    if (device == nullptr) return;
+    OssmUpdateAnswer answer(device->readRawState());
+    device->onUpdate();
+    followOssmFlow("update", answer);
 }
 
 static void ossmUpdateTask(void *) {
