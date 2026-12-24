@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "answers.h"
 #include "devices/buttplugio/utils.h"
 #include "lovenseReply.h"
 #include "protocolFile.h"
@@ -68,7 +69,26 @@ class LovenseDevice : public VibratorDevice {
     bool setVibrate(int strength) override {
         char text[16];
         snprintf(text, sizeof(text), "Vibrate:%d;", strength);
-        return command(text);
+        answers.expect(millis());
+        if (command(text)) return true;
+        answers.cancel();
+        return false;
+    }
+
+    // It has stopped when it says "OK;" (answers.h).
+    StopResult confirmStop() override {
+        struct Link {
+            LovenseDevice &toy;
+            uint32_t now() const { return millis(); }
+            void wait(uint32_t ms) const { vTaskDelay(pdMS_TO_TICKS(ms)); }
+            bool isUp() const { return toy.linkIsUp(); }
+            bool wasTold() const { return toy.wasSent(); }
+            bool waits() const { return toy.answers.waits(); }
+            void sendDue() const { toy.sendDue(); }
+        } link{*this};
+        const StopResult result = lovense::confirmStop(link);
+        ESP_LOGI("LOVENSE", "Stop: %s", stopResultName(result));
+        return result;
     }
 
     const char *getName() const override { return name; }
@@ -93,9 +113,9 @@ class LovenseDevice : public VibratorDevice {
                                    size_t length, bool) {
             // Runs on the BLE host task: the reply goes to the connection
             // task through the queue, newest only.
-            if (replies == nullptr) return;
             const lovense::Reply reply = lovense::makeReply(data, length);
-            xQueueOverwrite(replies, &reply);
+            answers.heard(lovense::acknowledgements(reply));
+            if (replies != nullptr) xQueueOverwrite(replies, &reply);
         };
         return true;
     }
@@ -111,7 +131,7 @@ class LovenseDevice : public VibratorDevice {
             while (xQueueReceive(replies, &reply, pdMS_TO_TICKS(250)) ==
                    pdTRUE) {
                 // The "OK;" is for the stop before.
-                if (lovense::isAcknowledgement(reply)) continue;
+                if (lovense::acknowledgements(reply) > 0) continue;
                 takeName(lovense::identifierFromReply(reply.text, reply.length));
                 return;
             }
@@ -149,6 +169,7 @@ class LovenseDevice : public VibratorDevice {
     // Replies from the toy's "rx" characteristic (lovense::Reply), written
     // by the BLE host task and read by askModel on the connection task.
     const QueueHandle_t replies;
+    lovense::Answers answers;
 
     bool asked = false;
     char model[32] = "";

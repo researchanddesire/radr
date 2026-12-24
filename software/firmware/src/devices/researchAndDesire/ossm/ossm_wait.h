@@ -60,13 +60,15 @@ inline bool plays(const std::string &state, const std::string &mode) {
 /// The reason for an OSSM in `state` that should play `mode`; an empty one is
 /// not known, or not wanted. `played`: it has played the mode since the remote
 /// asked for it. `asking`: the mode follower is at work, and what it can solve
-/// by asking again is not worth a word yet.
+/// by asking again is not worth a word yet. A homing that it waits for is the
+/// remote's own: the control screen says so, with Stop.
 inline WaitReason reasonFor(const std::string &state, const std::string &mode,
                             bool played, bool asking) {
     using ossm_mode_follow::startsWith;
     if (state.empty() || mode.empty()) return WaitReason::None;
     if (startsWith(state, "restart")) return WaitReason::Restarts;
-    if (ossm_mode_follow::isHoming(state)) return WaitReason::Homes;
+    if (ossm_mode_follow::isHoming(state))
+        return asking ? WaitReason::None : WaitReason::Homes;
     if (startsWith(state, "coolDown")) return WaitReason::TooHot;
     if (startsWith(state, "beltSlipAlert")) return WaitReason::BeltSlipped;
     if (startsWith(state, "error")) return WaitReason::Error;

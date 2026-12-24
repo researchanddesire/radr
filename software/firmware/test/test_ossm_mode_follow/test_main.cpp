@@ -731,6 +731,20 @@ void test_a_mode_shows_from_its_preflight_page_on() {
     TEST_ASSERT_FALSE(showsMode(""));
 }
 
+// The remote says "Paused" as it finds out that the OSSM homes.
+void test_only_a_pause_for_this_homing_becomes_a_stop() {
+    using ossm_mode_follow::pauseMeansStop;
+    // The request went out 1200 ms ago, and the pause was pressed after it.
+    TEST_ASSERT_TRUE(pauseMeansStop(true, 0, 1200));
+    TEST_ASSERT_TRUE(pauseMeansStop(true, 1200, 1200));
+    // It was pressed before: somebody at the OSSM started this homing.
+    TEST_ASSERT_FALSE(pauseMeansStop(true, 1201, 1200));
+    TEST_ASSERT_FALSE(pauseMeansStop(true, 60000, 1200));
+    // The remote asked for nothing at all.
+    TEST_ASSERT_FALSE(pauseMeansStop(true, 0, UINT32_MAX));
+    TEST_ASSERT_FALSE(pauseMeansStop(false, 0, 1200));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_another_mode_is_left_before_the_new_one_is_asked_for);
@@ -787,5 +801,6 @@ int main(int, char **) {
     RUN_TEST(test_update_result_pages_are_pressed_back_to_the_menu);
     RUN_TEST(test_an_old_homing_read_is_refreshed_before_go_menu);
     RUN_TEST(test_a_pick_reads_settings_only_from_a_playing_ossm);
+    RUN_TEST(test_only_a_pause_for_this_homing_becomes_a_stop);
     return UNITY_END();
 }

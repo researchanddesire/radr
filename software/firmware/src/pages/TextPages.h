@@ -47,8 +47,11 @@ extern const TextPage streamingUnhomedPage;
 extern const TextPage stopFailedPage;
 extern const TextPage stopNoAnswerPage;
 extern const TextPage stopLostPage;
-// The one for `result`; the first two are the pages of the mode.
-const TextPage &stopPage(StopResult result, const TextPage &stopped,
+// The same for a toy, which has a button of its own to switch it off.
+extern const TextPage toyNoAnswerPage;
+extern const TextPage toyStopLostPage;
+// The one for `stop`; the other two are the pages of the mode.
+const TextPage &stopPage(const LastStop &stop, const TextPage &stopped,
                          const TextPage &unhomed);
 
 // An OSSM that stopped by itself, or waits at its own screen
@@ -70,9 +73,10 @@ extern const TextPage waitHomesPage;
 extern const TextPage waitPlaysPage;
 const TextPage &waitPage(WaitReason reason, bool homes);
 
-// Self-update result pages. Bluetooth is off by then, so both end in a
+// Self-update result pages. Bluetooth is off by then, so all of them end in a
 // restart: on the button, or by itself after 10 seconds (startAutoRestart).
 extern const TextPage updateUpToDatePage;
+extern const TextPage updateNonePage;
 extern const TextPage updateFailedPage;
 
 // Why a self-update stopped.
@@ -84,6 +88,7 @@ enum class UpdateFailure : uint8_t {
     NotVerified,
     NoMemory,
     ConnectionLost,
+    LibraryNotInstalled,
     NotInstalled,
 };
 constexpr UpdateFailure kLastUpdateFailure = UpdateFailure::NotInstalled;
@@ -137,6 +142,10 @@ extern const TextPage ossmUnsupportedPage;
 // Updating the OSSM
 extern const TextPage ossmUpdateCheckPage;
 extern const TextPage ossmUpdateUpdatingPage;
+// The same when it takes longer than usual, and after the remote has stopped
+// waiting for it (ossm_update_wait.h).
+extern const TextPage ossmUpdateSlowPage;
+extern const TextPage ossmUpdateUnclearPage;
 extern const TextPage ossmUpdateNonePage;
 extern const TextPage ossmUpdateWifiPage;
 extern const TextPage ossmUpdateFailedPage;

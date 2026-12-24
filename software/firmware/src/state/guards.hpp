@@ -80,6 +80,16 @@ const auto isHoming = []() -> bool {
 // The last stop ended with nothing moving (devices/stopResult.h).
 const auto hasStopped = []() -> bool { return standsStill(lastStop.result); };
 
+// On from the page after a stop. An OSSM that is not homed homes before it
+// plays again: only the person at the remote goes on with that one.
+const auto mayAppGoOn = []() -> bool {
+    return lastStop.result == StopResult::Stopped;
+};
+template <typename Event>
+const auto mayGoOn = [](const Event &event) -> bool {
+    return mayAppGoOn() || (event.byHand && hasStopped());
+};
+
 const auto hasMachineSettings = []() -> bool {
     return device != nullptr && device->hasMachineSettings();
 };
@@ -188,13 +198,16 @@ const auto playsNow = []() -> bool {
     return device != nullptr && device->waits.due() == WaitReason::None;
 };
 
-// What its right button does about the reason it gives.
-const auto canPlayAgain = []() -> bool {
-    return device != nullptr && canResume(device->waits.saying());
+// What its right button does about the reason it gives. Only the person at the
+// remote presses it: the OSSM may home first.
+const auto canPlayAgain = [](const right_button_pressed &event) -> bool {
+    return event.byHand && device != nullptr &&
+           canResume(device->waits.saying());
 };
 
-const auto needsRestart = []() -> bool {
-    return device != nullptr && canRestart(device->waits.saying());
+const auto needsRestart = [](const right_button_pressed &event) -> bool {
+    return event.byHand && device != nullptr &&
+           canRestart(device->waits.saying());
 };
 
 // --- OSSM network jobs (pairing / update run on the OSSM, observed over BLE)

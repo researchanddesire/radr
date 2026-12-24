@@ -14,6 +14,7 @@
 #include "pages/formFooters.h"
 #include "pages/mainMenuView.h"
 #include "pages/pageTexts.cpp"
+#include "pages/textPageFooter.h"
 #include "ui/footerLabels.h"
 
 // Two promises of the buttons under the screen (rad-app#2441), checked on the
@@ -56,7 +57,7 @@ std::string readSource(const std::string &relative) {
 
 // One transition per line, as the table is written:
 //   "state"_s + event<name>[guard] / action = "target"_s,
-const Table &table() {
+const Table &written() {
     static Table states;
     if (!states.empty()) return states;
 
@@ -82,6 +83,54 @@ const Table &table() {
     return states;
 }
 
+// The pages that withHomingStop() gives a Stop while the OSSM homes: the list
+// behind the last row of the table.
+const std::set<std::string> &homingPages() {
+    static std::set<std::string> pages;
+    if (!pages.empty()) return pages;
+    const std::string source = readSource("state/machine.h");
+    const size_t start = source.find("/ enterDeepSleep),");
+    const std::string list =
+        source.substr(start, source.find(");", start) - start);
+    const std::regex name(R"re("([\w.]+)"_s)re");
+    for (std::sregex_iterator page(list.begin(), list.end(), name), end;
+         page != end; ++page) {
+        pages.insert((*page)[1].str());
+    }
+    return pages;
+}
+
+// The rows of a state that the machine only passes through, in their order:
+//   "state"_s [guard] = "target"_s,
+std::vector<Transition> passThrough(const std::string &state) {
+    const std::regex entry(
+        R"re(^\s*"([\w.]+)"_s (?:\[([^\]]*)\] )?= "([\w.]+)"_s,$)re");
+    std::vector<Transition> rows;
+    std::istringstream source(readSource("state/machine.h"));
+    for (std::string line; std::getline(source, line);) {
+        std::smatch match;
+        if (!std::regex_match(line, match, entry) || match[1] != state) continue;
+        rows.push_back({"", match[2].str(), "", match[3].str()});
+    }
+    return rows;
+}
+
+// The table as the machine has it.
+const Table &table() {
+    static Table states;
+    if (!states.empty()) return states;
+    states = written();
+    for (const std::string &page : homingPages()) {
+        std::vector<Transition> &rows = states[page];
+        rows.insert(rows.begin(),
+                    {{"middle_button_pressed", "isHoming", "", "stop_homing"},
+                     {"middle_button_long_pressed", "isHoming", "",
+                      "stop_homing"}});
+    }
+    states["stop_homing"] = passThrough("stop_homing");
+    return states;
+}
+
 int buttonOf(const std::string &event) {
     if (event == "left_button_pressed") return kLeft;
     if (event == "middle_button_pressed") return kMiddle;
@@ -90,9 +139,7 @@ int buttonOf(const std::string &event) {
     return -1;
 }
 
-ui::Footer labels(const TextPage &page) {
-    return {page.leftButtonText, page.middleButtonText, page.rightButtonText};
-}
+ui::Footer labels(const TextPage &page) { return textPageFooter(page); }
 
 using main_menu::footer;
 using main_menu::Middle;
@@ -119,10 +166,11 @@ constexpr StopResult kStopResults[] = {
 // The labels after a stop, whatever became of it. "Stopping" is not here: the
 // state machine waits under that page, so no press reaches it.
 std::vector<ui::Footer> afterStop(const TextPage &stopped,
-                                  const TextPage &unhomed) {
+                                  const TextPage &unhomed, bool toy = false) {
     std::vector<ui::Footer> all;
     for (const StopResult result : kStopResults) {
-        all.push_back(labels(stopPage(result, stopped, unhomed)));
+        const LastStop stop = {.result = result, .toy = toy};
+        all.push_back(labels(stopPage(stop, stopped, unhomed)));
     }
     return all;
 }
@@ -169,7 +217,7 @@ std::vector<ui::Footer> operator+(std::vector<ui::Footer> all,
 // The labels of every page that a state shows. The pages that draw their own
 // buttons are written out here; test_screens draws the rest.
 const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
-    static const std::map<std::string, std::vector<ui::Footer>> shown = {
+    static std::map<std::string, std::vector<ui::Footer>> shown = {
         {"init", {}},
         {"device_search", {labels(deviceSearchPage)}},
         {"device_list",
@@ -201,7 +249,8 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         {"update", {labels(updatePage)}},
         {"update.filesystem", {labels(updateFilesystemPage)}},
         {"update.software", {labels(updateSoftwarePage)}},
-        {"update.uptodate", {labels(updateUpToDatePage)}},
+        {"update.uptodate",
+         {labels(updateUpToDatePage), labels(updateNonePage)}},
         {"update.failed", {labels(updateFailedPage)}},
         // The Wi-Fi setup pages (state/actions.hpp).
         {"update.wifi", {{GO_BACK, "", ""}}},
@@ -210,7 +259,8 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         // An OSSM; then one that sent no patterns, or a toy.
         {"device_draw_control", controls(true) + controls(false)},
         {"device_menu", menuOver(Page::Patterns)},
-        {"device_stop", afterStop(deviceStopPage, deviceUnhomedPage)},
+        {"device_stop", afterStop(deviceStopPage, deviceUnhomedPage) +
+                            afterStop(deviceStopPage, deviceUnhomedPage, true)},
         {"simple_penetration_control", controls(false)},
         {"simple_penetration_stop",
          afterStop(deviceStopPage, deviceUnhomedPage)},
@@ -246,17 +296,36 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         {"ossm_unsupported", {labels(ossmUnsupportedPage)}},
         {"ossm_update_check", {labels(ossmUpdateCheckPage)}},
         {"ossm_update_available", {labels(ossmUpdateAvailablePage)}},
-        {"ossm_update_updating", {labels(ossmUpdateUpdatingPage)}},
+        {"ossm_update_updating",
+         {labels(ossmUpdateUpdatingPage), labels(ossmUpdateSlowPage)}},
         {"ossm_update_none", {labels(ossmUpdateNonePage)}},
-        {"ossm_update_failed", {labels(ossmUpdateFailedPage)}},
+        {"ossm_update_failed",
+         {labels(ossmUpdateFailedPage), labels(ossmUpdateUnclearPage)}},
         {"ossm_update_wifi", {labels(ossmUpdateWifiPage)}},
         {"ossm_update_shared",
          {labels(ossmWifiSentPage), labels(ossmWifiNotSentPage)}},
+
+        // On to the page after a stop, before anything is drawn.
+        {"stop_homing", {}},
 
         // The remote switches off under the page before.
         {"restart", {}},
         {"deep_sleep", {}},
     };
+    // While the OSSM homes, the middle button says Stop on all of these
+    // (textPageFooter, main_menu::footer, control_screen::footer).
+    static bool homes = false;
+    if (!homes) {
+        homes = true;
+        for (const std::string &page : homingPages()) {
+            std::vector<ui::Footer> &footers = shown.at(page);
+            const std::vector<ui::Footer> before = footers;
+            for (ui::Footer footer : before) {
+                footer.middle = STOP_STRING;
+                footers.push_back(footer);
+            }
+        }
+    }
     return shown;
 }
 
@@ -275,7 +344,7 @@ bool contains(const std::string &text, const char *word) {
 // Whether a guard of the table holds: names joined by &&, each true when it is
 // in `holding`, with a ! in front for the opposite.
 bool holds(const std::string &guard, const std::set<std::string> &holding) {
-    static const std::regex name(R"re((!?)(\w+)(?:<>)?)re");
+    static const std::regex name(R"re((!?)(\w+)(?:<\w*>)?)re");
     bool all = true;
     for (std::sregex_iterator found(guard.begin(), guard.end(), name), end;
          found != end; ++found) {
@@ -298,13 +367,22 @@ const Transition *pressed(const std::string &state, Button button,
     return nullptr;
 }
 
+// Where that leads. A state that the machine only passes through leads on.
+std::string leadsTo(const Transition &row, const std::set<std::string> &holding) {
+    if (row.target != "stop_homing") return row.target;
+    for (const Transition &next : table().at("stop_homing")) {
+        if (holds(next.guard, holding)) return next.target;
+    }
+    return "";
+}
+
 }  // namespace
 
 // The test below is worth something only if it read the whole table.
 void test_the_table_is_read() {
-    TEST_ASSERT_TRUE_MESSAGE(table().size() > 45, "state/machine.h");
+    TEST_ASSERT_TRUE_MESSAGE(written().size() > 45, "state/machine.h");
     size_t transitions = 0;
-    for (const auto &state : table()) transitions += state.second.size();
+    for (const auto &state : written()) transitions += state.second.size();
 
     // Every line of the table that names a source state is a transition; the
     // one written without an event ends the machine.
@@ -314,6 +392,13 @@ void test_the_table_is_read() {
         std::sregex_iterator(source.begin(), source.end(), row),
         std::sregex_iterator());
     TEST_ASSERT_EQUAL(rows, transitions);
+
+    // The list behind it, and the way to the page after a stop.
+    TEST_ASSERT_TRUE_MESSAGE(homingPages().size() > 25, "withHomingStop");
+    for (const std::string &page : homingPages()) {
+        TEST_ASSERT_TRUE_MESSAGE(written().count(page) == 1, page.c_str());
+    }
+    TEST_ASSERT_EQUAL(3, passThrough("stop_homing").size());
 }
 
 void test_every_screen_is_listed_here() {
@@ -377,6 +462,26 @@ void test_a_button_does_something_exactly_when_it_has_a_label() {
     }
 }
 
+// The side buttons count for nothing from `stop` until showStop() has drawn the
+// page after it (services/pressPage.h), so one never comes without the other.
+void test_every_stop_ends_with_its_page() {
+    int stops = 0;
+    for (const auto &state : table()) {
+        for (const Transition &transition : state.second) {
+            const std::string &action = transition.action;
+            const bool begins = contains(action, "(stop, ") ||
+                                contains(action, "(stopStreaming, ");
+            const std::regex alone(R"re(/ (stop|stopStreaming)\b)re");
+            TEST_ASSERT_FALSE_MESSAGE(std::regex_search(action, alone),
+                                      state.first.c_str());
+            TEST_ASSERT_EQUAL_MESSAGE(begins, contains(action, "showStop("),
+                                      state.first.c_str());
+            stops += begins;
+        }
+    }
+    TEST_ASSERT_EQUAL(9, stops);
+}
+
 // Pressing the middle button pauses or stops, holding it stops, on every
 // screen above a device that may be moving.
 void test_every_screen_over_a_running_device_can_stop_it() {
@@ -401,25 +506,32 @@ void test_every_screen_over_a_running_device_can_stop_it() {
     }
 }
 
-// An OSSM that homes takes no pause, and it goes on under the main menu and the
-// settings. The middle button stops it on each of those screens, pressed or
+// An OSSM that homes takes no pause, and it goes on under every page that the
+// person opens meanwhile. The middle button stops it on each of them, pressed or
 // held (rad-app#2897).
 void test_every_screen_over_a_homing_ossm_can_stop_it() {
     const std::string none, simple = "isSimplePenetrationMode",
                             streaming = "isStreamingMode";
-    const struct {
-        const char *state;
-        std::vector<std::string> modes;
-    } screens[] = {{"device_draw_control", {none}},
-                   {"device_menu", {none}},
-                   {"simple_penetration_control", {simple}},
-                   {"streaming_screen", {streaming}},
-                   {"play_menu", {none, simple, streaming}},
-                   {"device_waits", {none, simple, streaming}},
-                   {"main_menu", {none, simple, streaming}},
-                   {"settings_menu", {none, simple, streaming}}};
-    for (const auto &screen : screens) {
-        for (const std::string &mode : screen.modes) {
+    // The pages of one mode; every other one can stand over all three.
+    const std::map<std::string, std::vector<std::string>> modesOf = {
+        {"device_draw_control", {none}},
+        {"device_menu", {none}},
+        {"simple_penetration_control", {simple}},
+        {"streaming_screen", {streaming}}};
+    std::set<std::string> screens = homingPages();
+    // These two have rows of their own for Stop.
+    screens.insert("streaming_screen");
+    screens.insert("device_waits");
+    for (const std::string &running : kOverARunningDevice) {
+        TEST_ASSERT_TRUE_MESSAGE(screens.count(running) == 1, running.c_str());
+    }
+    for (const std::string &screen : screens) {
+        const auto own = modesOf.find(screen);
+        const std::vector<std::string> modes =
+            own != modesOf.end() ? own->second
+                                 : std::vector<std::string>{none, simple,
+                                                            streaming};
+        for (const std::string &mode : modes) {
             const char *stop = mode == simple      ? "simple_penetration_stop"
                                : mode == streaming ? "streaming_stop"
                                                    : "device_stop";
@@ -427,12 +539,12 @@ void test_every_screen_over_a_homing_ossm_can_stop_it() {
                 std::set<std::string> holding = {"isHoming", "isConnected", mode};
                 if (paused) holding.insert("isPaused");
                 for (const Button button : {kMiddle, kHoldMiddle}) {
-                    const std::string what = std::string(screen.state) + " " +
-                                             mode + ": " + kButtonNames[button];
-                    const Transition *row = pressed(screen.state, button, holding);
+                    const std::string what =
+                        screen + " " + mode + ": " + kButtonNames[button];
+                    const Transition *row = pressed(screen, button, holding);
                     TEST_ASSERT_NOT_NULL_MESSAGE(row, what.c_str());
-                    TEST_ASSERT_EQUAL_STRING_MESSAGE(stop, row->target.c_str(),
-                                                     what.c_str());
+                    TEST_ASSERT_EQUAL_STRING_MESSAGE(
+                        stop, leadsTo(*row, holding).c_str(), what.c_str());
                 }
             }
         }
@@ -453,7 +565,8 @@ void test_a_page_says_stopped_only_when_the_device_has() {
         const TextPage &unhomed =
             streaming ? streamingUnhomedPage : deviceUnhomedPage;
         for (const StopResult result : kStopResults) {
-            const TextPage &page = stopPage(result, stopped, unhomed);
+            const TextPage &page =
+                stopPage({.result = result}, stopped, unhomed);
             const char *what = stopResultName(result);
             TEST_ASSERT_EQUAL_MESSAGE(standsStill(result),
                                       contains(page.title, "Stopped"), what);
@@ -474,6 +587,30 @@ void test_a_page_says_stopped_only_when_the_device_has() {
     }
 }
 
+// A toy has no knob and no power plug, and nobody is told that it stopped when
+// nothing reached it.
+void test_a_toy_has_stop_pages_of_its_own() {
+    for (const StopResult result :
+         {StopResult::Moves, StopResult::NoAnswer, StopResult::Lost}) {
+        const TextPage &page = stopPage({.result = result, .toy = true},
+                                        deviceStopPage, deviceUnhomedPage);
+        const char *what = stopResultName(result);
+        const std::string text = page.description;
+        TEST_ASSERT_TRUE_MESSAGE(page.alarm, what);
+        TEST_ASSERT_FALSE_MESSAGE(contains(page.title, "Stopped"), what);
+        TEST_ASSERT_TRUE_MESSAGE(contains(text, "with its own button"), what);
+        TEST_ASSERT_FALSE_MESSAGE(contains(text, "OSSM"), what);
+        TEST_ASSERT_FALSE_MESSAGE(contains(text, "knob"), what);
+        TEST_ASSERT_FALSE_MESSAGE(contains(text, "plug"), what);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(
+            result == StopResult::Lost ? "" : "Stop", page.middleButtonText,
+            what);
+    }
+    TEST_ASSERT_EQUAL_PTR(
+        &deviceStopPage, &stopPage({.result = StopResult::Stopped, .toy = true},
+                                   deviceStopPage, deviceUnhomedPage));
+}
+
 // The buttons under those pages: from a device that did not stop there is no
 // way back to its controls, and only a press starts anything again.
 void test_only_a_press_starts_a_stopped_device() {
@@ -486,9 +623,11 @@ void test_only_a_press_starts_a_stopped_device() {
             if (!starts) continue;
             TEST_ASSERT_TRUE_MESSAGE(buttonOf(transition.event) >= 0,
                                      (state + " starts by itself").c_str());
-            TEST_ASSERT_EQUAL_STRING_MESSAGE("hasStopped",
-                                             transition.guard.c_str(),
-                                             state.c_str());
+            // Whether the press came from a hand counts for an OSSM that would
+            // home first.
+            TEST_ASSERT_EQUAL_STRING_MESSAGE(
+                ("mayGoOn<" + transition.event + ">").c_str(),
+                transition.guard.c_str(), state.c_str());
         }
         // Stop again, on the same page.
         for (const Button button : {kMiddle, kHoldMiddle}) {
@@ -590,10 +729,11 @@ void test_an_app_cannot_move_a_paused_ossm() {
                       source.find("device->writeControlSetting(", written + 1));
 }
 
-// The app can stop the OSSM there, and cannot start it.
+// The app can stop the OSSM there, and cannot start it. Its press of the right
+// button counts for nothing on that page (test_state_walk).
 void test_an_app_can_only_stop_from_the_wait_page() {
     const std::string source = readSource("services/rad_ble.cpp");
-    const size_t stop = source.find("if (path == \"state.stop\")");
+    const size_t stop = source.find("radble::Result requestStop(");
     TEST_ASSERT_NOT_EQUAL(std::string::npos, stop);
     const size_t end = source.find("middle_button_long_pressed", stop);
     TEST_ASSERT_NOT_EQUAL(std::string::npos, end);
@@ -674,6 +814,13 @@ void test_leaving_a_running_device_stops_it() {
                 stopsOnEntry.count(target) == 1) {
                 continue;
             }
+            if (target == "stop_homing") {
+                for (const Transition &next : table().at(target)) {
+                    TEST_ASSERT_TRUE_MESSAGE(kStopStates.count(next.target) == 1,
+                                             next.target.c_str());
+                }
+                continue;
+            }
             // `reconnect` is for a toy that no longer hears the remote: it is
             // told to stop as soon as the link is back, before anything else.
             TEST_ASSERT_TRUE_MESSAGE(
@@ -711,9 +858,11 @@ int main(int, char **) {
     RUN_TEST(test_the_table_is_read);
     RUN_TEST(test_every_screen_is_listed_here);
     RUN_TEST(test_a_button_does_something_exactly_when_it_has_a_label);
+    RUN_TEST(test_every_stop_ends_with_its_page);
     RUN_TEST(test_every_screen_over_a_running_device_can_stop_it);
     RUN_TEST(test_every_screen_over_a_homing_ossm_can_stop_it);
     RUN_TEST(test_a_page_says_stopped_only_when_the_device_has);
+    RUN_TEST(test_a_toy_has_stop_pages_of_its_own);
     RUN_TEST(test_only_a_press_starts_a_stopped_device);
     RUN_TEST(test_the_button_of_the_wait_page_helps);
     RUN_TEST(test_the_wait_pages_say_what_helps);

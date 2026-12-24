@@ -26,9 +26,6 @@ namespace Colors {
     // there.
     constexpr int pauseLight = 0xF800;
 
-    // very dark grey for passive/disabled coloring
-    constexpr int disabled = MenuPalette::disabledFill;
-
     // bg-gray-900 rgb(17 24 39);
     constexpr int bgGray900 = MenuPalette::highlight;
 
@@ -54,13 +51,6 @@ namespace Colors {
     constexpr int stopLabel = MenuPalette::stopLabel;
     constexpr int resumeFill = MenuPalette::resumeFill;
     constexpr int resumeLabel = MenuPalette::resumeLabel;
-
-    // Unselected menu items, and the label of a button that cannot be used
-    // yet. textBackground (2.8:1 on black) and disabled (1.1:1) are too dark
-    // for text there (rad-app#3382), and so is black on a disabled fill
-    // (rad-app#3550).
-    constexpr int textUnfocused = MenuPalette::unfocusedText;
-
 }
 
 namespace LEDColors {

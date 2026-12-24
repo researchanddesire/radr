@@ -324,17 +324,20 @@ void test_lovense_replies_are_cut_to_a_fixed_size() {
 // A toy says "OK;" to the stop that goes out before "DeviceType;". Read as an
 // answer to that, it made every toy an Osci ("O").
 void test_an_acknowledgement_is_not_a_device_type() {
-    const auto acknowledges = [](const char *text) {
-        return lovense::isAcknowledgement(lovense::makeReply(
+    const auto acknowledged = [](const char *text) {
+        return lovense::acknowledgements(lovense::makeReply(
             reinterpret_cast<const uint8_t *>(text), std::strlen(text)));
     };
-    TEST_ASSERT_TRUE(acknowledges("OK;"));
-    TEST_ASSERT_TRUE(acknowledges("ERR;"));
-    TEST_ASSERT_FALSE(acknowledges(""));
-    TEST_ASSERT_FALSE(acknowledges("O:11:0082059AD3BD;"));
-    TEST_ASSERT_FALSE(acknowledges("OC:1:0082059AD3BD;"));
-    TEST_ASSERT_FALSE(acknowledges("OK"));
-    TEST_ASSERT_FALSE(acknowledges("OK;OK;"));
+    TEST_ASSERT_EQUAL(1, acknowledged("OK;"));
+    TEST_ASSERT_EQUAL(1, acknowledged("ERR;"));
+    TEST_ASSERT_EQUAL(0, acknowledged(""));
+    TEST_ASSERT_EQUAL(0, acknowledged("O:11:0082059AD3BD;"));
+    TEST_ASSERT_EQUAL(0, acknowledged("OC:1:0082059AD3BD;"));
+    TEST_ASSERT_EQUAL(0, acknowledged("OK"));
+    // A toy may answer two commands at once.
+    TEST_ASSERT_EQUAL(2, acknowledged("OK;OK;"));
+    TEST_ASSERT_EQUAL(2, acknowledged("OK;ERR;"));
+    TEST_ASSERT_EQUAL(0, acknowledged("OK;x"));
 }
 
 int main(int, char **) {

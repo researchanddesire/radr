@@ -2,6 +2,7 @@
 
 #include <Fonts/FreeSans9pt7b.h>
 
+#include <algorithm>
 #include <cstdio>
 
 #include "constants/Colors.h"
@@ -35,11 +36,16 @@ void paintKnob(Adafruit_GFX &gfx, const KnobValue &knob, bool besideShoulder) {
              kBaseline, value, Align::Center);
         return;
     }
-    text(gfx, &FreeSans9pt7b, Colors::lightGray, kMargin, kBaseline,
-         knob.name);
-    text(gfx, &FreeSans9pt7b, Colors::speedText,
-         kMargin + textWidth(&FreeSans9pt7b, knob.name) + kNameGap, kBaseline,
-         value);
+    // "Vibrate 100%" is wider than the room behind the margin. It moves to the
+    // left then, and still ends before the icons.
+    const int nameWidth = textWidth(&FreeSans9pt7b, knob.name);
+    const int beforeValue = textWidth(&FreeSans9pt7b, value) + kNameGap;
+    const int right =
+        std::min(kMargin + nameWidth + beforeValue, kBarRight - 1);
+    text(gfx, &FreeSans9pt7b, Colors::lightGray, right - beforeValue, kBaseline,
+         knob.name, Align::Right);
+    text(gfx, &FreeSans9pt7b, Colors::speedText, right, kBaseline, value,
+         Align::Right);
 }
 
 }  // namespace
