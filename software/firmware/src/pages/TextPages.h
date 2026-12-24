@@ -87,7 +87,6 @@ enum class UpdateFailure : uint8_t {
     BadPlan,
     NotVerified,
     NoMemory,
-    ConnectionLost,
     LibraryNotInstalled,
     NotInstalled,
 };

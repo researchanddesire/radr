@@ -254,7 +254,7 @@ void updateFilesystemTask(void *pvParameters) {
     const firmware::Artifact *artifact = artifactForRole("filesystem");
     if (artifact == nullptr) {
         ESP_LOGE(UPDATE_TAG, "Filesystem update is no longer available");
-        updateFailure = UpdateFailure::ConnectionLost;
+        updateFailure = UpdateFailure::BadPlan;
         isFilesystemUpdateAvailable = false;
         isSoftwareUpdateAvailable = false;
         finishTask();
@@ -265,16 +265,18 @@ void updateFilesystemTask(void *pvParameters) {
     // leaves the files as they are.
     LittleFS.end();
     String error;
+    bool hasWritten = false;
     const bool installed = firmware::installSignedArtifact(
         *artifact, pendingSignedRelease.filesystemSha256,
-        pendingSignedRelease.filesystemSizeBytes, U_SPIFFS, error);
+        pendingSignedRelease.filesystemSizeBytes, U_SPIFFS, error, &hasWritten);
     if (!LittleFS.begin()) {
         ESP_LOGE(UPDATE_TAG, "Failed to remount LittleFS after update");
     }
     if (!installed) {
         ESP_LOGE(UPDATE_TAG, "Filesystem update failed: %s", error.c_str());
-        // Written over the only copy, which names the toys that the remote knows.
-        updateFailure = UpdateFailure::LibraryNotInstalled;
+        // There is only one copy, and it names the toys that the remote knows.
+        updateFailure = hasWritten ? UpdateFailure::LibraryNotInstalled
+                                   : UpdateFailure::NotInstalled;
         // Do not install the application when the ordered filesystem step did
         // not verify. The existing bootable application remains selected.
         isSoftwareUpdateAvailable = false;
@@ -287,7 +289,7 @@ void updateSoftwareTask(void *pvParameters) {
     const firmware::Artifact *artifact = artifactForRole("application");
     if (artifact == nullptr) {
         ESP_LOGE(UPDATE_TAG, "Application update is no longer available");
-        updateFailure = UpdateFailure::ConnectionLost;
+        updateFailure = UpdateFailure::BadPlan;
         isSoftwareUpdateAvailable = false;
         finishTask();
         return;

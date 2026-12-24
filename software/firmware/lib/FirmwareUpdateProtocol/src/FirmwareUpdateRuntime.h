@@ -206,26 +206,33 @@ class FlashWriter {
   public:
     explicit FlashWriter(int updateCommand) : command_(updateCommand) {}
 
-    bool begin(std::uint32_t size) { return Update.begin(size, command_); }
+    bool begin(std::uint32_t size) {
+        hasBegun_ = Update.begin(size, command_);
+        return hasBegun_;
+    }
     bool write(unsigned char *bytes, std::size_t size) {
         return Update.write(bytes, size) == size;
     }
     bool end() { return Update.end(true); }
     void abort() { Update.abort(); }
+    bool hasBegun() const { return hasBegun_; }
 
   private:
     const int command_;
+    bool hasBegun_ = false;
 };
 
 // Installs one image of an offer whose provenance verified
 // (provenance::stageUpdate). `signedSha256` and `signedSizeBytes` are the
 // values the signature vouches for, never the answer's: an offered image that
 // differs from them is refused before anything is downloaded, and the
-// download is checked against them.
+// download is checked against them. After a failure, `hasWritten` tells whether
+// the flash may hold a part of the image.
 inline bool installSignedArtifact(const Artifact &artifact,
                                   const std::string &signedSha256,
                                   std::uint32_t signedSizeBytes,
-                                  int updateCommand, String &error) {
+                                  int updateCommand, String &error,
+                                  bool *hasWritten = nullptr) {
     if (!isSha256(signedSha256) || signedSizeBytes == 0 ||
         artifact.sha256 != signedSha256 ||
         artifact.sizeBytes != signedSizeBytes) {
@@ -249,6 +256,7 @@ inline bool installSignedArtifact(const Artifact &artifact,
         memory != nullptr
             ? install::replace(connection, hash, image, memory.get(), flash)
             : install::stream(connection, hash, image, flash);
+    if (hasWritten != nullptr) *hasWritten = flash.hasBegun();
     if (failure == nullptr) return true;
     error = String(failure) + " (HTTP " + String(connection.status()) + ")";
     return false;

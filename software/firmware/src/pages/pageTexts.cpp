@@ -348,9 +348,6 @@ const char *updateFailureText(UpdateFailure failure) {
         case UpdateFailure::NoMemory:
             return "The remote was out of memory. Try again after the "
                    "restart." RESTARTS_BY_ITSELF;
-        case UpdateFailure::ConnectionLost:
-            return "The Wi-Fi dropped before the download. Check your Wi-Fi, "
-                   "then try again." RESTARTS_BY_ITSELF;
         case UpdateFailure::LibraryNotInstalled:
             return "The download did not finish. Some toys may be missing "
                    "until the update succeeds. Check your Wi-Fi, then try "
