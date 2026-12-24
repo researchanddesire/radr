@@ -166,6 +166,15 @@ wanted mode, but the follower stays until a homing has ended. It holds only
 the shared RAD BLE client, never the device, and does nothing on OSSM firmware
 without RAD BLE replies.
 
+Only a press makes the OSSM home: Start Homing, or a mode picked from the menu.
+Before each request that the remote sends by itself, it reads `motion.homed`
+(`OssmRadBle::askHomed`): right after connecting, after Back
+(`ossm_mode_follow::unlessItHomes`) and in the follower (`ossm_follow.h`). An
+OSSM that says it has not homed gets no request, and the page "OSSM is not
+homed" offers Start Homing. So a homing that somebody ends with the OSSM's own
+knob, or from an app, stays ended. Without an answer the follower asks again;
+OSSM firmware that does not know the value gets the request as before.
+
 The follower is also how the remote knows that the OSSM homes
 (`OssmRadBle::isHoming`, `ossm_mode_follow::homesAfter`): from its first read
 that finds a homing, about 1.5 s after the mode request, until the OSSM is in
@@ -257,7 +266,8 @@ wanted mode five times a second (`ossm_wait::reasonFor`, `WaitWatch` in
 | The OSSM's state | The page says | The right button |
 | --- | --- | --- |
 | `menu`, after it played the mode | OSSM stopped | Resume, or Start Homing |
-| `menu`, although the follower asked for the mode | OSSM didn't start | Retry, or Start Homing |
+| `menu`, although the follower asked for the mode | OSSM didn't start | Retry |
+| `menu`, not homed: right after connecting, or when somebody ended the homing | OSSM is not homed | Start Homing |
 | `coolDown` | Motor too hot | None |
 | `beltSlipAlert` | Belt slipping | None |
 | `error` | OSSM error | Restart, which asks first |

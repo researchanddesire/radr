@@ -269,7 +269,7 @@ namespace actions {
         }
         const WaitReason reason = device->waits.due();
         device->waits.say(reason);
-        const bool homes = waitsInMenu(reason) && device->homesFirst();
+        const bool homes = device->homesFirst(reason);
         setNotIdle("device_waits");
         playBuzzerPattern(BuzzerPattern::DOUBLE_BEEP);
         showTextPage(waitPage(reason, homes));

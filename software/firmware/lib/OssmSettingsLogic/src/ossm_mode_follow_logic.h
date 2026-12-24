@@ -106,8 +106,23 @@ inline bool homesAfter(bool before, const std::string &state,
            !neverPress(state);
 }
 
+/// What the OSSM says about its end stops ("motion.homed").
+enum class Homed {
+    Yes,
+    No,        // a mode request makes it home
+    Unsaid,    // its firmware does not say
+    NoAnswer,  // not now: ask again
+};
+
+// A mode request makes an OSSM home that has not homed. The remote sends that
+// one only for a press: on Start Homing, or on a mode in its menu. By itself
+// it leaves such an OSSM alone and shows the page with Start Homing
+// (ossm_wait.h). Somebody may just have ended a homing at the OSSM's own knob
+// or from an app, and it must not start again behind that (rad-app#3765).
+
 enum class ConnectAction {
     None,        // send no mode request now
+    AskPerson,   // nor later: it would home, and nobody asked for that
     PressOnce,   // one request; the follower asks again if it is lost
     PressTwice,  // OSSM firmware without RAD BLE replies (no follower)
 };
@@ -130,8 +145,17 @@ inline ConnectAction connectAction(bool stateKnown, const std::string &state,
     return ConnectAction::PressTwice;
 }
 
-// A mode picked from the RADR menu reads the OSSM's state first and waits
-// this long for it. The read runs in the state machine, so it is short.
+/// The same `action`, once the OSSM said whether it has homed. An OSSM that
+/// did not answer is left to the follower, which asks it again.
+inline ConnectAction unlessItHomes(ConnectAction action, Homed homed) {
+    if (action == ConnectAction::None) return action;
+    if (homed == Homed::No) return ConnectAction::AskPerson;
+    if (homed == Homed::NoAnswer) return ConnectAction::None;
+    return action;
+}
+
+// A mode picked from the RADR menu, and Back, read the OSSM's state first and
+// wait this long for it. The read runs in the state machine, so it is short.
 constexpr uint32_t kPickStateReadMs = 800;
 
 enum class PickAction {

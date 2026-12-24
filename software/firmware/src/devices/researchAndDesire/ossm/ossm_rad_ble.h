@@ -79,8 +79,10 @@ class OssmRadBle {
     ossm_stop::Look look(uint32_t timeoutMs);
     // The speed it is set to, in percent. False when it did not say.
     bool readSpeed(float &percent, uint32_t timeoutMs);
-    // Whether it has homed. False when it did not say.
+    // Whether it has homed. False, and `homed` as it was, when it did not say.
     bool readHomed(bool &homed, uint32_t timeoutMs);
+    ossm_mode_follow::Homed askHomed(
+        uint32_t timeoutMs = ossm_rad_ble::kRequestTimeoutMs);
     // Ends any movement at once and leaves the OSSM un-homed. True when it
     // took the command; what it does then is for look() to say.
     bool emergencyStop(uint32_t timeoutMs);
