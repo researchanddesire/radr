@@ -116,13 +116,14 @@ GitHub only offers this once the workflow file is on `main`; until then use step
 
 A scenario that fails because of the firmware, not the tooling, goes to `scenarios/findings/` with a
 line in the README; the workflow does not play that folder. A scenario that needs something the
-emulator does not have (an OSSM in range, Wi-Fi, an update, sleep) is not possible yet; the README
-lists what stands in for what.
+emulator does not have (an OSSM in range, the Wi-Fi portal, sleep) is not possible yet; the README
+lists what stands in for what. An update is: see "Scenarios that update the remote" there.
 
 ## 7. When the firmware changes under the tooling
 
 The stand-ins hook firmware names: the functions in `stubs-radr.json`, the milestones in
 `gdbside/scenario.py`, and in `gdbside/world.py` the button and encoder objects, `activeMenu`,
 `mainMenu`, `settingsMenu`, `serviceSetupPortal` (the 100 Hz tick) and the display driver's pixel
-functions. A rename shows up as `hook not placed` or `milestones not in this build` in `gdb.log` and
-as an `incomplete` run. Change the tooling in the same pull request as the rename.
+functions, and for the update scenarios the HTTPS client's functions in `gdbside/fake_server.py`.
+A rename shows up as `hook not placed` or `milestones not in this build` in `gdb.log` and as an
+`incomplete` run. Change the tooling in the same pull request as the rename.

@@ -127,6 +127,9 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `shoulder-tab-dial` | to the main menu with no OSSM connected, a shoulder button to the OSSM tab ("No OSSM connected"), then one detent of the right dial; the remote must not restart | about 15 s |
 | `search-soak` | memory test: seven device searches in a row; free RAM measured after the second and after the seventh | about 55 s |
 | `menu-soak` | memory test: four round trips between the main menu and Settings; free RAM measured after the first and after the fourth | about 70 s |
+| `update` | Settings, Update Device: a release with other toy files and a firmware, nine seconds without Wi-Fi near the end of the toy files; both must be installed when the remote restarts | about 40 s |
+| `update-breaks-off` | the same, but the Wi-Fi goes away for good in the middle of the toy files; the remote must give up and restart with the firmware and the toy files it had | about 60 s |
+| `update-same-files` | a release with the toy files the remote already has; it must load only the firmware | about 25 s |
 
 `boot-menu`, `menu-walk`, `device-scan`, `search-soak` and `menu-soak` also expect at least
 124,000 bytes of free internal RAM at their lowest and a largest block that never falls below
@@ -138,6 +141,11 @@ was seven pages of text defined in a header and so built again in each of the 21
 included it, which no review had noticed. `back-during-redraw` and `shoulder-tab-dial` keep the
 floors they were written with (60,000 free and a largest block of 24,576, the firmware's own
 budget).
+
+The three update scenarios end with the restart that ends every update; any other restart is a
+finding. After the run the flash is compared with what was offered ("Scenarios that update the
+remote"), so an update that says "done" and leaves something else behind fails. Their floors are
+115,000 bytes free and a largest block of 75,000 (measured 129,184 and 88,252).
 
 The two soak scenarios are the memory tests. They repeat one action and `measure` free RAM at the
 same point of an early round and of the last one; the summary's `ram_free_drift` is the first
@@ -162,16 +170,18 @@ the workflow; run one by its path. See "Findings kept as scenarios".
 | `failed_allocs` | failed allocations and task creations the recorder saw, plus `Could not create task` and out-of-memory lines in the log |
 | `restarts`, `panics` | counted from the records and the log |
 | `milestones` | the milestones reached, in order |
+| `flash`, `downloaded` | only of a scenario with a `release`: what the run left in the flash, and how many bytes of the two images the firmware loaded |
 | `stack_peaks` | per task: deepest stack use and stack size, in bytes |
 | `verdict`, `notes` | below |
 
 ### Verdict
 
 - `pass`: the scenario reached its end and nothing below was seen.
-- `fail`: a finding. A firmware panic, abort or assert; a restart; a watchdog or brownout reset; a
-  stack overflow; a failed allocation or task creation; a largest free block after BLE init below
-  the firmware's own budget (`RADR_MIN_LARGEST_BLOCK`, 24,576 bytes); a milestone the scenario
-  expects that was not reached; or another `expect` of the scenario that was not met.
+- `fail`: a finding. A firmware panic, abort or assert; a restart (but not the one a scenario ends
+  with); a watchdog or brownout reset; a stack overflow; a failed allocation or task creation; a
+  largest free block after BLE init below the firmware's own budget (`RADR_MIN_LARGEST_BLOCK`,
+  24,576 bytes); a milestone the scenario expects that was not reached; or another `expect` of the
+  scenario that was not met.
 - `incomplete`: the scenario did not reach its end (a press the firmware never took, a limit, no
   progress, the emulator stopped) and there is no finding. Run it again before reading anything
   into it. The workflow treats it as a failure.
@@ -235,6 +245,9 @@ A scenario can add its own: `"milestones": [{"symbol": "drawControllerTask", "la
 Step keys: `after` (required), `nth` (the nth time the milestone comes up after the step before),
 `label`, `chapter`, `timeout_ms` (give up when the next step's milestone has not come), `do`.
 
+A last step with `"ends_with": "restart"` finishes the scenario when the firmware restarts during that
+step. A restart at any other time stays a finding.
+
 Actions:
 
 | Action | Meaning |
@@ -258,6 +271,31 @@ finishes without two measures fails: it has not shown what it was written to sho
 `python -m unittest discover -s software/scripts/emulator -p 'test_*.py'` validates every scenario
 file. To play a new one on every pull request, add its id to the default `scenarios` in
 `.github/workflows/emulator-runs.yml` (two places).
+
+### Scenarios that update the remote
+
+A scenario with a `release` gets a dashboard that offers one, and a Wi-Fi that is connected:
+
+```json
+"release": {"version": "9.9.9", "files": "changed", "breaks": [["filesystem", 3000000, 9000]]},
+"expect": {"flash": "installed", "downloaded_at_most": 7000000},
+```
+
+- The images are made from the build itself: its own firmware, and its toy files as they are
+  (`"files": "same"`) or with one byte of every 4 KB block changed (`"changed"`, the default). The
+  changed image is no file system any more; the run ends before anything reads it.
+- `breaks`: when the firmware has loaded that many bytes of the `filesystem` or `application` image,
+  the Wi-Fi is gone for that many milliseconds, or for good with `null`.
+- `expect.flash` is what the run must leave in the flash. The kept flash is compared with the images
+  after the run (`gdbside/release.py`): `installed` (the next start runs the offered firmware, with
+  the offered toy files), `unchanged` (it runs the firmware from before, with the toy files from
+  before), `files only` (the new toy files with the firmware from before) or `broken: ...`.
+
+The firmware does everything else itself: it asks, checks every field of the offer against the signed
+token, loads, checks the hashes, writes and reads back. One check is answered for it, the mathematics
+of the token's signature, because no release key signs test data; the native test
+`security_firmware_provenance` covers that with keys of its own. The flash of a run that did not pass
+stays in the raw folder as `flash.bin`.
 
 ## The run file
 
@@ -296,7 +334,7 @@ uses is replaced from the debugger:
 | Console | UART0 (the build has `ARDUINO_USB_CDC_ON_BOOT=0`), written to `serial.log` |
 | System PLL | `rtc_clk_bbpll_configure` returns at once: QEMU never reports the calibration as done |
 | ADC calibration | `adc_hw_calibration`, an ESP-IDF start-up constructor that FastLED's ADC one-shot code links in (FastLED 3.10.10), returns at once: QEMU's ADC never finishes its calibration reads. Nothing in the firmware reads the ADC |
-| Flash reads | QEMU answers the firmware's quad-I/O reads two bytes late. `esp_flash_read` of a data partition (NVS, OTA data, LittleFS, core dump) is answered from the flash image QEMU works on. Reads of the application partitions are left as they are: see "Known limits" |
+| Flash reads | QEMU answers the firmware's quad-I/O reads two bytes late. `esp_flash_read` of a data partition (NVS, OTA data, LittleFS, core dump) and of the second application slot, which an update reads back, is answered from the flash image QEMU works on. Reads of the running slot are left as they are: see "Known limits" |
 | Buttons under the screen | each `OneButton`'s pressed level is set, so its own debounce and click logic run |
 | Shoulder buttons | `digitalRead()` calls in `drawMenuTask` and `drawControllerTask` are answered: high, low while pressed |
 | Dials | detents are added to each encoder's count (4 counts a detent) |
@@ -305,7 +343,8 @@ uses is replaced from the debugger:
 | Backlight, buzzer (LEDC) | the Arduino `ledc*` calls return success; the backlight duty is recorded |
 | Status LEDs | `CFastLED::show` returns at once |
 | Bluetooth controller | `esp_bt_controller_init/enable` succeed and a stand-in answers the host's HCI commands (`gdbside/fake_hci.py`): NimBLE starts, advertises and scans, and no advertisement ever arrives |
-| Wi-Fi | `esp_wifi_start` returns success; nothing connects |
+| Wi-Fi | `esp_wifi_start` returns success; nothing connects. In a scenario with a `release`, `WiFi.status()` says connected |
+| Dashboard and storage | only in a scenario with a `release`: the `esp_http_client_*` functions are answered by `gdbside/fake_server.py`, and `mbedtls_pk_verify` returns success. There is no TLS in a run |
 | Watchdog timers | off (`wdt_disable`): the emulated clock stands still while the debugger works |
 | MAC address | an eFuse image with a fixed test address (`7C:DF:A1:E0:00:01`) |
 | Network | QEMU's user network with `restrict=on`: nothing leaves the machine |
@@ -354,12 +393,15 @@ Fixed, and now built-in scenarios:
 - **The running image's digest.** With the application partitions' flash reads corrected as well, the
   firmware goes on to hash its image through a flash mapping and QEMU ends in a nested exception.
   They are left uncorrected, so `esp_partition_get_sha256` fails cleanly: `image_sha256` in the
-  `RADR_HEALTH` boot line is empty, the staging-only rig observer prints `RAD_HEALTH invalid running
-  image` and does not start its task, and an update could not be verified.
+  `RADR_HEALTH` boot line is empty, and the staging-only rig observer prints `RAD_HEALTH invalid running
+  image` and does not start its task. An update is not affected: it reads back the second slot.
 - **Memory figures run high.** No radio, no connection, no TLS: the Bluetooth controller's and
   Wi-Fi's own allocations are missing. Use the figures to compare builds.
-- **No Wi-Fi, no update, no deep sleep.** Scenarios that enter the Wi-Fi portal, an update or sleep
-  are not supported.
+- **No Wi-Fi portal, no deep sleep.** Scenarios that enter them are not supported.
+- **An update without its radio.** Nothing of Wi-Fi or TLS runs, so an update has more free RAM here than
+  on hardware, and it takes seconds instead of minutes. What it writes, and in which order, is real.
+- **One start per run.** The run ends at the restart. That the next start runs the new firmware is read
+  from the OTA data, not played.
 - **Timing.** Drawing is instant for the firmware (no SPI transfer time); interrupt timing is that of
   the instruction counter, not of the chip.
 - **Live mode.** The OSSM tooling's `serve` and `client` are not ported.
@@ -374,6 +416,7 @@ Fixed, and now built-in scenarios:
 | `pack.py`, `runfile.py` | raw records to run file; summary, verdict, check, compare |
 | `gdbside/driver.py` | runs inside GDB: installs the stand-ins, runs the firmware, writes `result.json` |
 | `gdbside/world.py`, `stubs.py`, `fake_hci.py` | the stand-ins |
+| `gdbside/release.py`, `fake_server.py` | the release of an update scenario and the look at the flash afterwards; the dashboard that offers it |
 | `gdbside/scenario.py`, `taskrec.py` | the scenario engine; the task, stack and heap recorder |
 | `scenarios/`, `stubs-radr.json` | scenario files; the list of early returns |
-| `test_*.py` | unit tests of the scenario engine, packing, run files and the debug info repair (no QEMU needed) |
+| `test_*.py` | unit tests of the scenario engine, releases, packing, run files and the debug info repair (no QEMU needed) |

@@ -60,6 +60,10 @@ try:
     fake_hci.install()
 except gdb.error as e:
     log(f"no Bluetooth controller stand-in: {e}")
+server = None
+if (CFG.get("scenario") or {}).get("release"):
+    import fake_server
+    server = fake_server.install(CFG["scenario"]["release"])
 REC = None
 recorder = CFG.get("recorder") or {}
 if recorder.get("stacks") or recorder.get("heap"):
@@ -144,6 +148,7 @@ result = {
     "panic_bt": panic["bt"],
     "stalled": stalled["hit"],
     "restarts": W.restarts,
+    "expected_restarts": player.expected_restarts,
     "tick": tick,
     "wall_s": round(time.time() - t0, 1),
     "milestones": player.reached,
@@ -154,6 +159,8 @@ result = {
     "hooks": {f"{b.name} {b.location}": b.hits for b in world.HOOKS},
     "stubs": {s.spec: s.hits for s in stubs},
 }
+if server:
+    result["downloaded"] = server.loaded
 W.emit("e", tick, msg="end of run", outcome=result["outcome"])
 W.out.close()
 if REC:

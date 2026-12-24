@@ -91,6 +91,10 @@ def simple(do, after="device list", **step):
             "steps": [dict({"after": after, "do": do}, **step)]}
 
 
+def releasing(release):
+    return dict(simple([], after="page", ends_with="restart"), release=release)
+
+
 class Validation(unittest.TestCase):
     def test_every_shipped_scenario_is_valid(self):
         files = glob.glob(os.path.join(HERE, "scenarios", "**", "*.scenario.json"), recursive=True)
@@ -99,7 +103,8 @@ class Validation(unittest.TestCase):
             with open(path, encoding="utf-8") as f:
                 sc = scenario.validate(json.load(f))
             self.assertEqual(os.path.basename(path), sc["id"] + ".scenario.json")
-            self.assertTrue(any(a.get("end") for s in sc["steps"] for a in s.get("do", [])), path)
+            ends = any(a.get("end") for s in sc["steps"] for a in s.get("do", []))
+            self.assertTrue(ends or sc["steps"][-1].get("ends_with") == "restart", path)
 
     def test_mistakes_are_refused(self):
         bad = [
@@ -116,6 +121,17 @@ class Validation(unittest.TestCase):
             simple([{"at": 0, "times": 2}]),
             simple([{"at": 0, "measure": ""}]),
             simple([{"at": 0, "measure": 3}]),
+            simple([], ends_with="sleep"),
+            {"schema": scenario.SCHEMA, "id": "t", "name": "T",
+             "steps": [{"after": "page", "ends_with": "restart"}, {"after": "main menu"}]},
+            releasing({}),
+            releasing({"version": 3}),
+            releasing({"version": "9.9.9", "files": "old"}),
+            releasing({"version": "9.9.9", "file": "same"}),
+            releasing({"version": "9.9.9", "breaks": [["toys", 0, None]]}),
+            releasing({"version": "9.9.9", "breaks": [["filesystem", -1, None]]}),
+            releasing({"version": "9.9.9", "breaks": [["filesystem", 0, 0]]}),
+            releasing({"version": "9.9.9", "breaks": [["filesystem", 0]]}),
         ]
         for sc in bad:
             with self.assertRaises(scenario.ScenarioError, msg=json.dumps(sc)):
@@ -220,6 +236,19 @@ class Playing(unittest.TestCase):
         self.assertEqual(w.outcome, "gave up")
         self.assertIn("gave up waiting for device list", w.events())
         self.assertFalse(p.finished)
+
+    def test_only_the_last_step_can_wait_for_the_restart(self):
+        update = releasing({"version": "9.9.9", "files": "same", "breaks": [["application", 0, 9000]]})
+        p = play(update, FakeWorld(), {1000: "page"})
+        self.assertFalse(p.finished)
+        p.restarted()
+        self.assertEqual((p.finished, p.expected_restarts), (True, 1))
+        for sc, script in ((update, {1000: "main menu"}),                 # before the step it belongs to
+                           (simple([], after="page"), {1000: "page"}),    # a step that does not wait for it
+                           ({"schema": scenario.SCHEMA, "id": "t", "name": "T"}, {})):
+            p = play(sc, FakeWorld(), script)
+            p.restarted()
+            self.assertEqual((p.finished, p.expected_restarts), (False, 0))
 
     def test_health_ticks_are_records_not_milestones(self):
         w = FakeWorld()
