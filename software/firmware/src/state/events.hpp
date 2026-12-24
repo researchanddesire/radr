@@ -118,3 +118,8 @@ struct ble_consent_closed : public base_event {};
 // pages of a running device it is one step, and the device stops with it. The
 // remote's own Menu button opens the menu over the device instead (play_menu).
 struct main_menu_requested : public base_event {};
+
+// The device does not play what the remote asked for, or no longer for the same
+// reason (Device::waitReason). Sent from the buttons' task, where the device's
+// other work is done.
+struct device_waits_event : public base_event {};

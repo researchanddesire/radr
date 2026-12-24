@@ -480,6 +480,45 @@ void test_reads_whether_the_ossm_is_homed() {
     }
 }
 
+// Only an answer counts: a request that makes an OSSM home must not go out
+// because a reply was lost.
+void test_tells_not_homed_from_not_said() {
+    using ossm_mode_follow::Homed;
+    Reply reply;
+    reply.ok = true;
+    reply.resultJson = R"({"path":"motion.homed","value":true})";
+    TEST_ASSERT_TRUE(homedFrom(reply) == Homed::Yes);
+    reply.resultJson = R"({"path":"motion.homed","value":false})";
+    TEST_ASSERT_TRUE(homedFrom(reply) == Homed::No);
+    reply.resultJson = R"({"path":"motion.homed"})";
+    TEST_ASSERT_TRUE(homedFrom(reply) == Homed::NoAnswer);
+    for (const char *code : {"unknown_path", "unsupported"}) {
+        TEST_ASSERT_TRUE_MESSAGE(
+            homedFrom(failedReply(code, "")) == Homed::Unsaid, code);
+    }
+    for (const char *code :
+         {"timeout", "busy", "write_failed", "cancelled", "unavailable"}) {
+        TEST_ASSERT_TRUE_MESSAGE(
+            homedFrom(failedReply(code, "")) == Homed::NoAnswer, code);
+    }
+}
+
+// A question without an answer leaves what was known as it was.
+void test_a_lost_answer_leaves_what_was_known() {
+    using ossm_mode_follow::Homed;
+    for (const bool before : {false, true}) {
+        bool homed = before;
+        TEST_ASSERT_FALSE(saysHomed(Homed::Unsaid, homed));
+        TEST_ASSERT_FALSE(saysHomed(Homed::NoAnswer, homed));
+        TEST_ASSERT_EQUAL(before, homed);
+    }
+    bool homed = false;
+    TEST_ASSERT_TRUE(saysHomed(Homed::Yes, homed));
+    TEST_ASSERT_TRUE(homed);
+    TEST_ASSERT_TRUE(saysHomed(Homed::No, homed));
+    TEST_ASSERT_FALSE(homed);
+}
+
 // The emergency stop as every OSSM release takes it. Without a lease the
 // request goes out as well, and the OSSM decides.
 void test_builds_the_emergency_stop() {
@@ -549,6 +588,8 @@ int main(int, char **) {
     RUN_TEST(test_binary_garbage_is_ignored);
     RUN_TEST(test_lease_and_setting_reads_reject_wrong_types);
     RUN_TEST(test_reads_whether_the_ossm_is_homed);
+    RUN_TEST(test_tells_not_homed_from_not_said);
+    RUN_TEST(test_a_lost_answer_leaves_what_was_known);
     RUN_TEST(test_builds_the_emergency_stop);
     RUN_TEST(test_request_escapes_hostile_paths);
     return UNITY_END();
