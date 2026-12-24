@@ -11,6 +11,7 @@
 #include <esp_crt_bundle.h>
 #include <esp_heap_caps.h>
 #include <esp_http_client.h>
+#include <esp_partition.h>
 #include <mbedtls/sha256.h>
 
 #include <memory>
@@ -213,6 +214,21 @@ class FlashWriter {
     const int command_;
 };
 
+// Whether this remote has these device files already. Nothing writes to them
+// while the remote runs, so their partition is the image they came in, and
+// pack_device_files.py makes the same image of the same files.
+inline bool hasDeviceFiles(const install::Image &image) {
+    const esp_partition_t *partition = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
+    if (partition == nullptr) return false;
+    ImageHash hash;
+    return install::isThere(
+        hash, image,
+        [&](std::uint32_t at, unsigned char *bytes, std::size_t size) {
+            return esp_partition_read(partition, at, bytes, size) == ESP_OK;
+        });
+}
+
 // Installs one image of an offer whose provenance verified
 // (provenance::stageUpdate). `signedSha256` and `signedSizeBytes` are the
 // values the signature vouches for, never the answer's: an offered image that
@@ -228,6 +244,11 @@ inline bool installSignedArtifact(const Artifact &artifact,
         error = "image is not the signed image";
         return false;
     }
+    const install::Image image{signedSizeBytes, signedSha256};
+    if (updateCommand == U_SPIFFS && hasDeviceFiles(image)) {
+        ESP_LOGI("UPDATE", "The device files are the same, nothing to load");
+        return true;
+    }
     // The device files wait in PSRAM until all of them are there. Without
     // enough of it (a remote has 8 MB, the files take 3.4) they go straight into
     // the flash, like the firmware into its second slot.
@@ -237,7 +258,6 @@ inline bool installSignedArtifact(const Artifact &artifact,
                   heap_caps_malloc(signedSizeBytes, MALLOC_CAP_SPIRAM))
             : nullptr,
         heap_caps_free);
-    const install::Image image{signedSizeBytes, signedSha256};
     ImageConnection connection(artifact.url);
     ImageHash hash;
     FlashWriter flash(updateCommand);

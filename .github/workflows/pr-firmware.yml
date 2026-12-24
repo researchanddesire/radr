@@ -133,6 +133,10 @@ jobs:
         env:
           PIO_ENV: ${{ matrix.environment }}
         run: pio run -e "$PIO_ENV" -t buildfs
+      - name: Check that the same device files make the same image
+        run: >-
+          "$HOME/.platformio/penv/bin/python" -m unittest
+          discover -s ../scripts -p 'test_pack_device_files.py'
       - name: Package the exact staging images
         if: matrix.track == 'staging'
         env:
