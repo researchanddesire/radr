@@ -154,6 +154,7 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - When dashboard admission is enabled, PRs and merged firmware candidates share one priority queue. The rig finishes the active run before starting the next. Hold fixtures through `rig_lock`. A reviewed PR can still preempt a manual bench session. Its OSSM guard checks, including latch recovery before flashing, still apply.
 - Mirror the shared PR harness files in `software/scripts/hil/` across LKBX, DTT, OSSM and RADR. Install the dedicated release queue worker from LKBX with `install-release-queue.ps1`.
 - Keep Wi-Fi credentials, fixture identities, and raw device logs outside the repository.
+- Whatever a run writes to its evidence or its console goes through `software/scripts/hil/public.py` (`test_public.py`): anyone can download the evidence of a public repository, so it names a unit by its variant, never by an address, an ID, a camera's serial number or a command line.
 - A missing device or incomplete three-minute observation must fail validation.
 
 ## Emulator runs
