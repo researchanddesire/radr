@@ -28,10 +28,11 @@ void onBleControlLeaseEnded();
 
 // Each request may raise speed, stroke, depth or a dial by a few points
 // only (lib/BleControlGuard/src/remote_raise_limit.h). Returns the value to
-// apply; `limited` says whether it differs from the request.
+// apply; `limited` says whether it differs from the request. `steps`: how many
+// the control has from nothing to full.
 enum class BleRaiseControl : uint8_t { Speed, Stroke, Depth, RightDial, Count };
 int limitBleRaise(BleRaiseControl control, int current, int requested,
-                  bool &limited);
+                  bool &limited, int steps = 100);
 
 // State machine side of the prompt (state/machine.h).
 bool bleConsentPromptArmed();

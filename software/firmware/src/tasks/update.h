@@ -13,6 +13,10 @@ extern bool isFilesystemUpdateAvailable;
 // Why the last self-update step stopped, for the Update Failed page.
 extern UpdateFailure updateFailure;
 
+// The server said that this remote has the latest firmware. It gives other
+// reasons for no update as well, such as a release that was paused.
+extern bool hasLatestFirmware;
+
 bool isUpdateAvailable();
 bool confirmRunningFirmware();
 

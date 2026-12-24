@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include "utils/psramTask.h"
 
+#include <atomic>
+
 #include <Adafruit_GFX.h>
 #include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
@@ -26,6 +28,7 @@
 #include "pages/controller.h"
 #include "pages/menus.h"
 #include "devices/researchAndDesire/ossm/ossm_state.h"
+#include "devices/researchAndDesire/ossm/ossm_update_wait.h"
 #include "pages/linkPairing.h"
 #include "pages/ossmSettings.h"
 #include "pages/ossmUpdate.h"
@@ -33,6 +36,7 @@
 #include "tasks/update.h"
 #include "utils/psramTask.h"
 #include "services/leftEncoderMonitor.h"
+#include "services/pressPage.h"
 #include "pages/blePairingPage.h"
 #include "services/bleControl.h"
 #include "services/blePairing.h"
@@ -51,6 +55,8 @@ void fireStateMachineDoneEvent();
 void fireStateMachineTaskFailedEvent();
 void fireStateMachineConnectedErrorEvent();
 void fireStateMachineNoDeviceEvent();
+void fireStateMachineOssmUpdateSlowEvent();
+void fireStateMachineOssmUpdateSilentEvent();
 
 namespace actions {
 
@@ -226,6 +232,7 @@ namespace actions {
     // a step of the knob that it had just read would go out after the stop. So
     // the device is stopped at once, and again when that task is gone.
     inline auto stop = []() {
+        stopTurn.begin();
         if (device == nullptr) {
             return;
         }
@@ -236,6 +243,7 @@ namespace actions {
 
     // Stop on the Streaming screen (rad-app#3392).
     inline auto stopStreaming = []() {
+        stopTurn.begin();
         if (device == nullptr) {
             return;
         }
@@ -250,14 +258,23 @@ namespace actions {
         return [&stopped, &unhomed]() {
             stopPageTasks();
             const uint32_t began = millis();
+            lastStop.toy = device != nullptr && !device->menuFeatures().ossm;
             lastStop.result = device != nullptr ? device->confirmStop()
                                                 : StopResult::Lost;
             lastStop.tookMs = millis() - began;
             if (!standsStill(lastStop.result)) {
                 playBuzzerPattern(BuzzerPattern::ERROR_BEEP);
             }
-            showTextPage(stopPage(lastStop.result, stopped, unhomed));
+            showTextPage(stopPage(lastStop, stopped, unhomed));
+            stopTurn.end();
         };
+    };
+
+    // The link broke on the page of a device that had not stopped.
+    inline auto drawStopLost = []() {
+        stopPageTasks();
+        lastStop.result = StopResult::Lost;
+        showTextPage(stopPage(lastStop, stopLostPage, stopLostPage));
     };
 
     inline auto softPause = []() {
@@ -300,11 +317,16 @@ namespace actions {
 
     // Before a page that has no button to pause the device: it stops, and an
     // OSSM goes back to its menu. The knob's task ends in between, as in stop.
+    // The lights of the control screens go with it.
     inline auto stopPlay = []() {
-        if (device == nullptr || !device->isConnected) return;
-        if (device->isInMode()) device->halt();
-        stopLeftEncoderMonitoring();
-        device->onMenuOpen();
+        if (device != nullptr && device->isConnected) {
+            if (device->isInMode()) device->halt();
+            stopLeftEncoderMonitoring();
+            device->onMenuOpen();
+        }
+        releaseAllIndividualLeds();
+        setLed(LEDColors::idle, 50,
+               1500);  // Soft white idle (Blends with backlight bleed)
     };
 
     inline auto drawMainMenu = []() {
@@ -312,11 +334,6 @@ namespace actions {
         // First, so the menu being left cannot draw or select a row of the
         // one that opens.
         stopPageTasks();
-        // Release all individual LED controls back to global control
-        releaseAllIndividualLeds();
-        setLed(LEDColors::idle, 50,
-               1500);  // Soft white idle (Blends with backlight bleed)
-
         stopPlay();
         openMainMenu(device != nullptr && device->isConnected
                          ? main_menu::Page::Connected
@@ -373,66 +390,81 @@ namespace actions {
         if (!linkCode::submit()) ESP_LOGW("LINK_PAIRING", "Code not sent");
     };
 
-    inline TimerHandle_t ossmRestartTimer = nullptr;
+    // A page that waits has a timer, whose id is where its handle is kept.
+    // Whoever takes the handle deletes the timer: the page that is left, or the
+    // timer itself when the wait is over, which runs on a task of its own.
+    using PageTimer = std::atomic<TimerHandle_t>;
 
+    inline void cancelWait(PageTimer &wait) {
+        const TimerHandle_t timer = wait.exchange(nullptr);
+        if (timer != nullptr) xTimerDelete(timer, 0);
+    }
+
+    inline void startWait(PageTimer &wait, const char *name, uint32_t ms,
+                          BaseType_t again, TimerCallbackFunction_t then) {
+        cancelWait(wait);
+        const TimerHandle_t timer =
+            xTimerCreate(name, pdMS_TO_TICKS(ms), again, &wait, then);
+        wait = timer;
+        if (timer != nullptr) xTimerStart(timer, 0);
+    }
+
+    inline void endWait(TimerHandle_t timer) {
+        PageTimer &wait =
+            *static_cast<PageTimer *>(pvTimerGetTimerID(timer));
+        TimerHandle_t own = timer;
+        if (!wait.compare_exchange_strong(own, nullptr)) return;  // page left
+        xTimerDelete(timer, 0);
+        fireStateMachineDoneEvent();
+    }
+
+    inline PageTimer ossmRestartTimer{nullptr};
     inline auto startOssmRestartWait = []() {
-        if (ossmRestartTimer != nullptr) {
-            xTimerDelete(ossmRestartTimer, 0);
-        }
-        ossmRestartTimer = xTimerCreate("ossmRestart", pdMS_TO_TICKS(8500),
-                                        pdFALSE, nullptr, [](TimerHandle_t) {
-                                            ossmRestartTimer = nullptr;
-                                            fireStateMachineDoneEvent();
-                                        });
-        xTimerStart(ossmRestartTimer, 0);
+        startWait(ossmRestartTimer, "ossmRestart", 8500, pdFALSE, endWait);
     };
+    inline auto cancelOssmRestartWait = []() { cancelWait(ossmRestartTimer); };
 
-    inline auto cancelOssmRestartWait = []() {
-        if (ossmRestartTimer != nullptr) {
-            xTimerDelete(ossmRestartTimer, 0);
-            ossmRestartTimer = nullptr;
+    inline PageTimer ossmUpdateTimer{nullptr};
+    inline ossm_update_wait::Wait ossmUpdateWait;
+
+    // Once a second while the OSSM installs (ossm_update_wait.h).
+    inline void lookAtOssmUpdate(TimerHandle_t) {
+        using ossm_update_wait::Next;
+        const OssmObservedState seen = getOssmObservedState();
+        if (seen.valid && ossmStateStartsWith(seen.info.state, "update")) {
+            ossmUpdateWait.heard(seen.updatedAtMs);
         }
-    };
-
-
-    inline TimerHandle_t ossmUpdateTimer = nullptr;
+        switch (ossmUpdateWait.next(millis())) {
+            case Next::Wait:
+                break;
+            case Next::SaySlow:
+                fireStateMachineOssmUpdateSlowEvent();
+                break;
+            case Next::GiveUp:
+                fireStateMachineOssmUpdateSilentEvent();
+                break;
+        }
+    }
 
     inline auto startOssmUpdateWait = []() {
-        if (ossmUpdateTimer != nullptr) {
-            xTimerDelete(ossmUpdateTimer, 0);
-        }
-        ossmUpdateTimer = xTimerCreate("ossmUpdate", pdMS_TO_TICKS(180000),
-                                       pdFALSE, nullptr, [](TimerHandle_t) {
-                                           ossmUpdateTimer = nullptr;
-                                           fireStateMachineDoneEvent();
-                                       });
-        xTimerStart(ossmUpdateTimer, 0);
+        ossmUpdateWait = ossm_update_wait::Wait(millis());
+        startWait(ossmUpdateTimer, "ossmUpdate", 1000, pdTRUE, lookAtOssmUpdate);
     };
-
-    inline auto cancelOssmUpdateWait = []() {
-        if (ossmUpdateTimer != nullptr) {
-            xTimerDelete(ossmUpdateTimer, 0);
-            ossmUpdateTimer = nullptr;
-        }
-    };
+    inline auto cancelOssmUpdateWait = []() { cancelWait(ossmUpdateTimer); };
 
     // The OSSM dropped the link while installing: that is its reboot. Give
-    // it a few seconds, then go back to searching instead of waiting out the
-    // full dead-man timer.
+    // it a few seconds, then go back to searching.
     inline auto startOssmRebootWait = []() {
-        if (ossmUpdateTimer != nullptr) {
-            xTimerDelete(ossmUpdateTimer, 0);
-        }
-        ossmUpdateTimer = xTimerCreate("ossmReboot", pdMS_TO_TICKS(5000),
-                                       pdFALSE, nullptr, [](TimerHandle_t) {
-                                           ossmUpdateTimer = nullptr;
-                                           fireStateMachineDoneEvent();
-                                       });
-        xTimerStart(ossmUpdateTimer, 0);
+        startWait(ossmUpdateTimer, "ossmReboot", 5000, pdFALSE, endWait);
     };
 
     // --- Self-update outcome pages. BLE is down by now, so every exit is a
     // restart: on a button, or after 10 s on its own.
+    inline auto drawNoUpdate = []() {
+        stopPageTasks();
+        showTextPage(hasLatestFirmware ? updateUpToDatePage : updateNonePage);
+    };
+
     inline auto drawUpdateFailed = []() {
         stopPageTasks();
         // A step whose task could not start has set no reason.
@@ -442,24 +474,11 @@ namespace actions {
                                            : updateFailure));
     };
 
-    inline TimerHandle_t autoRestartTimer = nullptr;
-
+    inline PageTimer autoRestartTimer{nullptr};
     inline auto startAutoRestart = []() {
-        if (autoRestartTimer != nullptr) xTimerDelete(autoRestartTimer, 0);
-        autoRestartTimer = xTimerCreate("autoRestart", pdMS_TO_TICKS(10000),
-                                        pdFALSE, nullptr, [](TimerHandle_t) {
-                                            autoRestartTimer = nullptr;
-                                            fireStateMachineDoneEvent();
-                                        });
-        xTimerStart(autoRestartTimer, 0);
+        startWait(autoRestartTimer, "autoRestart", 10000, pdFALSE, endWait);
     };
-
-    inline auto cancelAutoRestart = []() {
-        if (autoRestartTimer != nullptr) {
-            xTimerDelete(autoRestartTimer, 0);
-            autoRestartTimer = nullptr;
-        }
-    };
+    inline auto cancelAutoRestart = []() { cancelWait(autoRestartTimer); };
 
     // --- OSSM network jobs: the OSSM does the HTTPS work, we follow its
     // state over BLE (see devices/researchAndDesire/ossm/ossm_state.h).
@@ -578,6 +597,7 @@ namespace actions {
         startSetupPortal();
     };
 
+    // Only asks for it: an exit action runs before the stop of the next page.
     inline auto stopWiFiPortal = []() { stopSetupPortal(); };
 
     inline auto enterDeepSleep = []() {
@@ -588,6 +608,8 @@ namespace actions {
         playBuzzerPattern(BuzzerPattern::SHUTDOWN);
         setScreenBrightness(BRIGHTNESS_OFF);
         clearScreen();
+        // First, or the ones that a control screen lit stay on in the sleep.
+        releaseAllIndividualLeds();
         setLedOff();
 
         // Give time for buzzer to finish

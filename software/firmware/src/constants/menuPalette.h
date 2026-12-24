@@ -10,23 +10,8 @@ namespace MenuPalette {
     // The page behind every menu.
     constexpr uint16_t page = 0x0000;
 
-    // bg-gray-900 rgb(16 24 41): the bar behind the selected item, and the
-    // empty part of a setting's bar.
+    // bg-gray-900 rgb(16 24 41): the empty part of a setting's bar.
     constexpr uint16_t highlight = 0x10c5;
-
-    // Text of the selected item.
-    constexpr uint16_t focusedText = 0xffff;
-
-    // Unselected items: rgb(132 138 148), 6.0:1 on the page, so it stays
-    // readable once the screen dims, and 3.5:1 below the selected item's
-    // white (rad-app#3385). The label of a button that cannot be used yet has
-    // it too: Restart, until a machine setting was changed (rad-app#3550).
-    constexpr uint16_t unfocusedText = 0x8452;
-
-    // Fill of a button that cannot be used yet (Colors::disabled),
-    // rgb(16 16 16): it keeps its shape on the black page, and unfocusedText
-    // on it is 5.4:1.
-    constexpr uint16_t disabledFill = 0x1082;
 
     // The one red and the one green of the screens. Both are readable as text
     // on the page and as the fill of a button: the red, rgb(222 48 49), is

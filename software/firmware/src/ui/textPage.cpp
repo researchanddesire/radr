@@ -7,6 +7,7 @@
 #include "constants/Colors.h"
 #include "constants/Sizes.h"
 #include "footer.h"
+#include "pages/textPageFooter.h"
 #include "qrCode.h"
 #include "text.h"
 
@@ -44,7 +45,14 @@ void textPageCode(Adafruit_GFX &gfx, const char *code) {
          kCodeBaseline, code, Align::Center);
 }
 
-void textPage(Adafruit_GFX &gfx, const TextPage &page, const char *status) {
+void textPageButtons(Adafruit_GFX &gfx, const TextPage &page, bool homes) {
+    gfx.fillRect(0, kFooterTop, Display::WIDTH, Display::HEIGHT - kFooterTop,
+                 Colors::black);
+    footer(gfx, textPageFooter(page, homes));
+}
+
+void textPage(Adafruit_GFX &gfx, const TextPage &page, const char *status,
+              bool homes) {
     text(gfx, &FreeSansBold12pt7b, page.alarm ? Colors::red : Colors::white,
          Display::WIDTH / 2, kTitleBaseline, page.title, Align::Center);
 
@@ -60,10 +68,7 @@ void textPage(Adafruit_GFX &gfx, const TextPage &page, const char *status) {
     body(gfx, status[0] != '\0' ? status : page.description,
          Display::WIDTH - 2 * kMargin - codeWidth);
 
-    footer(gfx, {.left = page.leftButtonText,
-                 .middle = page.middleButtonText,
-                 .right = page.rightButtonText,
-                 .middleTone = page.alarm ? Tone::Stop : Tone::Plain});
+    footer(gfx, textPageFooter(page, homes));
 }
 
 }  // namespace ui
