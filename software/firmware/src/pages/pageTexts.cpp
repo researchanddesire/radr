@@ -173,6 +173,34 @@ const char *updateFailureText(UpdateFailure failure) {
     return "";
 }
 
+const TextPage factoryResetPage = {
+    .title = "Erase Remote?",
+    .description = "The remote forgets its Wi-Fi, its paired devices and its "
+                   "name. Do this before you sell it or send it in.",
+    .leftButtonText = CANCEL_STRING,
+    .rightButtonText = "Erase",
+};
+
+// Nothing may stop it, so there is no button.
+const TextPage factoryResetErasingPage = {
+    .title = "Erasing Remote",
+    .description = "Keep the remote on. This takes a few seconds.",
+};
+
+const TextPage factoryResetDonePage = {
+    .title = "Remote Erased",
+    .description = "Its Wi-Fi, its paired devices and its name are "
+                   "gone." RESTARTS_BY_ITSELF,
+    .rightButtonText = "Restart",
+};
+
+const TextPage factoryResetFailedPage = {
+    .title = "Reset Failed",
+    .description = "The remote could not erase everything. Try again after the "
+                   "restart." RESTARTS_BY_ITSELF,
+    .rightButtonText = "Restart",
+};
+
 const TextPage ossmHelpPage = {
     .title = "OSSM Help",
     .description = "Scan for guides\nand troubleshooting",
@@ -480,6 +508,10 @@ const TextPage *const textPages[] = {
     &wifiConnectedPage,
     &updateUpToDatePage,
     &updateFailedPage,
+    &factoryResetPage,
+    &factoryResetErasingPage,
+    &factoryResetDonePage,
+    &factoryResetFailedPage,
     &ossmHelpPage,
     &ossmRestartConfirmPage,
     &ossmRestartingPage,

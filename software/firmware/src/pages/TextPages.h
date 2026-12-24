@@ -72,6 +72,13 @@ constexpr UpdateFailure kLastUpdateFailure = UpdateFailure::NotInstalled;
 // the remote is about to restart.
 const char *updateFailureText(UpdateFailure failure);
 
+// Settings > Factory Reset (tasks/factoryReset.h): the page that asks, the one
+// while it erases, and the two results, which end in a restart like those above.
+extern const TextPage factoryResetPage;
+extern const TextPage factoryResetErasingPage;
+extern const TextPage factoryResetDonePage;
+extern const TextPage factoryResetFailedPage;
+
 // OSSM pages
 extern const TextPage ossmHelpPage;
 extern const TextPage ossmRestartConfirmPage;

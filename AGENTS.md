@@ -135,6 +135,13 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - Every screen and menu over an OSSM that homes keeps Stop on the middle button (`isHoming` rows in `state/machine.h`, `test_button_labels`). Opening a menu never cancels a homing, and after a stop only a press starts one again.
 - Never send more than three Bluetooth messages to the OSSM without a wait in between, and start no long read right before a mode change: released OSSM firmware drops the link when its Bluetooth gets too much at once (researchanddesire/OSSM#134). `test_ossm_stop` counts the packets.
 
+## Factory Reset
+
+- Settings, Factory Reset takes everything its owner put there off the remote before it is sold or sent in (`tasks/factoryReset.h`, `test_factory_reset`, emulator scenario `factory-reset`). It erases the settings partition (NVS) and the core dump partition whole and reads both back. Never replace that by removing entries: NVS only marks them, and their bytes stay in the flash.
+- Keep anything new that says something about a person or their network in the default NVS partition, or erase its place in `factoryReset.cpp` as well.
+- Only the signed proof of the firmware (`fw-prov`) is written back. It says nothing about a person, and the dashboard reads it with the next update check.
+- It opens and erases only on the remote's own Right button (`pressedByHand`). Never give it a Bluetooth operation, a serial command or a timer.
+
 ## OSSM Pairing and Wi-Fi Sharing
 
 - The RADR sends its Wi-Fi name and password to an OSSM only from Share Wi-Fi pressed on the remote's own Right button (`pressedByHand`), and only to an OSSM that reports `"security":"paired"` over a link encrypted with a key from code pairing (`Device::canShareWiFi`, `ossm_link::maySendWifiPassword`). An OSSM on older, open firmware never gets it; it sets up Wi-Fi itself. Never share on connect or on joining a network, and never log the value.

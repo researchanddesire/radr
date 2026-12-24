@@ -30,6 +30,7 @@
 #include "pages/ossmSettings.h"
 #include "pages/ossmUpdate.h"
 #include "pages/pairing.h"
+#include "tasks/factoryReset.h"
 #include "tasks/update.h"
 #include "utils/psramTask.h"
 #include "services/leftEncoderMonitor.h"
@@ -460,6 +461,8 @@ namespace actions {
             autoRestartTimer = nullptr;
         }
     };
+
+    inline auto armReset = []() { armFactoryReset(); };
 
     // --- OSSM network jobs: the OSSM does the HTTPS work, we follow its
     // state over BLE (see devices/researchAndDesire/ossm/ossm_state.h).

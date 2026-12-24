@@ -118,6 +118,9 @@ class Validation(unittest.TestCase):
             simple([{"at": 0, "times": 2}]),
             simple([{"at": 0, "measure": ""}]),
             simple([{"at": 0, "measure": 3}]),
+            dict(simple([]), boot={"used": "yes"}),
+            dict(simple([]), boot={"used": True, "primed": True}),
+            dict(simple([]), expect={"flash_left": "core dump"}),
         ]
         for sc in bad:
             with self.assertRaises(scenario.ScenarioError, msg=json.dumps(sc)):

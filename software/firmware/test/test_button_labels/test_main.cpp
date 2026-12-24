@@ -180,6 +180,10 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         {"update.software", {labels(updateSoftwarePage)}},
         {"update.uptodate", {labels(updateUpToDatePage)}},
         {"update.failed", {labels(updateFailedPage)}},
+        {"factory_reset", {labels(factoryResetPage)}},
+        {"factory_reset.erasing", {labels(factoryResetErasingPage)}},
+        {"factory_reset.done", {labels(factoryResetDonePage)}},
+        {"factory_reset.failed", {labels(factoryResetFailedPage)}},
         // The Wi-Fi setup pages (state/actions.hpp).
         {"update.wifi", {{GO_BACK, "", ""}}},
         {"wmConfig", {{GO_BACK, "", ""}, labels(wifiConnectedPage)}},
