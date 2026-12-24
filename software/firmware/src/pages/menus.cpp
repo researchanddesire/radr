@@ -9,12 +9,14 @@
 #include <services/hardwareHealth.h>
 #include <services/lastInteraction.h>
 #include <services/radHil.h>
+#include <serialIdentityBuild.h>  // RAD_ID_MODEL
 #include <state/remote.h>
 
 #include <algorithm>
 #include <iterator>
 
 #include "TextPages.h"
+#include "constants/Version.h"
 #include "controller.h"
 #include "deviceListView.h"
 #include "devices/dglab/coyoteProtocol.h"
@@ -24,6 +26,7 @@
 #include "ui/textPage.h"
 #include "utils/psramTask.h"
 #include "utils/stopDrawTask.h"
+#include "versionRow.h"
 
 using namespace sml;
 using main_menu::Page;
@@ -262,6 +265,8 @@ void openSettingsMenu() {
 #endif
         {MenuItemE::UPDATE, UPDATE_NAME},
         {MenuItemE::RESTART, RESTART_NAME},
+        version_row::make(VERSION, RAD_ID_MODEL, FIRMWARE_TRACK,
+                          FIRMWARE_BUILD_SHA),
     };
     openMenu(Page::Settings, settings,
              activePage == Page::Settings ? currentOption : 0);

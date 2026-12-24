@@ -254,6 +254,7 @@ int WiFiClass::status() const {
     return remote.online ? WL_CONNECTED : WL_DISCONNECTED;
 }
 void WiFiClass::disconnect(bool) { remote.online = false; }
+void lookForWifi() {}
 void prepareSetupPortal() {}
 const char *setupPortalPassword() { return ""; }
 String setupPortalQrValue() { return ""; }
@@ -318,6 +319,13 @@ void xTimerDelete(TimerHandle_t timer, uint32_t) {
     if (remote.timer == timer) remote.timer = nullptr;
 }
 void waits() {
+    // For an answer that does not come. The link breaks before another press.
+    if (!machine.inReach) remote.presses = 2;
+    // A homing that somebody started at the OSSM is theirs, but for the page
+    // that says so and has Stop.
+    const bool saysSo =
+        device != nullptr && device->waits.said != WaitReason::None;
+    if (machine.homesByHand && !saysSo) return;
     if (machine.moves() && machine.linkUp && machine.inReach) {
         remote.waitedInMotion = true;
     }
