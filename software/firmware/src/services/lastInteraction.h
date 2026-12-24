@@ -71,7 +71,7 @@ inline void setupIdleMonitor() {
                 turnOffScreen();
                 sleepDuration = elapsed;
                 ESP_LOGI("IDLE", "Entering SLEEP state");
-                // Could trigger deep sleep here in the future
+                // The button task lets the remote sleep (services/autoSleep.h).
             }
             else if (elapsed > PSEUDO_SLEEP_TIMEOUT && idleState == IdleState::IDLE) {
                 idleState = IdleState::PSEUDO_SLEEP;

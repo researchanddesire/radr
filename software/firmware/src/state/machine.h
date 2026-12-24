@@ -539,6 +539,33 @@ struct ossm_remote_state {
             "restart"_s + event<battery_empty_event> / ignore,
             X + event<battery_empty_event> / ignore,
 
+            // Nobody uses the remote (services/sleepWatch.h): it sleeps, from every
+            // page, a new one as well, except where something goes on.
+            state<_> + event<rest_event>[mayRest] / sleepQuietly = "deep_sleep"_s,
+            // A stop that was not confirmed: the page still asks for help.
+            "device_stop"_s + event<rest_event>[hasStopped && mayRest] / sleepQuietly = "deep_sleep"_s,
+            "simple_penetration_stop"_s + event<rest_event>[hasStopped && mayRest] / sleepQuietly = "deep_sleep"_s,
+            "streaming_stop"_s + event<rest_event>[hasStopped && mayRest] / sleepQuietly = "deep_sleep"_s,
+            // The setup network and the pairing window close by themselves.
+            "wmConfig"_s + event<rest_event> / ignore,
+            "update.wifi"_s + event<rest_event> / ignore,
+            "ble_pairing"_s + event<rest_event>[isBlePairingClosed && mayRest] / sleepQuietly = "deep_sleep"_s,
+            // A link that comes up, an update, a restart and an empty battery have
+            // their own end.
+            "device_connecting"_s + event<rest_event> / ignore,
+            "ossm_link_connecting"_s + event<rest_event> / ignore,
+            "ossm_link_code"_s + event<rest_event> / ignore,
+            "ossm_link_checking"_s + event<rest_event> / ignore,
+            "update"_s + event<rest_event> / ignore,
+            "update.filesystem"_s + event<rest_event> / ignore,
+            "update.software"_s + event<rest_event> / ignore,
+            "update.uptodate"_s + event<rest_event> / ignore,
+            "update.failed"_s + event<rest_event> / ignore,
+            "restart"_s + event<rest_event> / ignore,
+            "battery_empty"_s + event<rest_event> / ignore,
+            X + event<rest_event> / ignore,
+
+            "deep_sleep"_s + event<rest_event> / ignore,
             "deep_sleep"_s + event<battery_empty_event> / ignore,
             "deep_sleep"_s + on_entry<_> / enterDeepSleep),
 

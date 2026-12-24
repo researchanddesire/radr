@@ -30,9 +30,11 @@ OSSM that homes can be stopped from every page that can lie over it, and that a 
 "stopped" only when the device has. `test_state_walk` presses every button on every page
 in every situation and checks the same, and that nothing starts to move by itself.
 
-The screen dims after 30 seconds without input and turns off after 10 minutes;
-the next press or turn brings it back. Bluetooth stays on: only the **Sleep** menu
-item and an empty battery put the RADR to sleep.
+The screen dims after 30 seconds without input; the next press or turn brings it back.
+After 10 minutes it turns off, and the RADR goes to sleep. With a device connected that
+stands still it sleeps after 30 minutes. It stays awake while it plays, while an app is
+connected to it, while its Wi-Fi setup is open and while a computer is on its USB port
+([Sleeping by Itself](../hardware/specifications/battery-and-power.md#sleeping-by-itself)).
 
 When the battery falls below 20 %, and again below 10 %, the remote beeps, vibrates and
 turns the screen on. As long as it is that low, its percentage stands in the status bar in
@@ -218,8 +220,8 @@ out of reach, the RADR looks for it for about 35 seconds. Once it is back it sta
 still until the knob is turned.
 
 **Leaving.** Main menu: Sleep turns the remote off until a button press; Settings,
-Restart Remote restarts it. A remote whose battery is empty stops the device and goes to
-sleep by itself.
+Restart Remote restarts it. A remote that nobody uses goes to sleep by itself, and one
+whose battery is empty stops the device first.
 
 ## Where people get stuck
 

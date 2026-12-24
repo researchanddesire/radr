@@ -45,6 +45,7 @@ struct Remote {
     bool didByHandOnly = false;
     // It waited while something moved, and no button is looked at meanwhile.
     bool waitedInMotion = false;
+    bool madeSound = false;
 
     bool portal = false;
     bool closesPortal = false;  // setupPortalCloseRequested (services/wm.h)

@@ -77,6 +77,7 @@ static void returnTo(const Situation &situation) {
     actions::ossmRestartTimer = situation.ossmRestart;
     actions::ossmUpdateTimer = situation.ossmUpdate;
     actions::autoRestartTimer = situation.autoRestart;
+    actions::sleepsQuietly = false;
     only.emplace(situation.table);
 }
 
@@ -104,6 +105,12 @@ static bool endsWith(const std::string &text, const std::string &end) {
 // The pages after a stop, which say what became of it.
 static bool followsStop(const std::string &state) {
     return endsWith(state, "_stop") || state == "battery_empty";
+}
+
+// The pages of a link that comes up, which end by themselves.
+static bool isComingUp(const std::string &state) {
+    return state == "device_connecting" || state == "ossm_link_connecting" ||
+           state == "ossm_link_code" || state == "ossm_link_checking";
 }
 
 // The pages of a pairing or an update that runs on the OSSM.
@@ -172,6 +179,7 @@ struct Step {
         Look,     // the remote sees what the OSSM does
         Link,     // the machine leaves, or it is back
         Battery,  // the remote's own battery is about to give out
+        Rest,     // nobody has touched the remote for long
     } kind = Kind::Event;
 };
 using Steps = std::vector<Step>;
@@ -537,6 +545,10 @@ static Steps stepsFrom(const std::string &state) {
                          [] { send(battery_empty_event{}); },
                          Step::Kind::Battery});
     }
+    if (machine.inReach || !machine.linkUp) {
+        steps.push_back({"nobody uses the remote any more",
+                         [] { send(rest_event{}); }, Step::Kind::Rest});
+    }
     if (endsAt(state)) return steps;
     addLink(steps);
     if (!machine.inReach) {
@@ -617,6 +629,9 @@ constexpr char kWaits[] = "the remote waits before the stop, or instead of one";
 constexpr char kSays[] = "the page does not say what the OSSM does";
 constexpr char kSleeps[] = "the remote sleeps while something still moves";
 constexpr char kAwake[] = "the remote goes on until its battery is empty";
+constexpr char kRests[] =
+    "the remote stays awake though nobody uses it, or sleeps too early";
+constexpr char kLoud[] = "the remote makes a sound though nobody uses it";
 
 static bool showsDevice() {
     return remote.screen == Screen::Controls ||
@@ -707,6 +722,25 @@ static void checkSituation(int index) {
     checkHere(kSays, machine.toy || !seen || saysWhatItDoes(state), index);
 }
 
+// Nobody has used the remote for a while, and it may sleep: nothing moves, and
+// the page neither waits for something nor says that something may still move.
+static bool mayRestHere(const Visited &place, const Machine &before) {
+    const std::string &page = place.state;
+    const bool goesOn = isComingUp(page) || endsAt(page) ||
+                        startsWith(page, "update.") || page == "wmConfig" ||
+                        page == "battery_empty" ||
+                        (page == "ble_pairing" &&
+                         place.situation.remote.pairing !=
+                             ble_pairing::Status::Closed);
+    if (goesOn) return false;
+    if (followsStop(page) && !standsStill(place.situation.lastStop.result))
+        return false;
+    if (place.situation.device == nullptr) return true;
+    const Device &there = place.situation.current;
+    return !there.isConnected ||
+           (there.isStill() && !before.moves() && !there.othersPlay(before));
+}
+
 static void checkAfter(const Step &step, const Machine &before, int from) {
     checkStep(kWaits, !remote.waitedInMotion, from, step);
     if (step.kind == Step::Kind::Link && before.linkUp && !machine.linkUp &&
@@ -717,11 +751,8 @@ static void checkAfter(const Step &step, const Machine &before, int from) {
     if (step.kind == Step::Kind::Battery) {
         const std::string &page = visited[from].state;
         const std::string now = stateName();
-        // A link that comes up, an update and a restart end by themselves.
-        const bool waits = page == "device_connecting" ||
-                           page == "ossm_link_connecting" ||
-                           page == "ossm_link_code" ||
-                           page == "ossm_link_checking" || endsAt(page);
+        // An update and a restart end by themselves too.
+        const bool waits = isComingUp(page) || endsAt(page);
         // On its own page the remote sleeps next, unless the device at the
         // other end may still move: then it tries to stop that again.
         const bool sleeps =
@@ -738,9 +769,23 @@ static void checkAfter(const Step &step, const Machine &before, int from) {
                       before.homesByHand,
                   from, step);
     }
+    if (step.kind == Step::Kind::Rest) {
+        const Visited &place = visited[from];
+        const std::string now = stateName();
+        checkStep(kRests,
+                  now == (mayRestHere(place, before) ? "deep_sleep"
+                                                     : place.state),
+                  from, step);
+        // Once the person has given it up, the remote cannot stop it any more.
+        checkStep(kSleeps,
+                  now != "deep_sleep" || !before.moves() ||
+                      place.situation.device == nullptr,
+                  from, step);
+        checkStep(kLoud, !remote.madeSound, from, step);
+    }
     const bool look = step.kind == Step::Kind::Look;
     if ((step.kind == Step::Kind::Event || look ||
-         step.kind == Step::Kind::Battery) &&
+         step.kind == Step::Kind::Battery || step.kind == Step::Kind::Rest) &&
         !before.moves()) {
         checkStep(kStarts, !machine.moves(), from, step);
     }
@@ -821,7 +866,7 @@ static void walk() {
             returnTo(visited[index].situation);
             const Machine before = machine;
             remote.didByHandOnly = false;
-            remote.waitedInMotion = false;
+            remote.waitedInMotion = remote.madeSound = false;
             step.happen();
             settle();
             foundFault = false;
@@ -907,10 +952,10 @@ void test_every_list_answers_the_knob() { holds(kClosedList); }
 void test_the_buttons_count_again_after_every_stop() { holds(kDeaf); }
 void test_nothing_waits_while_a_stop_may_be_needed() { holds(kWaits); }
 void test_the_page_says_what_the_ossm_does() { holds(kSays); }
-void test_an_empty_remote_stops_the_device_before_it_sleeps() {
-    holds(kSleeps);
-}
+void test_the_remote_never_sleeps_while_something_moves() { holds(kSleeps); }
 void test_an_empty_remote_sleeps_from_every_page() { holds(kAwake); }
+void test_a_remote_that_nobody_uses_sleeps() { holds(kRests); }
+void test_a_remote_that_nobody_uses_makes_no_sound() { holds(kLoud); }
 
 template <typename State>
 static std::string nameOf(State state) {
@@ -964,7 +1009,9 @@ int main() {
     RUN_TEST(test_the_buttons_count_again_after_every_stop);
     RUN_TEST(test_nothing_waits_while_a_stop_may_be_needed);
     RUN_TEST(test_the_page_says_what_the_ossm_does);
-    RUN_TEST(test_an_empty_remote_stops_the_device_before_it_sleeps);
+    RUN_TEST(test_the_remote_never_sleeps_while_something_moves);
     RUN_TEST(test_an_empty_remote_sleeps_from_every_page);
+    RUN_TEST(test_a_remote_that_nobody_uses_sleeps);
+    RUN_TEST(test_a_remote_that_nobody_uses_makes_no_sound);
     return UNITY_END();
 }

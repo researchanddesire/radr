@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "remote.h"
 #include "services/leftEncoderMonitor.h"
 
 void fireStateMachineMiddleButtonEvent();
@@ -242,6 +243,17 @@ void Device::onLeftEncoderChange(int value) {
 
 bool Device::isStill() const {
     return !streaming_ && !homing_ && (isPaused || !speedUp_);
+}
+
+// Only an OSSM can be moved by something else, so only that one is asked. It
+// names its state by itself, and is not asked while it homes or somebody plays
+// something else there (ossm_stop::mayMoveIn).
+bool Device::isAtRest() const {
+    if (toy() || !isStill()) return isStill();
+    const bool answers = machine.linkUp && machine.inReach;
+    if (answers && (machine.homes() || othersPlay(machine))) return false;
+    ::waits();
+    return answers && !machine.moves();
 }
 
 std::string Device::key() const {

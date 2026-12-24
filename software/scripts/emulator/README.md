@@ -126,6 +126,7 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `back-during-redraw` | Settings, the dial turned quickly, Back while the list is still being redrawn; the main menu and the low-battery icon must still be drawn | about 25 s |
 | `shoulder-tab-dial` | on the main menu with no OSSM connected, each shoulder button and then one detent of the right dial; the remote must not restart | about 18 s |
 | `battery-low` | the battery falls below 20 %, below 10 % while the screen is dimmed, and below 3.3 V: two warnings, "Time to Charge" and the sleep, with which the run ends | about 95 s |
+| `sleep-alone` | nobody touches the remote on the main menu: the screen dims, ten minutes after the last touch it sleeps, and the run ends | about 50 s |
 | `search-soak` | memory test: seven device searches in a row; free RAM measured after the second and after the seventh | about 55 s |
 | `menu-soak` | memory test: four round trips between the main menu and Settings; free RAM measured after the first and after the fourth | about 70 s |
 
@@ -136,9 +137,10 @@ Before that the same five measured 117,192 and 76,552, on the build that built t
 once, halved the RAD BLE request queues and ended a device search without a task of its own, and
 73,896 and 33,284 on staging `5b35a56` before it. The floors are there to hold those gains: 25 KB
 was seven pages of text defined in a header and so built again in each of the 21 files that
-included it, which no review had noticed. `battery-low` has the same two floors (measured 149,188
-and 108,524). `back-during-redraw` and `shoulder-tab-dial` keep the floors they were written with
-(60,000 free and a largest block of 24,576, the firmware's own budget).
+included it, which no review had noticed. `battery-low` and `sleep-alone` have the same two
+floors (measured 149,188 and 108,524; 148,948 and 108,284). `back-during-redraw` and
+`shoulder-tab-dial` keep the floors they were written with (60,000 free and a largest block of
+24,576, the firmware's own budget).
 
 The two soak scenarios are the memory tests. They repeat one action and `measure` free RAM at the
 same point of an early round and of the last one; the summary's `ram_free_drift` is the first
@@ -244,6 +246,7 @@ Actions:
 | `"button": "<button>", "level": "down"` or `"up"` | hold and release |
 | `"turn": "left"` or `"right"`, `"by": n` | a dial, n detents (negative: the other way), one every `every_ms` (120) |
 | `"battery": pct` | the fuel gauge's state of charge; `volts` sets its voltage too, which otherwise goes with the charge and never falls below 3.3 V |
+| `"untouched": s` | as if nobody had touched the remote for `s` seconds, for what it does after minutes without playing them |
 | `"measure": "<name>"` | note free internal RAM here, for the summary's `measures` and `ram_free_drift`; put it where the firmware is at rest (a few seconds after a page is drawn), at the same point of each round |
 | `"end": true` | the scenario is finished |
 | `label`, `chapter` | on any action: an event line, a chapter mark |
@@ -272,7 +275,7 @@ FreeRTOS tick).
 | `emulator` | tool versions, `icount`, `seed`, `recorder`, `start`, `wall_s`, `speed` (firmware ms per wall second) |
 | `mode`, `created`, `summary` | `"recorded"`, UTC time, the summary above |
 | `screen` | `{"w": 320, "h": 240, "format": "png", "uniq": [base64 PNG], "frames": [[t, index into uniq]]}`; at most 10 frames a second, each taken once drawing has paused; thinned to stay under 600 KB |
-| `inputs` | `[t, what, name, value]`: `button` (1 down, 0 up), `encoder` (detents since the start), `battery` (percent), `backlight` (duty) |
+| `inputs` | `[t, what, name, value]`: `button` (1 down, 0 up), `encoder` (detents since the start), `battery` (percent), `untouched` (seconds), `backlight` (duty) |
 | `events`, `chapters` | milestones and scenario labels; `[name, t]` |
 | `log` | `[t, level, source, message]`: the firmware's E, W and I lines |
 | `health` | `[t, ram_free, ram_largest, null]` from the `RADR_HEALTH` heartbeats |
@@ -359,8 +362,8 @@ Fixed, and now built-in scenarios:
   image` and does not start its task, and an update could not be verified.
 - **Memory figures run high.** No radio, no connection, no TLS: the Bluetooth controller's and
   Wi-Fi's own allocations are missing. Use the figures to compare builds.
-- **No Wi-Fi, no update, no deep sleep.** Scenarios that enter the Wi-Fi portal, an update or sleep
-  are not supported.
+- **No Wi-Fi, no update.** Scenarios that enter the Wi-Fi portal or an update are not supported. A
+  run can end with the sleep, but nothing wakes the remote from it.
 - **Timing.** Drawing is instant for the firmware (no SPI transfer time); interrupt timing is that of
   the instruction counter, not of the chip.
 - **Live mode.** The OSSM tooling's `serve` and `client` are not ported.

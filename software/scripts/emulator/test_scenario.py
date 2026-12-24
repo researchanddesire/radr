@@ -65,6 +65,9 @@ class FakeWorld:
     def set_battery(self, percent, volts=None):
         self.battery = (percent, volts)
 
+    def leave_untouched(self, seconds):
+        self.untouched = (self.now, seconds)
+
     def menu_option(self):
         return self.enc["right"]
 
@@ -114,6 +117,8 @@ class Validation(unittest.TestCase):
             simple([{"at": 0, "battery": 140}]),
             simple([{"at": 0, "battery": 1, "volts": 330}]),
             simple([{"at": 0, "volts": 3.2}]),
+            simple([{"at": 0, "untouched": 0}]),
+            simple([{"at": 0, "untouched": "long"}]),
             simple([{"at": 0, "press": "left", "retry_until": "somewhere"}]),
             simple([{"at": 0, "end": True}], after="somewhere"),
             simple([{"at": 0, "end": True, "knob": 3}]),
@@ -157,6 +162,11 @@ class Playing(unittest.TestCase):
         w = FakeWorld()
         play(simple([{"at": 100, "battery": 2, "volts": 3.2}, {"at": 200, "end": True}]), w, {0: "device list"})
         self.assertEqual(w.battery, (2, 3.2))
+
+    def test_a_long_wait_is_not_played(self):
+        w = FakeWorld()
+        play(simple([{"at": 100, "untouched": 570}, {"at": 200, "end": True}]), w, {0: "device list"})
+        self.assertEqual(w.untouched, (100, 570))
 
     def test_a_scenario_can_end_with_a_milestone(self):
         # The remote goes to sleep: no step() comes after that.
