@@ -14,8 +14,9 @@
 // (researchanddesire/rad-app#3878).
 //
 // So this decides, in each pass of the button task, what comes next: wait
-// until the phone has its answer, log in, log in again after a pause, or give
-// up with a reason. The network is stored only once the remote is on it.
+// until the phone has its answer, leave the network the remote is on, log in,
+// log in again after a pause, or give up with a reason. The new network is
+// stored only once the remote is on it.
 //
 // Kept free of Arduino, so the native tests (test_wifi_join) can check it.
 // serviceJoinLocked in wm.cpp does the work, in the button task.
@@ -24,7 +25,7 @@ class WifiJoin {
     enum class Act : uint8_t {
         Nothing,
         Begin,   // log in to the network
-        Leave,   // end this login; the next one comes after a pause
+        Leave,   // end this connection or login; the next one comes later
         Keep,    // the remote is on the network: store it
         GiveUp,  // end the login; outcome() says why
     };
@@ -78,7 +79,7 @@ class WifiJoin {
         tooShort_ = !open_ && passwordLength < kShortestPassword;
     }
 
-    // Call it often. `joined`: the station is on the network and has an
+    // Call it often. `joined`: the station is on a network and has an
     // address. `reason`: why it is not, once the driver has said so since the
     // last call (tells()).
     Act next(bool joined, uint8_t reason, uint32_t nowMs) {
@@ -91,7 +92,14 @@ class WifiJoin {
                 if (tooShort_) return giveUp(Outcome::WrongPassword);
                 if (nowMs - sinceMs_ < kAnswerMs) return Act::Nothing;
                 beganMs_ = nowMs;
-                return begin();
+                if (!joined) return begin();
+                step_ = Step::Leaving;
+                return Act::Leave;
+            case Step::Leaving:
+                // The driver reports the end of the old connection a moment
+                // later. Until then it looks as if the new one was there.
+                if (!joined) return begin();
+                break;
             case Step::Trying:
                 if (joined) return finish(Outcome::Joined, Act::Keep);
                 if (tells(reason)) {
@@ -121,7 +129,7 @@ class WifiJoin {
     Outcome outcome() const { return outcome_; }
 
   private:
-    enum class Step : uint8_t { Idle, Asked, Trying, Pausing };
+    enum class Step : uint8_t { Idle, Asked, Leaving, Trying, Pausing };
 
     Act begin() {
         ++tries_;
@@ -163,7 +171,7 @@ class WifiJoin {
         if (refusals_ >= kRefusals) return Outcome::WrongPassword;
         // The last try can end without a word from the driver, and then the
         // network was there.
-        if (misses_ == tries_) return Outcome::NotFound;
+        if (tries_ > 0 && misses_ == tries_) return Outcome::NotFound;
         return Outcome::NotJoined;
     }
 

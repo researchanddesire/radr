@@ -48,6 +48,10 @@ struct Remote {
     uint32_t begunAt = 0;
     uint32_t leftAt = 0;
     uint32_t shortestPause = UINT32_MAX;
+    // The network it has had so far. The driver reports the end of that
+    // connection a moment after the remote has left it.
+    bool onOwn = false;
+    uint32_t ownEndsAfterMs = 30;
 
     template <int kCount>
     explicit Remote(const Login (&list)[kCount], uint32_t start = 1000)
@@ -55,14 +59,16 @@ struct Remote {
 
     void step() {
         now += kTick;
+        if (onOwn && left > 0 && now - leftAt >= ownEndsAfterMs) onOwn = false;
         const int login = begun == 0 ? 0 : (begun < count ? begun : count) - 1;
         const bool over = trying && now - begunAt >= logins[login].afterMs;
-        const bool joined = over && logins[login].joins;
+        const bool joined = onOwn || (over && logins[login].joins);
         const uint8_t reason =
             over && !joined ? logins[login].reason : WifiJoin::kNoReason;
         switch (join.next(joined, reason, now)) {
             case Act::Begin:
                 TEST_ASSERT_FALSE_MESSAGE(trying, "two logins at a time");
+                TEST_ASSERT_FALSE_MESSAGE(onOwn, "still on its own network");
                 if (left > 0 && now - leftAt < shortestPause) {
                     shortestPause = now - leftAt;
                 }
@@ -137,6 +143,30 @@ void test_the_right_password_joins_at_the_first_try() {
     remote.run(60000);
     TEST_ASSERT_EQUAL(1, remote.kept);
     TEST_ASSERT_EQUAL(1, remote.begun);
+}
+
+// The remote is on its own network when another one is saved. That connection
+// must not be taken for the new one, which would then be stored untried.
+void test_its_own_network_is_left_before_the_first_login() {
+    for (const uint32_t endsAfter : {10, 50, 900, 5000}) {
+        const Login logins[] = {refused(WifiJoin::kNoHandshake)};
+        Remote remote(logins);
+        remote.onOwn = true;
+        remote.ownEndsAfterMs = endsAfter;
+        remote.join.ask(kPassword, remote.now);
+        remote.untilOver();
+        remote.assertOutcome(Outcome::WrongPassword);
+        TEST_ASSERT_EQUAL(2, remote.begun);
+    }
+    // It never ends: nothing was tried, so nothing is known.
+    const Login logins[] = {kGood};
+    Remote remote(logins);
+    remote.onOwn = true;
+    remote.ownEndsAfterMs = UINT32_MAX;
+    remote.join.ask(kPassword, remote.now);
+    remote.untilOver();
+    remote.assertOutcome(Outcome::NotJoined);
+    TEST_ASSERT_EQUAL(0, remote.begun);
 }
 
 // The setup network moves to the router's channel with the first login.
@@ -370,6 +400,7 @@ int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_nothing_happens_before_a_network_is_saved);
     RUN_TEST(test_the_right_password_joins_at_the_first_try);
+    RUN_TEST(test_its_own_network_is_left_before_the_first_login);
     RUN_TEST(test_the_phone_gets_its_page_before_the_first_login);
     RUN_TEST(test_a_wrong_password_is_told_within_fifteen_seconds);
     RUN_TEST(test_a_router_that_refuses_once_gets_a_second_login);
