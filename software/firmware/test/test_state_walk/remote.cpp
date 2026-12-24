@@ -266,6 +266,7 @@ void stopSetupPortal() { remote.portal = false; }
 // ---- The update of the remote: tasks/update.cpp ----------------------------
 
 bool isSoftwareUpdateAvailable = false;
+bool hasLatestFirmware = true;
 bool isFilesystemUpdateAvailable = false;
 UpdateFailure updateFailure = UpdateFailure::None;
 TaskHandle_t updateTaskHandle = nullptr;

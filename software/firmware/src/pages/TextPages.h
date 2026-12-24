@@ -53,9 +53,10 @@ extern const TextPage toyStopLostPage;
 const TextPage &stopPage(const LastStop &stop, const TextPage &stopped,
                          const TextPage &unhomed);
 
-// Self-update result pages. Bluetooth is off by then, so both end in a
+// Self-update result pages. Bluetooth is off by then, so all of them end in a
 // restart: on the button, or by itself after 10 seconds (startAutoRestart).
 extern const TextPage updateUpToDatePage;
+extern const TextPage updateNonePage;
 extern const TextPage updateFailedPage;
 
 // Why a self-update stopped.
@@ -67,6 +68,7 @@ enum class UpdateFailure : uint8_t {
     NotVerified,
     NoMemory,
     ConnectionLost,
+    LibraryNotInstalled,
     NotInstalled,
 };
 constexpr UpdateFailure kLastUpdateFailure = UpdateFailure::NotInstalled;

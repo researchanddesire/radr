@@ -155,6 +155,13 @@ const TextPage updateUpToDatePage = {
     .rightButtonText = "Restart",
 };
 
+const TextPage updateNonePage = {
+    .title = "No Update",
+    .description =
+        "There is no update for this remote now." RESTARTS_BY_ITSELF,
+    .rightButtonText = "Restart",
+};
+
 const TextPage updateFailedPage = {
     .title = "Update Failed",
     .rightButtonText = "Restart",
@@ -182,6 +189,10 @@ const char *updateFailureText(UpdateFailure failure) {
         case UpdateFailure::ConnectionLost:
             return "The Wi-Fi dropped before the download. Check your Wi-Fi, "
                    "then try again." RESTARTS_BY_ITSELF;
+        case UpdateFailure::LibraryNotInstalled:
+            return "The download did not finish. Some toys may be missing "
+                   "until the update succeeds. Check your Wi-Fi, then try "
+                   "again." RESTARTS_BY_ITSELF;
         case UpdateFailure::NotInstalled:
             return "The download did not finish. The remote keeps the "
                    "firmware it has. Check your Wi-Fi, then try "
@@ -513,6 +524,7 @@ const TextPage *const textPages[] = {
     &deviceStopPage,
     &wifiConnectedPage,
     &updateUpToDatePage,
+    &updateNonePage,
     &updateFailedPage,
     &ossmHelpPage,
     &ossmRestartConfirmPage,

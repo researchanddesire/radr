@@ -226,7 +226,8 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         {"update", {labels(updatePage)}},
         {"update.filesystem", {labels(updateFilesystemPage)}},
         {"update.software", {labels(updateSoftwarePage)}},
-        {"update.uptodate", {labels(updateUpToDatePage)}},
+        {"update.uptodate",
+         {labels(updateUpToDatePage), labels(updateNonePage)}},
         {"update.failed", {labels(updateFailedPage)}},
         // The Wi-Fi setup pages (state/actions.hpp).
         {"update.wifi", {{GO_BACK, "", ""}}},
@@ -435,6 +436,26 @@ void test_a_button_does_something_exactly_when_it_has_a_label() {
                     .c_str());
         }
     }
+}
+
+// The side buttons count for nothing from `stop` until showStop() has drawn the
+// page after it (services/pressPage.h), so one never comes without the other.
+void test_every_stop_ends_with_its_page() {
+    int stops = 0;
+    for (const auto &state : table()) {
+        for (const Transition &transition : state.second) {
+            const std::string &action = transition.action;
+            const bool begins = contains(action, "(stop, ") ||
+                                contains(action, "(stopStreaming, ");
+            const std::regex alone(R"re(/ (stop|stopStreaming)\b)re");
+            TEST_ASSERT_FALSE_MESSAGE(std::regex_search(action, alone),
+                                      state.first.c_str());
+            TEST_ASSERT_EQUAL_MESSAGE(begins, contains(action, "showStop("),
+                                      state.first.c_str());
+            stops += begins;
+        }
+    }
+    TEST_ASSERT_EQUAL(9, stops);
 }
 
 // Pressing the middle button pauses or stops, holding it stops, on every
@@ -662,6 +683,7 @@ int main(int, char **) {
     RUN_TEST(test_the_table_is_read);
     RUN_TEST(test_every_screen_is_listed_here);
     RUN_TEST(test_a_button_does_something_exactly_when_it_has_a_label);
+    RUN_TEST(test_every_stop_ends_with_its_page);
     RUN_TEST(test_every_screen_over_a_running_device_can_stop_it);
     RUN_TEST(test_every_screen_over_a_homing_ossm_can_stop_it);
     RUN_TEST(test_a_page_says_stopped_only_when_the_device_has);

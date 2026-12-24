@@ -460,6 +460,11 @@ namespace actions {
 
     // --- Self-update outcome pages. BLE is down by now, so every exit is a
     // restart: on a button, or after 10 s on its own.
+    inline auto drawNoUpdate = []() {
+        stopPageTasks();
+        showTextPage(hasLatestFirmware ? updateUpToDatePage : updateNonePage);
+    };
+
     inline auto drawUpdateFailed = []() {
         stopPageTasks();
         // A step whose task could not start has set no reason.

@@ -216,7 +216,7 @@ struct ossm_remote_state {
             "update.software"_s + event<done>[updateFailed<>] = "update.failed"_s,
             "update.software"_s + event<done> = "restart"_s,
             "update.software"_s + event<task_failed_event> = "update.failed"_s,
-            "update.uptodate"_s + on_entry<_> / (drawPage(updateUpToDatePage), startAutoRestart),
+            "update.uptodate"_s + on_entry<_> / (drawNoUpdate, startAutoRestart),
             "update.uptodate"_s + event<done> = "restart"_s,
             "update.uptodate"_s + event<right_button_pressed> = "restart"_s,
             "update.uptodate"_s + boost::sml::on_exit<_> / cancelAutoRestart,
