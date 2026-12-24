@@ -523,11 +523,18 @@ constexpr char kPaused[] = "it moves while the remote says paused";
 constexpr char kNoExit[] = "no button leads back to the main menu";
 constexpr char kAppDid[] = "an app did what only a hand may do";
 constexpr char kLate[] = "a read of the settings that ends late moves the page";
+constexpr char kClosedList[] = "the list on the screen is closed";
 
 static bool showsDevice() {
     return remote.screen == Screen::Controls ||
            (remote.screen == Screen::Menu &&
             main_menu::overDevice(remote.menu));
+}
+
+// The search that found nothing shows a page of its own in place of the list.
+static bool showsClosedList() {
+    return remote.screen == Screen::Menu && remote.menu != Page::Devices &&
+           remote.rows.empty();
 }
 
 static bool saysStopped() {
@@ -579,6 +586,7 @@ static void checkSituation(int index) {
     checkHere(kStopped, !saysStopped() || !machine.moves(), index);
     checkHere(kNoDevice, !showsDevice() || device != nullptr, index);
     checkHere(kLostLink, !there || machine.linkUp, index);
+    checkHere(kClosedList, !showsClosedList(), index);
     if (!there || !machine.linkUp || !machine.inReach) return;
     checkHere(kNoKnob, !showsDevice() || !device->hasSpeedKnob() || remote.knob,
               index);
@@ -731,6 +739,7 @@ void test_nothing_moves_while_the_remote_says_paused() { holds(kPaused); }
 void test_every_page_has_a_way_out() { holds(kNoExit); }
 void test_an_app_does_nothing_that_needs_a_hand() { holds(kAppDid); }
 void test_a_late_read_moves_no_page() { holds(kLate); }
+void test_every_list_answers_the_knob() { holds(kClosedList); }
 
 template <typename State>
 static std::string nameOf(State state) {
@@ -778,5 +787,6 @@ int main() {
     RUN_TEST(test_every_page_has_a_way_out);
     RUN_TEST(test_an_app_does_nothing_that_needs_a_hand);
     RUN_TEST(test_a_late_read_moves_no_page);
+    RUN_TEST(test_every_list_answers_the_knob);
     return UNITY_END();
 }
