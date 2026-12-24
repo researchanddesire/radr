@@ -25,6 +25,9 @@ constexpr uint32_t kInternalStackWaitMs = 4000;
 // How often reconnect() tries. The first time takes up to eleven seconds, each
 // further one six.
 constexpr int kReconnectTries = 5;
+
+// How often the device is asked why it does not play (Device::waitReason).
+constexpr uint32_t kWaitLookMs = 200;
 }  // namespace
 
 Device::Device(const NimBLEAdvertisedDevice *advertisedDevice)
@@ -142,7 +145,24 @@ void Device::deleteLater(Device *target) {
 void Device::serviceCurrent() {
     // One that is replaced meanwhile lives on for a while (deleteTask).
     Device *const current = device;
-    if (current != nullptr) current->sendDue();
+    if (current == nullptr) return;
+    current->sendDue();
+    current->watchWaits();
+}
+
+void Device::watchWaits() {
+    const uint32_t now = millis();
+    if (!isConnected || now - waitLookedAtMs < kWaitLookMs) return;
+    waitLookedAtMs = now;
+    if (waits.look(waitReason(), now) && stateMachine != nullptr) {
+        stateMachine->process_event(device_waits_event{});
+    }
+}
+
+bool Device::currentMoves() {
+    Device *const current = device;
+    return current != nullptr && current->isConnected &&
+           (!current->isStill() || movesByHand(current->waits.saying()));
 }
 
 bool Device::currentHomes() {

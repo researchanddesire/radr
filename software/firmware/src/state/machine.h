@@ -142,6 +142,7 @@ struct ossm_remote_state {
             "play_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::SETTINGS)] / stopPlay = "settings_menu"_s,
             "play_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::DEEP_SLEEP)] / stopPlay = "deep_sleep"_s,
             "play_menu"_s + event<ble_consent_requested>[isStill] / stopPlay = "ble_consent"_s,
+            "play_menu"_s + event<device_waits_event>[mustSayWhy] = "device_waits"_s,
             "play_menu"_s + event<main_menu_requested> = "main_menu"_s,
             "play_menu"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
             "play_menu"_s + event<disconnected_event> / disconnect = "main_menu"_s,
@@ -248,6 +249,7 @@ struct ossm_remote_state {
             "device_draw_control"_s + event<middle_button_pressed>[!isPaused] / softPause,
             "device_draw_control"_s + event<middle_button_pressed> / resume,
             "device_draw_control"_s + event<middle_button_long_pressed> = "device_stop"_s,
+            "device_draw_control"_s + event<device_waits_event>[mustSayWhy] = "device_waits"_s,
             "device_draw_control"_s + event<main_menu_requested> = "main_menu"_s,
             // A toy that went out of reach: the remote looks for it for a while
             // (Device::reconnect). An OSSM stops by itself and waits for a press.
@@ -260,6 +262,7 @@ struct ossm_remote_state {
             "device_menu"_s + event<middle_button_pressed>[!isPaused] / softPause,
             "device_menu"_s + event<middle_button_pressed> / resume,
             "device_menu"_s + event<middle_button_long_pressed> = "device_stop"_s,
+            "device_menu"_s + event<device_waits_event>[mustSayWhy] = "device_waits"_s,
             "device_menu"_s + event<main_menu_requested> = "main_menu"_s,
             "device_menu"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
@@ -288,6 +291,7 @@ struct ossm_remote_state {
             "simple_penetration_control"_s + event<middle_button_pressed>[!isPaused] / softPause,
             "simple_penetration_control"_s + event<middle_button_pressed> / resume,
             "simple_penetration_control"_s + event<middle_button_long_pressed> = "simple_penetration_stop"_s,
+            "simple_penetration_control"_s + event<device_waits_event>[mustSayWhy] = "device_waits"_s,
             "simple_penetration_control"_s + event<main_menu_requested> = "main_menu"_s,
             "simple_penetration_control"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
@@ -341,6 +345,7 @@ struct ossm_remote_state {
             "streaming_screen"_s + event<left_button_pressed> = "play_menu"_s,
             "streaming_screen"_s + event<middle_button_pressed> = "streaming_stop"_s,
             "streaming_screen"_s + event<middle_button_long_pressed> = "streaming_stop"_s,
+            "streaming_screen"_s + event<device_waits_event>[mustSayWhy] = "device_waits"_s,
             "streaming_screen"_s + event<main_menu_requested> = "main_menu"_s,
             "streaming_screen"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
@@ -351,10 +356,35 @@ struct ossm_remote_state {
             "streaming_stop"_s + event<middle_button_long_pressed>[!hasStopped && isConnected] / (stopStreaming, showStop(streamingStopPage, streamingUnhomedPage)),
             "streaming_stop"_s + event<left_button_pressed>[mayGoOn<left_button_pressed>] = "main_menu"_s,
             "streaming_stop"_s + event<main_menu_requested>[mayAppGoOn] = "main_menu"_s,
-            "streaming_stop"_s + event<right_button_pressed>[mayGoOn<right_button_pressed>] / sendStreaming = "streaming_screen"_s,
+            "streaming_stop"_s + event<right_button_pressed>[mayGoOn<right_button_pressed>] / playAgain = "streaming_screen"_s,
             "streaming_stop"_s + event<right_button_pressed>[!hasStopped] / disconnect = "main_menu"_s,
             "streaming_stop"_s + event<disconnected_event>[!hasStopped] / (disconnect, drawStopLost),
             "streaming_stop"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+
+            // The OSSM stopped by itself, or waits at its own screen
+            // (devices/waitReason.h, rad-app#3706). The page takes the place of
+            // the screen whose knobs would do nothing. It asks for nothing by
+            // itself: only the right button does, where that can help. The middle
+            // button stops, because the OSSM may play something else.
+            "device_waits"_s + on_entry<_> / openWaitPage,
+            "device_waits"_s + event<device_waits_event>[playsNow && isStreamingMode] = "streaming_screen"_s,
+            "device_waits"_s + event<device_waits_event>[playsNow && isSimplePenetrationMode] = "simple_penetration_control"_s,
+            "device_waits"_s + event<device_waits_event>[playsNow] = "device_draw_control"_s,
+            "device_waits"_s + event<device_waits_event> / drawWaitPage,
+            "device_waits"_s + event<left_button_pressed> = "main_menu"_s,
+            "device_waits"_s + event<middle_button_pressed>[isStreamingMode] = "streaming_stop"_s,
+            "device_waits"_s + event<middle_button_pressed>[isSimplePenetrationMode] = "simple_penetration_stop"_s,
+            "device_waits"_s + event<middle_button_pressed> = "device_stop"_s,
+            "device_waits"_s + event<middle_button_long_pressed>[isStreamingMode] = "streaming_stop"_s,
+            "device_waits"_s + event<middle_button_long_pressed>[isSimplePenetrationMode] = "simple_penetration_stop"_s,
+            "device_waits"_s + event<middle_button_long_pressed> = "device_stop"_s,
+            "device_waits"_s + event<right_button_pressed>[canPlayAgain && isStreamingMode] / playAgain = "streaming_screen"_s,
+            "device_waits"_s + event<right_button_pressed>[canPlayAgain && isSimplePenetrationMode] / playAgain = "simple_penetration_control"_s,
+            "device_waits"_s + event<right_button_pressed>[canPlayAgain] / playAgain = "device_draw_control"_s,
+            "device_waits"_s + event<right_button_pressed>[needsRestart] / stopPlay = "ossm_restart_confirm"_s,
+            "device_waits"_s + event<main_menu_requested> = "main_menu"_s,
+            "device_waits"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+            "device_waits"_s + boost::sml::on_exit<_> / closeWaitPage,
 
             // OSSM Help
             "ossm_help"_s + on_entry<_> / drawPage(ossmHelpPage),

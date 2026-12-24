@@ -21,16 +21,20 @@ const char *setupPortalPassword();
 String setupPortalQrValue();
 void startSetupPortal();
 
+// Somebody may want the Wi-Fi now: a remote that is off its saved network
+// tries again at once (services/wifiKeeper.h).
+void lookForWifi();
+
 // Closing the portal takes a second, because WiFiManager waits in it. So a page
 // that is left only asks for it: its exit action runs before the first action of
 // the next page, and that may be the stop of an OSSM that homes.
 inline std::atomic<bool> setupPortalCloseRequested{false};
 inline void stopSetupPortal() { setupPortalCloseRequested = true; }
 
-// Called from the button task: runs the portal's web and DNS servers, and closes
-// the portal once its page has gone. No button is looked at meanwhile, so that
-// waits as long as the person may have to press Stop (stopMayBeNeeded in
-// state/machine.h).
+// Called from the button task: runs the portal's web and DNS servers, closes the
+// portal once its page has gone, and brings a remote that lost its network back
+// onto it. No button is looked at while the portal closes, so that waits as long
+// as the person may have to press Stop (stopMayBeNeeded in state/machine.h).
 void serviceSetupPortal();
 
 #endif  // LOCKBOX_WM_H

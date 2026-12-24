@@ -209,6 +209,14 @@ void test_lowering_between_raises_is_immediate() {
     TEST_ASSERT_FALSE(step.limited);
 }
 
+// An app that goes on sending its speed must not end the pause of a person.
+void test_a_pause_holds_against_an_app() {
+    TEST_ASSERT_TRUE(raise_limit::heldByPause(true, 1));
+    TEST_ASSERT_TRUE(raise_limit::heldByPause(true, 100));
+    TEST_ASSERT_FALSE(raise_limit::heldByPause(true, 0));
+    TEST_ASSERT_FALSE(raise_limit::heldByPause(false, 100));
+}
+
 void test_full_speed_takes_many_requests() {
     raise_limit::Limiter limiter;
     int value = 0;
@@ -422,6 +430,7 @@ int main(int, char **) {
     RUN_TEST(test_a_small_raise_goes_through);
     RUN_TEST(test_raises_are_spaced_out);
     RUN_TEST(test_lowering_between_raises_is_immediate);
+    RUN_TEST(test_a_pause_holds_against_an_app);
     RUN_TEST(test_full_speed_takes_many_requests);
     RUN_TEST(test_a_toy_takes_as_many_requests);
     RUN_TEST(test_pairing_page_starts_closed);

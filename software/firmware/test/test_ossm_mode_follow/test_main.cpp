@@ -1,7 +1,10 @@
 #include <unity.h>
 
+#include <memory>
 #include <string>
 
+#include "../test_ossm_stop/simulatedOssm.h"
+#include "devices/researchAndDesire/ossm/ossm_follow.h"
 #include "ossm_mode_follow_logic.h"
 
 using namespace ossm_mode_follow;
@@ -238,6 +241,285 @@ void test_connect_never_hides_the_speed_of_an_unknown_state() {
 
 }  // namespace
 
+// --- The follower's task (ossm_follow.h), against a simulated OSSM ----------
+
+namespace {
+
+// The remote's side of the follower: OssmRadBle and OSSM::FollowLink.
+struct Follower {
+    explicit Follower(SimulatedOssm &ossm) : ossm(ossm) {}
+    SimulatedOssm &ossm;
+    std::string wanted;
+    bool ended = false;
+    uint32_t endedAt = 0;
+    int requests = 0;
+
+    // A press: Start Homing, or a mode in the menu.
+    void press(const std::string &mode) {
+        wanted = mode;
+        ossm.requestMode(mode);
+    }
+    void follow() {
+        ossm_follow::follow(*this);
+        TEST_ASSERT_TRUE(ended);
+    }
+
+    uint32_t now() const { return ossm.now(); }
+    void wait(uint32_t ms) { ossm.wait(ms); }
+    bool available() const { return ossm.connected() && ossm.canAnswer(); }
+    std::string wantedMode() const { return wanted; }
+    bool readState(std::string &state) {
+        SimulatedLink link{ossm};
+        return link.readState(state, 2000);
+    }
+    Homed askHomed() {
+        if (!ossm.saysHomed) return Homed::Unsaid;
+        SimulatedLink link{ossm};
+        bool homed = false;
+        if (!link.readHomed(homed, 2000)) return Homed::NoAnswer;
+        return homed ? Homed::Yes : Homed::No;
+    }
+    bool requestWanted(const std::string &mode, const std::string &command) {
+        if (wanted != mode) return false;
+        ++requests;
+        ossm.text(command);
+        return true;
+    }
+    bool endFollowOf(const std::string &mode) {
+        if (wanted != mode) return false;
+        endFollow();
+        return true;
+    }
+    void endFollow() {
+        ended = true;
+        endedAt = ossm.now();
+    }
+    void logRequest(const std::string &, const std::string &) {}
+    void logEnd(const std::string &, const std::string &, int) {}
+};
+
+// Nothing starts behind the person's back.
+void assertStaysInItsMenu(SimulatedOssm &ossm, int homings,
+                          const std::string &what) {
+    const float at = ossm.positionMm;
+    ossm.run(10000);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("menu.idle", ossm.state.c_str(),
+                                     what.c_str());
+    TEST_ASSERT_EQUAL_FLOAT_MESSAGE(at, ossm.positionMm, what.c_str());
+    TEST_ASSERT_EQUAL_MESSAGE(homings, ossm.homings, what.c_str());
+    TEST_ASSERT_EQUAL_MESSAGE(0, ossm.resets, what.c_str());
+}
+
+}  // namespace
+
+// It homes when the remote connects, or it did not hear the first request.
+void test_the_mode_begins_after_a_homing() {
+    for (const char *mode : {"strokeEngine", "simplePenetration"}) {
+        for (int homedFor = 0; homedFor < 6000; homedFor += 437) {
+            SimulatedOssm ossm;
+            ossm.phase = homedFor % 15;
+            ossm.home();
+            ossm.run(homedFor);
+            Follower remote{ossm};
+            remote.press(mode);  // ignored: it homes
+            remote.follow();
+            TEST_ASSERT_TRUE(inMode(ossm.state, mode));
+            TEST_ASSERT_EQUAL(1, remote.requests);
+            TEST_ASSERT_EQUAL(1, ossm.homings);
+            TEST_ASSERT_EQUAL(0, ossm.resets);
+        }
+    }
+}
+
+void test_start_homing_homes_and_then_plays() {
+    SimulatedOssm ossm;
+    ossm.homed = false;
+    Follower remote{ossm};
+    remote.press("strokeEngine");
+    remote.follow();
+    TEST_ASSERT_TRUE(inMode(ossm.state, "strokeEngine"));
+    TEST_ASSERT_TRUE(ossm.homed);
+    TEST_ASSERT_EQUAL(1, ossm.homings);
+    TEST_ASSERT_EQUAL(1, remote.requests);
+}
+
+// Somebody holds the OSSM's own knob while it homes, or an app stops it. It
+// stays in its menu until the next press on the remote, whenever that was:
+// also before the follower looked for the first time.
+void test_a_homing_that_somebody_ended_does_not_start_again() {
+    for (const bool pressed : {true, false}) {
+        for (const bool fromAnApp : {true, false}) {
+            for (int at = 40; at < 6000; at += 61) {
+                SimulatedOssm ossm;
+                ossm.phase = at % 15;
+                ossm.homed = false;
+                Follower remote{ossm};
+                if (pressed) {
+                    remote.press("strokeEngine");
+                } else {
+                    remote.wanted = "strokeEngine";  // it homes at its start
+                    ossm.home();
+                }
+                ossm.meanwhile = [&ossm, at, fromAnApp]() {
+                    if (static_cast<int>(ossm.now()) != at) return;
+                    if (fromAnApp) {
+                        ossm.stopHard();
+                    } else {
+                        ossm.holdKnob();
+                    }
+                };
+                remote.follow();
+                const std::string what =
+                    (pressed ? "pressed, " : "at its start, ") +
+                    std::string(fromAnApp ? "app" : "knob") + " after " +
+                    std::to_string(at) + " ms";
+                TEST_ASSERT_FALSE_MESSAGE(ossm.homed, what.c_str());
+                TEST_ASSERT_EQUAL_MESSAGE(0, remote.requests, what.c_str());
+                // The page with Start Homing opens then.
+                TEST_ASSERT_TRUE_MESSAGE(remote.endedAt < at + 2500u,
+                                         what.c_str());
+                assertStaysInItsMenu(ossm, 1, what);
+            }
+        }
+    }
+}
+
+// The last moment of a homing: it is over, and the OSSM homed.
+void test_a_stop_after_the_homing_finds_nothing_to_stop() {
+    SimulatedOssm ossm;
+    Follower remote{ossm};
+    ossm.homed = false;
+    remote.press("strokeEngine");
+    ossm.meanwhile = [&ossm]() {
+        if (ossm.homings == 1 && ossm.state == "menu.idle") ossm.holdKnob();
+    };
+    remote.follow();
+    TEST_ASSERT_TRUE(inMode(ossm.state, "strokeEngine"));
+    TEST_ASSERT_EQUAL(1, ossm.homings);
+}
+
+void test_the_follower_never_makes_an_ossm_home() {
+    SimulatedOssm ossm;
+    ossm.homed = false;
+    Follower remote{ossm};
+    remote.wanted = "strokeEngine";
+    remote.follow();
+    TEST_ASSERT_EQUAL(0, remote.requests);
+    assertStaysInItsMenu(ossm, 0, "in its menu, not homed");
+
+    // After a slip in the test of its belt it takes no request at all.
+    SimulatedOssm slipped;
+    slipped.state = "menu.beltSlipped";
+    slipped.homed = false;
+    Follower other{slipped};
+    other.press("strokeEngine");
+    other.follow();
+    TEST_ASSERT_EQUAL(0, other.requests);
+    TEST_ASSERT_EQUAL_STRING("menu.beltSlipped", slipped.state.c_str());
+}
+
+// Without an answer it asks again, and it never sends a request on a guess.
+void test_a_lost_answer_about_the_homing_is_asked_for_again() {
+    for (int lost = 0; lost < 6; ++lost) {
+        for (const bool homed : {true, false}) {
+            SimulatedOssm ossm;
+            ossm.homed = homed;
+            ossm.losesAnswer = [lost](int question) { return question == lost; };
+            Follower remote{ossm};
+            remote.wanted = "strokeEngine";
+            remote.follow();
+            TEST_ASSERT_EQUAL(homed, inMode(ossm.state, "strokeEngine"));
+            TEST_ASSERT_EQUAL(0, ossm.homings);
+        }
+    }
+    // It says where it is, and never whether it has homed.
+    SimulatedOssm silent;
+    silent.homed = false;
+    silent.losesAnswer = [](int question) { return question % 2 == 1; };
+    Follower remote{silent};
+    remote.wanted = "strokeEngine";
+    remote.follow();
+    TEST_ASSERT_EQUAL(0, remote.requests);
+    TEST_ASSERT_TRUE(remote.endedAt < 20000);
+    assertStaysInItsMenu(silent, 0, "no answer");
+}
+
+// OSSM firmware that does not report it is asked as before.
+void test_an_ossm_that_does_not_say_whether_it_homed_is_asked() {
+    SimulatedOssm ossm;
+    ossm.saysHomed = false;
+    ossm.homed = false;
+    Follower remote{ossm};
+    remote.wanted = "strokeEngine";
+    remote.follow();
+    TEST_ASSERT_TRUE(inMode(ossm.state, "strokeEngine"));
+    TEST_ASSERT_EQUAL(1, ossm.homings);
+}
+
+// The menu opened, or the remote stopped the OSSM: no mode is wanted.
+void test_nothing_is_asked_for_once_no_mode_is_wanted() {
+    for (int at = 1; at < 9000; at += 97) {
+        SimulatedOssm ossm;
+        ossm.phase = at % 15;
+        ossm.home();
+        Follower remote{ossm};
+        remote.wanted = "strokeEngine";
+        size_t before = 0;
+        ossm.meanwhile = [&]() {
+            if (static_cast<int>(ossm.now()) != at) return;
+            remote.wanted.clear();
+            before = ossm.commands.size();
+        };
+        remote.follow();
+        // It ends with the homing, or the OSSM played before that.
+        TEST_ASSERT_TRUE(remote.endedAt < 9000);
+        ossm.run(9000);
+        TEST_ASSERT_TRUE(remote.wanted.empty());
+        TEST_ASSERT_EQUAL_MESSAGE(before, ossm.commands.size(),
+                                  std::to_string(at).c_str());
+    }
+}
+
+void test_the_mode_picked_last_is_the_one_that_begins() {
+    for (int at = 1; at < 6000; at += 97) {
+        SimulatedOssm ossm;
+        ossm.phase = at % 15;
+        ossm.home();
+        Follower remote{ossm};
+        remote.wanted = "strokeEngine";
+        ossm.meanwhile = [&]() {
+            if (static_cast<int>(ossm.now()) != at) return;
+            remote.wanted = "simplePenetration";
+        };
+        remote.follow();
+        TEST_ASSERT_TRUE(inMode(ossm.state, "simplePenetration"));
+        TEST_ASSERT_EQUAL(1, remote.requests);
+        TEST_ASSERT_EQUAL(1, ossm.homings);
+    }
+}
+
+// --- Connecting, and going back to play ------------------------------------
+
+void test_connecting_never_makes_an_ossm_home() {
+    for (const ConnectAction action :
+         {ConnectAction::PressOnce, ConnectAction::PressTwice}) {
+        TEST_ASSERT_EQUAL(ConnectAction::AskPerson,
+                          unlessItHomes(action, Homed::No));
+        // The follower asks it again.
+        TEST_ASSERT_EQUAL(ConnectAction::None,
+                          unlessItHomes(action, Homed::NoAnswer));
+        for (const Homed homed : {Homed::Yes, Homed::Unsaid}) {
+            TEST_ASSERT_EQUAL(action, unlessItHomes(action, homed));
+        }
+    }
+    // Nothing goes out anyway: it homes, plays or shows a page of its own.
+    for (const Homed homed :
+         {Homed::Yes, Homed::No, Homed::Unsaid, Homed::NoAnswer}) {
+        TEST_ASSERT_EQUAL(ConnectAction::None,
+                          unlessItHomes(ConnectAction::None, homed));
+    }
+}
+
 void test_never_presses_into_an_update_or_a_restart() {
     // On "update available" a press starts the install.
     TEST_ASSERT_TRUE(neverPress("update.available"));
@@ -449,6 +731,20 @@ void test_a_mode_shows_from_its_preflight_page_on() {
     TEST_ASSERT_FALSE(showsMode(""));
 }
 
+// The remote says "Paused" as it finds out that the OSSM homes.
+void test_only_a_pause_for_this_homing_becomes_a_stop() {
+    using ossm_mode_follow::pauseMeansStop;
+    // The request went out 1200 ms ago, and the pause was pressed after it.
+    TEST_ASSERT_TRUE(pauseMeansStop(true, 0, 1200));
+    TEST_ASSERT_TRUE(pauseMeansStop(true, 1200, 1200));
+    // It was pressed before: somebody at the OSSM started this homing.
+    TEST_ASSERT_FALSE(pauseMeansStop(true, 1201, 1200));
+    TEST_ASSERT_FALSE(pauseMeansStop(true, 60000, 1200));
+    // The remote asked for nothing at all.
+    TEST_ASSERT_FALSE(pauseMeansStop(true, 0, UINT32_MAX));
+    TEST_ASSERT_FALSE(pauseMeansStop(false, 0, 1200));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_another_mode_is_left_before_the_new_one_is_asked_for);
@@ -481,6 +777,16 @@ int main(int, char **) {
     RUN_TEST(test_connect_keeps_the_settings_of_a_playing_ossm);
     RUN_TEST(test_connect_takes_the_entry_settings_of_an_ossm_yet_to_enter);
     RUN_TEST(test_connect_never_hides_the_speed_of_an_unknown_state);
+    RUN_TEST(test_the_mode_begins_after_a_homing);
+    RUN_TEST(test_start_homing_homes_and_then_plays);
+    RUN_TEST(test_a_homing_that_somebody_ended_does_not_start_again);
+    RUN_TEST(test_a_stop_after_the_homing_finds_nothing_to_stop);
+    RUN_TEST(test_the_follower_never_makes_an_ossm_home);
+    RUN_TEST(test_a_lost_answer_about_the_homing_is_asked_for_again);
+    RUN_TEST(test_an_ossm_that_does_not_say_whether_it_homed_is_asked);
+    RUN_TEST(test_nothing_is_asked_for_once_no_mode_is_wanted);
+    RUN_TEST(test_the_mode_picked_last_is_the_one_that_begins);
+    RUN_TEST(test_connecting_never_makes_an_ossm_home);
     RUN_TEST(test_never_presses_into_an_update_or_a_restart);
     RUN_TEST(test_homing_covers_the_boot_state);
     RUN_TEST(test_pick_presses_from_the_menu);
@@ -495,5 +801,6 @@ int main(int, char **) {
     RUN_TEST(test_update_result_pages_are_pressed_back_to_the_menu);
     RUN_TEST(test_an_old_homing_read_is_refreshed_before_go_menu);
     RUN_TEST(test_a_pick_reads_settings_only_from_a_playing_ossm);
+    RUN_TEST(test_only_a_pause_for_this_homing_becomes_a_stop);
     return UNITY_END();
 }

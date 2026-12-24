@@ -50,7 +50,7 @@ constexpr uint32_t kRequestPendingMs = 500;
 // What an OSSM does in a state, by the state's name.
 enum class Motion : uint8_t {
     Rest,     // nothing moves
-    Homing,   // it looks for its end stops, or is about to
+    Homing,   // it looks for its end stops, or may be about to
     Strokes,  // it strokes at the speed of the remote, or stands at speed 0
     Streams,  // another app moves it
     Between,  // on its way into a mode, or into a homing
@@ -65,10 +65,15 @@ inline bool isOrIsIn(const std::string &state, const std::string &name) {
 // has never heard of may move in it.
 inline Motion motionIn(const std::string &state) {
     if (ossm_mode_follow::isHoming(state)) return Motion::Homing;
+    // The test of its belt presses against an end stop. go:menu is no way out:
+    // once the belt has slipped there, the OSSM may home on it.
+    if (isOrIsIn(state, "beltTension")) return Motion::Homing;
     // Its menu, and the pages that open only from there. Everything that leads
-    // to an error stops the motor first.
-    for (const char *still : {"menu", "savedPatterns", "error", "help", "wifi",
-                              "pairing", "blePairing", "bleForget", "update"}) {
+    // to an error, to a hot motor's page or to the one about a slipped belt
+    // stops the motor first. These stay until somebody has read them.
+    for (const char *still : {"menu", "savedPatterns", "error", "coolDown",
+                              "beltSlipAlert", "help", "wifi", "pairing",
+                              "blePairing", "bleForget", "update"}) {
         if (isOrIsIn(state, still)) return Motion::Rest;
     }
     for (const std::string mode : ossm_mode_follow::kModeStates) {

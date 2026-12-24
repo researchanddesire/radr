@@ -67,7 +67,8 @@ struct PageView {
                          .percent = under->getLeftEncoderPercent()};
         }
         const Middle button = middle();
-        look.footer = footer(page, button, select);
+        look.footer =
+            footer(page, button, isInfo(items[option].id) ? "" : select);
         look.footer.middleTone =
             middleTone(button, under != nullptr && under->isStill());
         if (standStillAsked && button != Middle::None) {
