@@ -143,6 +143,8 @@ A download that breaks off goes on where it stopped. RADR tries again after 1, 2
 
 `updateFilesystemTask()` unmounts LittleFS, installs the image and mounts it again. When that fails, the application is not installed either.
 
+Files that RADR has already are not loaded again: it compares their partition with the signed hash first (`hasDeviceFiles`). `pack_device_files.py` makes that possible. It packs the same files into the same image on every build.
+
 The image waits in PSRAM until all of it is there and has the signed hash, and only then goes into the flash. A download that fails leaves the files as they were. There is one filesystem partition and no second copy of it, so a power cut during the seconds of writing can still leave the files unreadable. RADR then still finds an OSSM, which is built into the firmware, but no toys. **Update Remote** offers the release again and repairs it.
 
 | File | Purpose |
