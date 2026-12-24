@@ -51,6 +51,7 @@ void OssmRadBle::onIndication(const uint8_t *data, size_t length) {
     const ReplyKind kind = ossm_rad_ble::parseReply(
         reinterpret_cast<const char *>(data), length, expectedId, reply);
     if (kind != ReplyKind::Terminal) return;
+    if (reply.ok) onStatus(reply.resultJson.data(), reply.resultJson.size());
 
     bool matched = false;
     xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -153,6 +154,27 @@ bool OssmRadBle::lastStateName(std::string &state, uint32_t &ageMs) {
     return known;
 }
 
+void OssmRadBle::onStatus(const char *json, size_t length, bool held) {
+    char state[ossm_wait::kStateSize];
+    if (!ossm_wait::readState(json, length, state)) return;
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    if (!held || shown[0] == '\0') memcpy(shown, state, sizeof(shown));
+    xSemaphoreGive(stateMutex);
+}
+
+WaitReason OssmRadBle::waitReason() {
+    if (!isAvailable()) return WaitReason::None;
+    // First: what the follower saw last is in `shown` by the time it ends.
+    const bool asking = following;
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    const std::string state = shown;
+    played = played || ossm_wait::plays(state, wanted);
+    const WaitReason reason =
+        ossm_wait::reasonFor(state, wanted, played, asking);
+    xSemaphoreGive(stateMutex);
+    return reason;
+}
+
 void OssmRadBle::beginStop() {
     bool cancelled = false;
     xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -197,9 +219,15 @@ bool OssmRadBle::readSpeed(float &percent, uint32_t timeoutMs) {
 }
 
 bool OssmRadBle::readHomed(bool &homed, uint32_t timeoutMs) {
-    const Reply reply =
-        request("sensor.read", "motion.homed", "", 0, timeoutMs);
-    return reply.ok && ossm_rad_ble::parseHomed(reply.resultJson, homed);
+    return ossm_rad_ble::saysHomed(askHomed(timeoutMs), homed);
+}
+
+ossm_mode_follow::Homed OssmRadBle::askHomed(uint32_t timeoutMs) {
+    const ossm_mode_follow::Homed said = ossm_rad_ble::homedFrom(
+        request("sensor.read", "motion.homed", "", 0, timeoutMs));
+    bool homed = false;
+    if (ossm_rad_ble::saysHomed(said, homed)) unhomed = !homed;
+    return said;
 }
 
 bool OssmRadBle::emergencyStop(uint32_t timeoutMs) {
@@ -222,6 +250,7 @@ void OssmRadBle::setWantedMode(const char *mode) {
     xSemaphoreTake(modeMutex, portMAX_DELAY);
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     wanted = mode != nullptr ? mode : "";
+    played = false;
     xSemaphoreGive(stateMutex);
     // It homes on its way into any mode, however long it takes to hear of it.
     if (mode != nullptr && unhomed) homing = true;

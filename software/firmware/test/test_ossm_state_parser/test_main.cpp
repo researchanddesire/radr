@@ -5,6 +5,7 @@
 
 #include "ossm_peripheral_text.h"
 #include "devices/researchAndDesire/ossm/ossm_state_parser.hpp"
+#include "devices/researchAndDesire/ossm/ossm_update_answer.h"
 #include "devices/researchAndDesire/ossm/ossm_update_wait.h"
 
 static bool parse(const char *json, OssmStateInfo &out) {
@@ -416,6 +417,54 @@ void test_pairing_info_handles_odd_input() {
     TEST_ASSERT_FALSE(pairingInfoHasWifi("a;b; 1;d"));
 }
 
+// The state is renewed four times a second, so the first read after the
+// request can still show how the check before it ended.
+void test_the_end_of_an_earlier_update_check_does_not_count() {
+    for (const char *before : {R"({"state":"update.failed","error":"low-memory"})",
+                               R"({"state":"update.idle"})",
+                               R"({"state":"update.available","targetVersion":"1.0.82"})"}) {
+        OssmUpdateAnswer answer(before);
+        TEST_ASSERT_FALSE_MESSAGE(answer.isIn(before, 30), before);
+        TEST_ASSERT_FALSE_MESSAGE(answer.isIn(before, 230), before);
+        TEST_ASSERT_TRUE_MESSAGE(answer.isIn(R"({"state":"update.checking"})", 430), before);
+        // The same end again is the answer to this request.
+        TEST_ASSERT_TRUE_MESSAGE(answer.isIn(before, 830), before);
+    }
+}
+
+void test_another_end_of_an_update_check_counts_at_once() {
+    const char *failed = R"({"state":"update.failed","error":"low-memory"})";
+    TEST_ASSERT_TRUE(OssmUpdateAnswer(failed).isIn(R"({"state":"update.failed","error":"wifi"})", 30));
+    TEST_ASSERT_TRUE(OssmUpdateAnswer(failed).isIn(R"({"state":"update.idle"})", 30));
+    TEST_ASSERT_TRUE(OssmUpdateAnswer(R"({"state":"update.available","targetVersion":"1.0.82"})")
+                         .isIn(R"({"state":"update.available","targetVersion":"1.0.83"})", 30));
+    // What changes by itself is no answer.
+    TEST_ASSERT_FALSE(OssmUpdateAnswer(R"({"state":"update.failed","error":"wifi","speed":0})")
+                          .isIn(R"({"state":"update.failed","error":"wifi","speed":7})", 30));
+}
+
+void test_the_same_end_of_an_update_check_counts_after_a_while() {
+    const char *failed = R"({"state":"update.failed","error":"wifi"})";
+    OssmUpdateAnswer answer(failed);
+    TEST_ASSERT_FALSE(answer.isIn(failed, OssmUpdateAnswer::LONGEST_MS - 1));
+    TEST_ASSERT_TRUE(answer.isIn(failed, OssmUpdateAnswer::LONGEST_MS));
+    // And stays the answer.
+    TEST_ASSERT_TRUE(answer.isIn(failed, 0));
+}
+
+void test_an_update_check_from_the_menu_is_followed_from_its_start() {
+    OssmUpdateAnswer fromMenu(R"({"state":"menu.idle"})");
+    TEST_ASSERT_FALSE(fromMenu.isIn(R"({"state":"menu.idle"})", 30));
+    TEST_ASSERT_TRUE(fromMenu.isIn(R"({"state":"update.checking"})", 430));
+    // The state could not be read before the request: every answer counts.
+    TEST_ASSERT_TRUE(OssmUpdateAnswer("").isIn(R"({"state":"update.failed","error":"wifi"})", 0));
+    // A broken state is not held back, and does not count as a change either.
+    const char *failed = R"({"state":"update.failed","error":"wifi"})";
+    OssmUpdateAnswer answer(failed);
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"update.fai)", 30));
+    TEST_ASSERT_FALSE(answer.isIn(failed, 430));
+}
+
 using ossm_update_wait::Next;
 
 // Installs an update that began at `began`: the OSSM says so every second until
@@ -508,5 +557,9 @@ int main() {
     RUN_TEST(test_garbage_inside_a_long_read_is_rejected);
     RUN_TEST(test_bytes_after_a_complete_object_are_ignored);
     RUN_TEST(test_pairing_info_handles_odd_input);
+    RUN_TEST(test_the_end_of_an_earlier_update_check_does_not_count);
+    RUN_TEST(test_another_end_of_an_update_check_counts_at_once);
+    RUN_TEST(test_the_same_end_of_an_update_check_counts_after_a_while);
+    RUN_TEST(test_an_update_check_from_the_menu_is_followed_from_its_start);
     return UNITY_END();
 }

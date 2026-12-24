@@ -1,7 +1,9 @@
 #pragma once
 
+#include <atomic>
 #include <climits>
 #include <cmath>
+#include <cstdint>
 #include <string>
 
 // Legacy text commands the RADR writes to the OSSM command characteristic.
@@ -95,6 +97,52 @@ inline int wholePercent(float value) {
 inline bool shouldWriteSetting(int dialValue, float current, bool dialMoved) {
     if (dialValue != wholePercent(current)) return true;
     return dialMoved && (dialValue <= 0 || dialValue >= 100);
+}
+
+// The settings that Bluetooth refused. Its queue is full when the OSSM is out of
+// reach for a moment and a knob is turned meanwhile. What stands in the queue
+// still goes out later, so a pause that found no room was lost: the screen said
+// "Paused", and the OSSM went on.
+//
+// Any task may add one. Only the task that sends them again takes one out, and
+// before it reads the value, so one that is refused meanwhile is never lost.
+class Refused {
+  public:
+    static constexpr uint32_t kGapMs = 40;
+
+    void add(Setting setting) { waits_[static_cast<int>(setting)] = true; }
+
+    // The next one to send again, the speed first; one every kGapMs at most.
+    bool take(uint32_t now, Setting &setting) {
+        if (now - takenAt_ < kGapMs) return false;
+        for (int i = 0; i < kSettings; ++i) {
+            if (!waits_[i]) continue;
+            waits_[i] = false;
+            takenAt_ = now;
+            setting = static_cast<Setting>(i);
+            return true;
+        }
+        return false;
+    }
+
+  private:
+    static constexpr int kSettings = static_cast<int>(Setting::Force) + 1;
+    std::atomic<bool> waits_[kSettings] = {};
+    uint32_t takenAt_ = 0;
+};
+
+// Sends a refused setting again, with the value that it has by now. Ossm
+// supplies `int valueOf(Setting)`, the remote's copy, and `bool
+// sendSetting(Setting, int)`, which adds to `refused` what is refused again.
+template <typename Ossm>
+void sendAgain(Ossm &ossm, Refused &refused, uint32_t now) {
+    Setting setting;
+    if (!refused.take(now, setting)) return;
+    const int value = ossm.valueOf(setting);
+    ossm.sendSetting(setting, value);
+    // A knob, an app or a pause can have set another one meanwhile, and this
+    // one can have gone out after it.
+    if (ossm.valueOf(setting) != value) refused.add(setting);
 }
 
 inline bool isGoTarget(const std::string &mode) {

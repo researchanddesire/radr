@@ -40,6 +40,8 @@ struct Machine {
     State state = State::Menu;
     bool homed = false;
     Mode mode = Mode::None;  // while it plays
+    // Somebody started this homing at the OSSM's own knob.
+    bool homesByHand = false;
     bool turning = false;    // at a speed, or a strength, above 0
 
     bool linkUp = false;
@@ -80,11 +82,41 @@ struct Machine {
         homed = true;
     }
 
+    // Somebody holds the OSSM's own knob: it goes to its menu, and does not
+    // count as homed any more.
+    void endAtItsKnob() {
+        rest();
+        homed = false;
+    }
+    void startAtItsKnob(Mode wanted) {
+        play(wanted);
+        homesByHand = homes();
+    }
+
+    // As the OSSM names what it does.
+    std::string stateName() const {
+        if (state == State::Menu) return "menu.idle";
+        return homes() ? "homing.forward" : modeName(mode) + ".idle";
+    }
+    static std::string modeName(Mode mode) {
+        switch (mode) {
+            case Mode::None:
+                break;
+            case Mode::StrokeEngine:
+                return "strokeEngine";
+            case Mode::SimplePenetration:
+                return "simplePenetration";
+            case Mode::Streaming:
+                return "streaming";
+        }
+        return "";
+    }
+
     // An OSSM homes when it starts.
     void switchOff() {
         loseLink();
         turning = false;
-        homed = false;
+        homed = homesByHand = false;
         mode = Mode::None;
         state = toy ? State::Menu : State::Homes;
     }
@@ -94,7 +126,8 @@ struct Machine {
     std::string key() const {
         std::string key;
         for (const bool flag :
-             {toy, refusesStop, wantsCode, paired, linkUp, inReach}) {
+             {toy, refusesStop, wantsCode, paired, linkUp, inReach,
+              homesByHand}) {
             key += flag ? '1' : '0';
         }
         addDoing(key);
@@ -165,7 +198,7 @@ struct Machine {
     void rest() {
         state = State::Menu;
         mode = Mode::None;
-        turning = false;
+        turning = homesByHand = false;
     }
 };
 
