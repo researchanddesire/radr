@@ -87,6 +87,10 @@ struct ossm_no_wifi_event : public base_event {};
 // predates go:pairing / go:update.
 struct ossm_unsupported_event : public base_event {};
 
+// The OSSM knows go:pairing but refuses it: it plays, homes, updates or shows
+// an error.
+struct ossm_busy_event : public base_event {};
+
 // A task the state machine needs could not be created (out of memory).
 struct task_failed_event : public base_event {};
 

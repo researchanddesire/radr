@@ -391,6 +391,7 @@ struct ossm_remote_state {
             "ossm_pairing"_s + event<ossm_no_wifi_event>[canShareDeviceWifi] = "ossm_remote_offline"_s,
             "ossm_pairing"_s + event<ossm_no_wifi_event> = "ossm_wifi_on_ossm"_s,
             "ossm_pairing"_s + event<ossm_unsupported_event> = "ossm_unsupported"_s,
+            "ossm_pairing"_s + event<ossm_busy_event> / drawOssmPairingBusy = "ossm_pairing_failed"_s,
             "ossm_pairing"_s + event<task_failed_event> / drawOssmPairingOutOfMemory = "ossm_pairing_failed"_s,
             "ossm_pairing"_s + event<left_button_pressed> = "main_menu"_s,
             "ossm_pairing"_s + event<disconnected_event> / disconnect = "main_menu"_s,

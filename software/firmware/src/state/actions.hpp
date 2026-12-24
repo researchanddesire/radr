@@ -521,6 +521,10 @@ namespace actions {
     inline auto drawOssmPairingOutOfMemory = []() {
         drawOssmFailurePage(ossmPairingFailedPage, REMOTE_OUT_OF_MEMORY);
     };
+    inline auto drawOssmPairingBusy = []() {
+        drawOssmFailurePage(ossmPairingFailedPage,
+                            "The OSSM is busy. Bring it to its menu, then try again.");
+    };
 
     inline auto drawOssmUpdateAvailable = []() { drawOssmUpdateAvailableFromState(); };
 
