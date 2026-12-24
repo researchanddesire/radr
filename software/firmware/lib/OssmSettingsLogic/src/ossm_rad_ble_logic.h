@@ -12,6 +12,8 @@
 #include <limits>
 #include <string>
 
+#include "ossm_mode_follow_logic.h"
+
 // RAD BLE v1 request building, reply parsing and OSSM machine-geometry
 // validation. No hardware dependencies, so it is tested natively.
 namespace ossm_rad_ble {
@@ -132,6 +134,28 @@ inline bool parseHomed(const std::string &resultJson, bool &homed) {
         return false;
     if (!document["value"].is<bool>()) return false;
     homed = document["value"].as<bool>();
+    return true;
+}
+
+/// What the reply to a read of `motion.homed` says. A refusal means that the
+/// OSSM's firmware has no such value. A timeout, a busy client or a reply that
+/// cannot be parsed says nothing.
+inline ossm_mode_follow::Homed homedFrom(const Reply &reply) {
+    using ossm_mode_follow::Homed;
+    bool homed = false;
+    if (reply.ok && parseHomed(reply.resultJson, homed))
+        return homed ? Homed::Yes : Homed::No;
+    return reply.code == "unknown_path" || reply.code == "unsupported"
+               ? Homed::Unsaid
+               : Homed::NoAnswer;
+}
+
+/// Puts what the OSSM said into `homed`. False, with `homed` left as it was,
+/// when it did not say.
+inline bool saysHomed(ossm_mode_follow::Homed said, bool &homed) {
+    using ossm_mode_follow::Homed;
+    if (said != Homed::Yes && said != Homed::No) return false;
+    homed = said == Homed::Yes;
     return true;
 }
 

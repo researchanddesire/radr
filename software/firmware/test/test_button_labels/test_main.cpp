@@ -175,6 +175,29 @@ std::vector<ui::Footer> afterStop(const TextPage &stopped,
     return all;
 }
 
+// The reasons a page is drawn for: every one but "it plays" and "the link ends".
+std::vector<WaitReason> waitReasons() {
+    std::vector<WaitReason> all;
+    for (int index = 0; index <= static_cast<int>(kLastWaitReason); ++index) {
+        const auto reason = static_cast<WaitReason>(index);
+        if (reason != WaitReason::None && reason != WaitReason::Restarts) {
+            all.push_back(reason);
+        }
+    }
+    return all;
+}
+
+// The labels when the OSSM stopped by itself, or waits at its own screen.
+std::vector<ui::Footer> whileItWaits() {
+    std::vector<ui::Footer> all;
+    for (const WaitReason reason : waitReasons()) {
+        for (const bool homes : {false, true}) {
+            all.push_back(labels(waitPage(reason, homes)));
+        }
+    }
+    return all;
+}
+
 // The labels while a code is typed, from the first digit to the last.
 std::vector<ui::Footer> codeEntry() {
     std::vector<ui::Footer> all;
@@ -247,6 +270,7 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
          {labels(streamingPage),
           control_screen::footer(Middle::Stop, false, false)}},
         {"streaming_stop", afterStop(streamingStopPage, streamingUnhomedPage)},
+        {"device_waits", whileItWaits()},
 
         {"ossm_settings",
          {footer(Page::MachineSetup),
@@ -310,7 +334,7 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
 // The device may be moving, or a toy running, while these show.
 const std::set<std::string> kOverARunningDevice = {
     "device_draw_control", "simple_penetration_control", "device_menu",
-    "play_menu", "streaming_screen"};
+    "play_menu", "streaming_screen", "device_waits"};
 
 const std::set<std::string> kStopStates = {
     "device_stop", "simple_penetration_stop", "streaming_stop"};
@@ -497,7 +521,9 @@ void test_every_screen_over_a_homing_ossm_can_stop_it() {
         {"simple_penetration_control", {simple}},
         {"streaming_screen", {streaming}}};
     std::set<std::string> screens = homingPages();
+    // These two have rows of their own for Stop.
     screens.insert("streaming_screen");
+    screens.insert("device_waits");
     for (const std::string &running : kOverARunningDevice) {
         TEST_ASSERT_TRUE_MESSAGE(screens.count(running) == 1, running.c_str());
     }
@@ -618,6 +644,155 @@ void test_only_a_press_starts_a_stopped_device() {
     }
 }
 
+// The right button of the page that says why the OSSM does not play does what it
+// says, whatever the reason and the mode.
+void test_the_button_of_the_wait_page_helps() {
+    const struct {
+        const char *mode;
+        const char *screen;
+    } modes[] = {{"", "device_draw_control"},
+                 {"isSimplePenetrationMode", "simple_penetration_control"},
+                 {"isStreamingMode", "streaming_screen"}};
+    for (const WaitReason reason : waitReasons()) {
+        for (const auto &mode : modes) {
+            std::set<std::string> holding = {"isConnected", mode.mode};
+            if (canResume(reason)) holding.insert("canPlayAgain");
+            if (canRestart(reason)) holding.insert("needsRestart");
+            const std::string what =
+                std::string(waitReasonName(reason)) + " " + mode.mode;
+            const Transition *row = pressed("device_waits", kRight, holding);
+            for (const bool homes : {false, true}) {
+                const std::string label = waitPage(reason, homes).rightButtonText;
+                TEST_ASSERT_EQUAL_MESSAGE(row != nullptr, !label.empty(),
+                                          what.c_str());
+                TEST_ASSERT_EQUAL_MESSAGE(canRestart(reason),
+                                          label == "Restart", what.c_str());
+                TEST_ASSERT_EQUAL_MESSAGE(homes && waitsInMenu(reason),
+                                          label == "Start Homing", what.c_str());
+            }
+            if (row == nullptr) continue;
+            if (canRestart(reason)) {
+                TEST_ASSERT_EQUAL_STRING("ossm_restart_confirm",
+                                         row->target.c_str());
+                continue;
+            }
+            TEST_ASSERT_EQUAL_STRING_MESSAGE(mode.screen, row->target.c_str(),
+                                             what.c_str());
+            TEST_ASSERT_TRUE_MESSAGE(contains(row->action, "playAgain"),
+                                     what.c_str());
+        }
+    }
+}
+
+// Each reason has a page of its own that says what helps. None is red: the
+// remote does not say that something moves that should not.
+void test_the_wait_pages_say_what_helps() {
+    std::set<std::string> titles[2];
+    for (const WaitReason reason : waitReasons()) {
+        for (const bool homes : {false, true}) {
+            const TextPage &page = waitPage(reason, homes);
+            const char *what = waitReasonName(reason);
+            titles[homes].insert(page.title);
+            TEST_ASSERT_FALSE_MESSAGE(page.alarm, what);
+            TEST_ASSERT_EQUAL_STRING_MESSAGE("Menu", page.leftButtonText, what);
+            TEST_ASSERT_EQUAL_STRING_MESSAGE("Stop", page.middleButtonText, what);
+            const std::string button = page.rightButtonText;
+            // A press that starts it says how fast, or that it homes first.
+            TEST_ASSERT_EQUAL_MESSAGE(button == "Resume",
+                                      contains(page.description, "at speed 0"),
+                                      what);
+            TEST_ASSERT_EQUAL_MESSAGE(button == "Start Homing",
+                                      contains(page.description, "has to home"),
+                                      what);
+            // Without a button, the text says where to go on.
+            if (button.empty()) {
+                TEST_ASSERT_TRUE_MESSAGE(contains(page.description, "OSSM") ||
+                                             contains(page.description, "screen") ||
+                                             contains(page.description, "Stop"),
+                                         what);
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL_MESSAGE(waitReasons().size(), titles[0].size(), "titles");
+    TEST_ASSERT_EQUAL_MESSAGE(waitReasons().size(), titles[1].size(), "titles");
+}
+
+// The screen says "Paused" until somebody resumes: the speed of an app is
+// refused before it reaches the OSSM (raise_limit::heldByPause).
+void test_an_app_cannot_move_a_paused_ossm() {
+    const std::string source = readSource("services/rad_ble.cpp");
+    const size_t held =
+        source.find("raise_limit::heldByPause(device->isPaused, value)");
+    const size_t written = source.find("device->writeControlSetting(");
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, held);
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, written);
+    TEST_ASSERT_TRUE(held < written);
+    TEST_ASSERT_EQUAL(std::string::npos,
+                      source.find("device->writeControlSetting(", written + 1));
+}
+
+// The app can stop the OSSM there, and cannot start it. Its press of the right
+// button counts for nothing on that page (test_state_walk).
+void test_an_app_can_only_stop_from_the_wait_page() {
+    const std::string source = readSource("services/rad_ble.cpp");
+    const size_t stop = source.find("radble::Result requestStop(");
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, stop);
+    const size_t end = source.find("middle_button_long_pressed", stop);
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, end);
+    TEST_ASSERT_TRUE(contains(source.substr(stop, end - stop),
+                              "state != \"device_waits\""));
+    size_t named = 0;
+    for (size_t at = source.find("\"device_waits\"");
+         at != std::string::npos; at = source.find("\"device_waits\"", at + 1)) {
+        ++named;
+    }
+    TEST_ASSERT_EQUAL(1, named);
+}
+
+// Nothing starts by itself. The controls open without a press only over an OSSM
+// that plays by now, and nothing is sent to it then.
+void test_the_wait_page_asks_for_nothing_by_itself() {
+    int opened = 0;
+    for (const Transition &transition : table().at("device_waits")) {
+        const std::string row = transition.event + transition.action;
+        const bool asks = contains(transition.action, "playAgain") ||
+                          contains(transition.action, "send") ||
+                          contains(transition.action, "start");
+        if (asks) {
+            TEST_ASSERT_EQUAL_MESSAGE(kRight, buttonOf(transition.event),
+                                      row.c_str());
+        }
+        if (buttonOf(transition.event) >= 0 ||
+            kOverARunningDevice.count(transition.target) == 0) {
+            continue;
+        }
+        ++opened;
+        TEST_ASSERT_EQUAL_STRING("device_waits_event", transition.event.c_str());
+        TEST_ASSERT_EQUAL_MESSAGE(0, transition.guard.rfind("playsNow", 0),
+                                  row.c_str());
+        TEST_ASSERT_FALSE_MESSAGE(contains(transition.action, "/"), row.c_str());
+    }
+    TEST_ASSERT_EQUAL(3, opened);
+
+    // Every screen that drives a device gives way to it.
+    for (const std::string &state : kOverARunningDevice) {
+        if (state == "device_waits") continue;
+        bool gives = false;
+        for (const Transition &transition : table().at(state)) {
+            gives = gives || (transition.event == "device_waits_event" &&
+                              transition.guard == "mustSayWhy" &&
+                              transition.target == "device_waits");
+        }
+        TEST_ASSERT_TRUE_MESSAGE(gives, state.c_str());
+    }
+
+    // Closed by every way out of it. A page that stays open for the watch would
+    // never open again (WaitWatch::look).
+    TEST_ASSERT_TRUE(contains(
+        readSource("state/machine.h"),
+        "\"device_waits\"_s + boost::sml::on_exit<_> / closeWaitPage"));
+}
+
 // Every page that is not one of those has no button to pause the device, so
 // it stops on the way there: in the transition, or as the first thing the next
 // page does. A toy used to run on behind the main menu.
@@ -691,6 +866,11 @@ int main(int, char **) {
     RUN_TEST(test_a_page_says_stopped_only_when_the_device_has);
     RUN_TEST(test_a_toy_has_stop_pages_of_its_own);
     RUN_TEST(test_only_a_press_starts_a_stopped_device);
+    RUN_TEST(test_the_button_of_the_wait_page_helps);
+    RUN_TEST(test_the_wait_pages_say_what_helps);
+    RUN_TEST(test_an_app_can_only_stop_from_the_wait_page);
+    RUN_TEST(test_an_app_cannot_move_a_paused_ossm);
+    RUN_TEST(test_the_wait_page_asks_for_nothing_by_itself);
     RUN_TEST(test_leaving_a_running_device_stops_it);
     RUN_TEST(test_a_search_lets_go_of_the_connected_device);
     return UNITY_END();

@@ -134,6 +134,9 @@ static void settle() {
         remote.knob = false;
     }
 
+    // Several times a second, so it knows by now whether the OSSM played.
+    if (device != nullptr) device->waitReason();
+
     // What no page reads any more before it is set again. Situations that
     // differ only in it are one.
     remote.observed = {};
@@ -161,6 +164,8 @@ struct Step {
         App,    // an app does it
         Event,  // it comes by itself
         Late,   // a task ends whose page has gone
+        AtOssm,  // a person does it at the OSSM
+        Look,    // the remote sees what the OSSM does
         Link,   // the machine leaves, or it is back
     } kind = Kind::Event;
 };
@@ -330,8 +335,16 @@ static void addConnecting(Steps &steps) {
                      }});
 }
 
+// The page does not say yet what the OSSM does. It will at the next look, and
+// that comes before a homing has ended or the remote is out of reach.
+static bool looksNext() {
+    if (device == nullptr || !device->isConnected) return false;
+    Device::Waits waits = device->waits;
+    return waits.look(device->waitReason());
+}
+
 static void addLink(Steps &steps) {
-    if (!machine.linkUp) return;
+    if (!machine.linkUp || (machine.inReach && looksNext())) return;
     const auto breaks = [] {
         machine.loseLink();
         remote.presses = 0;
@@ -371,13 +384,43 @@ static void addLink(Steps &steps) {
     }
 }
 
+// Its own knob ends a homing or a mode, or picks a mode.
+static void addHandAtOssm(Steps &steps) {
+    if (machine.toy || !machine.linkUp || device == nullptr) return;
+    const auto add = [&steps](const char *what, std::function<void()> turn) {
+        steps.push_back({what,
+                         [turn] {
+                             turn();
+                             device->follow();
+                         },
+                         Step::Kind::AtOssm});
+    };
+    if (machine.state == Machine::State::Menu) {
+        add("somebody picks Stroke Engine at the OSSM",
+            [] { machine.startAtItsKnob(Mode::StrokeEngine); });
+    } else if (!looksNext()) {  // it has to be held for longer than that takes
+        add(machine.homes() ? "somebody ends the homing at the OSSM"
+                            : "somebody ends the mode at the OSSM",
+            [] { machine.endAtItsKnob(); });
+    }
+}
+
 static void addMachine(Steps &steps) {
-    if (machine.homes()) {
+    if (machine.homes() && !(machine.homesByHand && looksNext())) {
         steps.push_back({"the homing ends", [] {
                              machine.endHoming();
                              if (device != nullptr) device->follow();
                          }});
     }
+    if (looksNext()) {
+        steps.push_back({"the remote sees what the OSSM does",
+                         [] {
+                             device->waits.look(device->waitReason());
+                             send(device_waits_event{});
+                         },
+                         Step::Kind::Look});
+    }
+    addHandAtOssm(steps);
     if (machine.mode == Mode::Streaming && !machine.turning) {
         steps.push_back({"the other app moves the OSSM",
                          [] { machine.turning = true; }, Step::Kind::App});
@@ -572,6 +615,7 @@ constexpr char kLate[] = "a read of the settings that ends late moves the page";
 constexpr char kClosedList[] = "the list on the screen is closed";
 constexpr char kDeaf[] = "a stop is over and the buttons still wait for it";
 constexpr char kWaits[] = "the remote waits before the stop, or instead of one";
+constexpr char kSays[] = "the page does not say what the OSSM does";
 
 static bool showsDevice() {
     return remote.screen == Screen::Controls ||
@@ -598,7 +642,7 @@ static void holdMiddle() { send(middle_button_long_pressed{}); }
 
 // Holding the middle button always does, and pressing it does as well while the
 // OSSM homes: it takes no pause then.
-static bool canBeStopped() {
+static bool canBeStopped(bool byPress) {
     const Situation now = here();
     const auto standsStillAfter = [&now](void (*press)()) {
         press();
@@ -608,14 +652,35 @@ static bool canBeStopped() {
         return still;
     };
     return standsStillAfter(holdMiddle) &&
-           (!machine.homes() || standsStillAfter(middle));
+           (!byPress || standsStillAfter(middle));
+}
+
+// The controls, the menus over them, and the page that takes their place.
+static bool drivesDevice(const std::string &state) {
+    return state == "device_draw_control" || state == "device_menu" ||
+           state == "simple_penetration_control" ||
+           state == "streaming_screen" || state == "play_menu" ||
+           state == "device_waits";
+}
+
+// Once the remote has looked, those belong to an OSSM that plays what the remote
+// asked for, or homes for it.
+static bool saysWhatItDoes(const std::string &state) {
+    if (state == "device_waits") {
+        const WaitReason said = device->waits.saying();
+        const bool homesFirst = waitsInMenu(said) && !machine.homed;
+        return remote.text == &waitPage(said, homesFirst) &&
+               (said == WaitReason::Homes) == machine.homes();
+    }
+    return !drivesDevice(state) || device->waitReason() == WaitReason::None;
 }
 
 static void checkSituation(int index) {
     const std::string &state = visited[index].state;
     if (endsAt(state)) return;
     const bool there = device != nullptr && device->isConnected;
-    checkHere(kStopped, !saysStopped() || !machine.moves(), index);
+    checkHere(kStopped,
+              !saysStopped() || !machine.moves() || machine.homesByHand, index);
     checkHere(kNoDevice, !showsDevice() || device != nullptr, index);
     checkHere(kLostLink, !there || machine.linkUp, index);
     checkHere(kClosedList, !showsClosedList(), index);
@@ -628,9 +693,14 @@ static void checkSituation(int index) {
     checkHere(kNoKnob, !showsDevice() || !device->hasSpeedKnob() || remote.knob,
               index);
     checkHere(kPaused, !device->isPaused || !machine.turning, index);
-    if (machine.moves() && !machine.refusesStop) {
-        checkHere(kNoStop, canBeStopped(), index);
+    // A homing that somebody started at the OSSM is theirs, but for the pages
+    // that drive it.
+    const bool seen = !looksNext();
+    if (machine.moves() && !machine.refusesStop &&
+        (!machine.homesByHand || drivesDevice(state))) {
+        checkHere(kNoStop, canBeStopped(machine.homes() && seen), index);
     }
+    checkHere(kSays, machine.toy || !seen || saysWhatItDoes(state), index);
 }
 
 static void checkAfter(const Step &step, const Machine &before, int from) {
@@ -640,14 +710,27 @@ static void checkAfter(const Step &step, const Machine &before, int from) {
         checkStep(kLostToy, device != nullptr && device->connecting, from,
                   step);
     }
-    if (step.kind == Step::Kind::Event && !before.moves()) {
-        // The person chose this OSSM, and one that has not homed does it now.
-        const bool connects = !before.linkUp && machine.linkUp && !machine.toy;
-        checkStep(kStarts, connects || !machine.moves(), from, step);
+    const bool look = step.kind == Step::Kind::Look;
+    if ((step.kind == Step::Kind::Event || look) && !before.moves()) {
+        checkStep(kStarts, !machine.moves(), from, step);
+    }
+    // One look is enough for the page to say it.
+    if (look && drivesDevice(visited[from].state)) {
+        checkStep(kSays, !looksNext(), from, step);
+    }
+    // What somebody ended at the OSSM stays ended (rad-app#3765).
+    if (step.kind == Step::Kind::AtOssm &&
+        before.state != Machine::State::Menu) {
+        checkStep(kStarts, !machine.moves(), from, step);
     }
     if (step.kind == Step::Kind::App) {
         checkStep(kAppDid, !remote.didByHandOnly, from, step);
         const Visited &place = visited[from];
+        if (place.state == "device_waits") {
+            checkStep(kAppDid,
+                      stateName() == place.state || stateName() == "main_menu",
+                      from, step);
+        }
         if (endsWith(place.state, "_stop") &&
             place.situation.lastStop.result == StopResult::Unhomed) {
             checkStep(kAppHomes,
@@ -717,7 +800,8 @@ static void walk() {
             const int next = note(step.what, index);
             // An app may never come, and nobody should have to break the link.
             if (step.kind == Step::Kind::Hand ||
-                step.kind == Step::Kind::Event || !before.inReach) {
+                step.kind == Step::Kind::Event ||
+                step.kind == Step::Kind::Look || !before.inReach) {
                 visited[next].before.push_back(index);
             }
         }
@@ -789,6 +873,7 @@ void test_a_late_read_moves_no_page() { holds(kLate); }
 void test_every_list_answers_the_knob() { holds(kClosedList); }
 void test_the_buttons_count_again_after_every_stop() { holds(kDeaf); }
 void test_nothing_waits_while_a_stop_may_be_needed() { holds(kWaits); }
+void test_the_page_says_what_the_ossm_does() { holds(kSays); }
 
 template <typename State>
 static std::string nameOf(State state) {
@@ -840,5 +925,6 @@ int main() {
     RUN_TEST(test_every_list_answers_the_knob);
     RUN_TEST(test_the_buttons_count_again_after_every_stop);
     RUN_TEST(test_nothing_waits_while_a_stop_may_be_needed);
+    RUN_TEST(test_the_page_says_what_the_ossm_does);
     return UNITY_END();
 }

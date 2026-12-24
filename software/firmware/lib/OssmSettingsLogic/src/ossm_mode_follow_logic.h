@@ -54,10 +54,19 @@ inline bool isHoming(const std::string &state) {
 /// "update available" page a press starts the install. The two update
 /// result pages ("no update", "update failed") are the exception: a press
 /// there only goes back to the menu, which is where a mode is asked for.
+///
+/// The pages about a motor that cools down and about a belt that slipped are
+/// for the person at the OSSM (rad-app#3706). A press there would close them,
+/// or start the belt's test, before anybody has read them. After a slip in
+/// that test (menu.beltSlipped) the OSSM homes only when somebody presses its
+/// own knob.
 inline bool neverPress(const std::string &state) {
     if (state == "update.idle" || state == "update.failed") return false;
     return startsWith(state, "error") || startsWith(state, "update") ||
-           startsWith(state, "restart");
+           startsWith(state, "restart") || startsWith(state, "coolDown") ||
+           startsWith(state, "beltSlipAlert") ||
+           startsWith(state, "beltTension") ||
+           startsWith(state, "menu.beltSlipped");
 }
 
 /// True when an OSSM in `state` is in `mode`. Warm Up Mode ("warmUp") is
@@ -97,8 +106,34 @@ inline bool homesAfter(bool before, const std::string &state,
            !neverPress(state);
 }
 
+/// The remote finds out that the OSSM homes, and says "Paused" itself. A pause
+/// that was pressed after the last mode request was meant for what the OSSM did
+/// then, and that is the homing: it becomes a stop. An older one has nothing to
+/// do with this homing, which somebody started at the OSSM.
+/// `requestedMsAgo` is the largest number when there was no request.
+inline bool pauseMeansStop(bool paused, uint32_t pausedMsAgo,
+                           uint32_t requestedMsAgo) {
+    return paused && requestedMsAgo != UINT32_MAX &&
+           pausedMsAgo <= requestedMsAgo;
+}
+
+/// What the OSSM says about its end stops ("motion.homed").
+enum class Homed {
+    Yes,
+    No,        // a mode request makes it home
+    Unsaid,    // its firmware does not say
+    NoAnswer,  // not now: ask again
+};
+
+// A mode request makes an OSSM home that has not homed. The remote sends that
+// one only for a press: on Start Homing, or on a mode in its menu. By itself
+// it leaves such an OSSM alone and shows the page with Start Homing
+// (ossm_wait.h). Somebody may just have ended a homing at the OSSM's own knob
+// or from an app, and it must not start again behind that (rad-app#3765).
+
 enum class ConnectAction {
     None,        // send no mode request now
+    AskPerson,   // nor later: it would home, and nobody asked for that
     PressOnce,   // one request; the follower asks again if it is lost
     PressTwice,  // OSSM firmware without RAD BLE replies (no follower)
 };
@@ -121,8 +156,17 @@ inline ConnectAction connectAction(bool stateKnown, const std::string &state,
     return ConnectAction::PressTwice;
 }
 
-// A mode picked from the RADR menu reads the OSSM's state first and waits
-// this long for it. The read runs in the state machine, so it is short.
+/// The same `action`, once the OSSM said whether it has homed. An OSSM that
+/// did not answer is left to the follower, which asks it again.
+inline ConnectAction unlessItHomes(ConnectAction action, Homed homed) {
+    if (action == ConnectAction::None) return action;
+    if (homed == Homed::No) return ConnectAction::AskPerson;
+    if (homed == Homed::NoAnswer) return ConnectAction::None;
+    return action;
+}
+
+// A mode picked from the RADR menu, and Back, read the OSSM's state first and
+// wait this long for it. The read runs in the state machine, so it is short.
 constexpr uint32_t kPickStateReadMs = 800;
 
 enum class PickAction {
