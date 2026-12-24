@@ -110,6 +110,10 @@ class OssmRadBle {
     // Sends the request for `mode`, unless another one, or none, is wanted by
     // now: once setWantedMode(nullptr) has returned, no request follows it.
     bool requestWanted(const std::string &mode, const std::string &command);
+    // Asks the OSSM whether it has homed, right before it is asked for a mode:
+    // that starts with a homing when it has not, and the follower would see it
+    // only seconds later. Without an answer the last stop is what counts.
+    void learnHomed(uint32_t timeoutMs);
     // A mode request goes out now.
     void noteModeRequest();
     // How long ago that was; the largest number when there was none.
@@ -148,7 +152,7 @@ class OssmRadBle {
     uint32_t lastStateAtMs = 0;       // millis() of the read; with lastState
     bool modeRequested = false;       // guarded by stateMutex
     uint32_t modeRequestedAtMs = 0;   // millis() of the last request
-    // What a stop left behind: the next mode request starts a homing.
+    // The next mode request starts a homing.
     std::atomic<bool> unhomed{false};
     std::atomic<bool> homing{false};
     std::atomic<bool> following{false};

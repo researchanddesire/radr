@@ -10,10 +10,9 @@
 // so was the pattern name on the control screen. rad-app#3395: a setting's name
 // was labelled white on its colour, 2.0:1 to 4.3:1; the figures now stand on
 // the page. rad-app#3542: buttons were labelled black on slate grey, 2.8:1.
-// rad-app#3550: Resume was labelled white on bright green, 1.4:1, and a button
-// that cannot be used yet black on rgb(16 16 16), 1.1:1.
-// These checks hold the palette to the WCAG 2.x contrast ratios for text of
-// this size, 4.5:1, and to 3:1 for shapes.
+// rad-app#3550: Resume was labelled white on bright green, 1.4:1.
+// These checks hold the colours that the screens draw to the WCAG 2.x contrast
+// ratios for text of this size, 4.5:1, and to 3:1 for shapes.
 
 void setUp() {}
 void tearDown() {}
@@ -60,10 +59,8 @@ constexpr uint16_t OLD_UNFOCUSED = 0x4aac;  // Colors::textBackground
 constexpr uint16_t OLD_SETTING_LABEL = 0xffff;  // Colors::white
 // The buttons' label before rad-app#3542.
 constexpr uint16_t OLD_BUTTON_LABEL = 0x0000;  // Colors::black
-// The labels of Resume and of a button that cannot be used yet before
-// rad-app#3550.
-constexpr uint16_t OLD_RESUME_LABEL = 0xffff;    // Colors::white
-constexpr uint16_t OLD_DISABLED_LABEL = 0x0000;  // Colors::black
+// The label of Resume before rad-app#3550.
+constexpr uint16_t OLD_RESUME_LABEL = 0xffff;  // Colors::white
 
 // The right knob's settings, in the order of their rows.
 constexpr uint16_t SETTING_COLOURS[] = {
@@ -80,16 +77,18 @@ bool near(double actual, double expected, double tolerance) {
 void test_contrast_matches_known_values() {
     TEST_ASSERT_TRUE(near(contrast(0xffff, 0x0000), 21.0, 0.01));
     TEST_ASSERT_TRUE(near(contrast(0x8452, 0x8452), 1.0, 0.01));
-    // The values measured on the review captures.
-    TEST_ASSERT_TRUE(
-        near(contrast(MenuPalette::disabledFill, 0x0000), 1.1, 0.05));
+    // The value measured on the review captures.
     TEST_ASSERT_TRUE(near(contrast(OLD_UNFOCUSED, 0x0000), 2.77, 0.05));
 }
 
+// The rows of a list (ui/menuList.cpp).
 void test_unselected_items_are_readable_on_the_page() {
     TEST_ASSERT_TRUE(contrast(OLD_UNFOCUSED, MenuPalette::page) < 4.5);
-    TEST_ASSERT_TRUE(contrast(MenuPalette::unfocusedText, MenuPalette::page) >=
+    TEST_ASSERT_TRUE(contrast(Colors::textForeground, MenuPalette::page) >=
                      4.5);
+    // A section's name, and the note of the item that is running.
+    TEST_ASSERT_TRUE(contrast(Colors::lightGray, MenuPalette::page) >= 4.5);
+    TEST_ASSERT_TRUE(contrast(Colors::stroke, MenuPalette::page) >= 4.5);
 }
 
 // The control screen: the names over the figures and of the settings, and the
@@ -174,32 +173,16 @@ void test_stop_is_readable_and_stands_out() {
         near(contrast(MenuPalette::red, MenuPalette::page), 4.57, 0.05));
 }
 
-void test_unavailable_button_is_readable_and_looks_off() {
-    // Restart on Machine Setup, until a setting was changed.
-    TEST_ASSERT_TRUE(near(
-        contrast(OLD_DISABLED_LABEL, MenuPalette::disabledFill), 1.1, 0.05));
-    TEST_ASSERT_TRUE(
-        contrast(MenuPalette::unfocusedText, MenuPalette::disabledFill) >= 4.5);
-    // The button still looks switched off: its fill hardly leaves the page,
-    // and its label is dimmer than a usable button's.
-    TEST_ASSERT_TRUE(contrast(MenuPalette::disabledFill, MenuPalette::page) <
-                     1.5);
-    TEST_ASSERT_TRUE(
-        contrast(MenuPalette::buttonLabel, MenuPalette::unfocusedText) >= 3.0);
-}
-
 void test_selected_item_stands_out() {
-    // The selected item's text on its bar stays readable...
+    // The selected item's texts on its bar stay readable...
+    TEST_ASSERT_TRUE(contrast(Colors::textForeground, Colors::bgGray600) >=
+                     4.5);
     TEST_ASSERT_TRUE(
-        contrast(MenuPalette::focusedText, MenuPalette::highlight) >= 4.5);
-    // ...and brighter than every unselected item by a clear step, so the
-    // selection does not rest on the dark bar alone.
-    TEST_ASSERT_TRUE(luminance(MenuPalette::focusedText) >
-                     luminance(MenuPalette::unfocusedText));
-    TEST_ASSERT_TRUE(
-        contrast(MenuPalette::focusedText, MenuPalette::unfocusedText) >= 3.0);
-    // The bar is not the page colour.
-    TEST_ASSERT_TRUE(MenuPalette::highlight != MenuPalette::page);
+        contrast(Colors::textForegroundSecondary, Colors::bgGray600) >= 4.5);
+    // ...and the selection does not rest on the grey bar alone, 2.8:1 on the
+    // page: the edge in front of it stands out from both.
+    TEST_ASSERT_TRUE(contrast(Colors::force, MenuPalette::page) >= 3.0);
+    TEST_ASSERT_TRUE(contrast(Colors::force, Colors::bgGray600) >= 3.0);
 }
 
 int main(int, char **) {
@@ -214,6 +197,5 @@ int main(int, char **) {
     RUN_TEST(test_speed_text_is_readable);
     RUN_TEST(test_resume_label_is_readable);
     RUN_TEST(test_stop_is_readable_and_stands_out);
-    RUN_TEST(test_unavailable_button_is_readable_and_looks_off);
     return UNITY_END();
 }

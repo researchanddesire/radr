@@ -199,6 +199,12 @@ bool drivesDevice(const String& state) {
            state == "play_menu";
 }
 
+// The page after a stop, whatever became of it (lastStop).
+bool isStopPage(const String& state) {
+    return state == "device_stop" || state == "simple_penetration_stop" ||
+           state == "streaming_stop";
+}
+
 bool returnToMainMenu() {
     if (stateMachine == nullptr) return false;
     for (uint8_t attempt = 0; attempt < 6; ++attempt) {
@@ -243,6 +249,46 @@ radble::Result targetResult(const String& target, bool accepted) {
     return radble::Result::success("{\"target\":\"" + target +
                                    "\",\"state\":\"" + stateName() +
                                    "\"}");
+}
+
+// An OSSM that is not homed homes before it plays again. Only a press of the
+// remote's own button starts that after a stop (mayGoOn in state/guards.hpp).
+radble::Result homesByHandOnly() {
+    return radble::Result::failure(
+        "guard_rejected",
+        "The OSSM has to home first: press Start Homing on the remote");
+}
+
+// Stop, wherever the middle button stops something: over every page of a
+// running device, over any page while the OSSM homes, and again on the page
+// after a stop that did not work. It succeeds only when nothing moves.
+radble::Result requestStop(const String& path) {
+    const String state = stateName();
+    if (!isStopPage(state) && !drivesDevice(state) && state != "play_menu" &&
+        state != "streaming_screen" && !Device::currentHomes())
+        return radble::Result::failure("invalid_state",
+                                       "Device controls must be active");
+    // The page after a stop takes it only when there is something left to stop,
+    // also when somebody else stopped the device a moment ago.
+    stateMachine->process_event(middle_button_long_pressed{});
+    if (!isStopPage(stateName())) return targetResult(path, false);
+    switch (lastStop.result) {
+        case StopResult::Stopped:
+        case StopResult::Unhomed:
+            break;
+        case StopResult::Moves:
+            return radble::Result::failure("hardware_fault",
+                                           "The device did not stop");
+        case StopResult::NoAnswer:
+            return radble::Result::failure(
+                "hardware_unavailable",
+                "The device did not answer and may still be moving");
+        case StopResult::Lost:
+            return radble::Result::failure(
+                "hardware_unavailable",
+                "The connection broke before the device said it stopped");
+    }
+    return targetResult(path, true);
 }
 
 radble::Result requestTarget(const String& path, JsonObjectConst args) {
@@ -296,6 +342,8 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
         if (device == nullptr || !device->isConnected)
             return radble::Result::failure("invalid_state",
                                            "No peripheral is connected");
+        if (isStopPage(state) && lastStop.result == StopResult::Unhomed)
+            return homesByHandOnly();
         if (state == "device_menu" || state == "device_stop" ||
             state == "simple_penetration_stop" || state == "play_menu" ||
             state == "main_menu")
@@ -329,6 +377,8 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
     }
     if (path == "state.resume") {
         const String state = stateName();
+        if (isStopPage(state) && lastStop.result == StopResult::Unhomed)
+            return homesByHandOnly();
         if (state == "device_stop" || state == "simple_penetration_stop")
             return targetResult(
                 path, stateMachine->process_event(left_button_pressed{}));
@@ -339,16 +389,7 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
         return targetResult(
             path, stateMachine->process_event(middle_button_pressed{}));
     }
-    if (path == "state.stop") {
-        // Every page of a running device takes it, Streaming's included.
-        const String state = stateName();
-        if (!drivesDevice(state) && state != "play_menu" &&
-            state != "streaming_screen")
-            return radble::Result::failure("invalid_state",
-                                           "Device controls must be active");
-        return targetResult(
-            path, stateMachine->process_event(middle_button_long_pressed{}));
-    }
+    if (path == "state.stop") return requestStop(path);
 
     MenuItemE item;
     bool settingsItem = false;
@@ -734,13 +775,14 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
         const bool isControl =
             path == "encoder.left" ? connected : connected && controlsActive;
         bool limited = false;
-        const int value =
-            isControl
-                ? limitBleRaise(path == "encoder.left"
-                                    ? BleRaiseControl::Speed
-                                    : BleRaiseControl::RightDial,
-                                current, requested, limited)
-                : requested;
+        int value = requested;
+        if (isControl && path == "encoder.left") {
+            value = limitBleRaise(BleRaiseControl::Speed, current, requested,
+                                  limited, device->getLeftEncoderSteps());
+        } else if (isControl) {
+            value = limitBleRaise(BleRaiseControl::RightDial, current,
+                                  requested, limited);
+        }
         if (path == "encoder.left") {
             leftEncoder.setEncoderValue(value);
             if (controlsActive && device != nullptr)

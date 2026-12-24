@@ -3,7 +3,8 @@
 #include <cstdint>
 
 // What became of a stop: a held middle button, or Stop while streaming or
-// homing (Device::confirmStop).
+// homing (Device::confirmStop). A toy is never unhomed, and it cannot say that
+// it still runs.
 enum class StopResult : uint8_t {
     Stopped,   // nothing moves
     Unhomed,   // nothing moves, and the OSSM homes again before it plays
@@ -38,5 +39,6 @@ constexpr bool standsStill(StopResult result) {
 struct LastStop {
     StopResult result = StopResult::NoAnswer;
     uint32_t tookMs = 0;
+    bool toy = false;  // of a toy, not of an OSSM
 };
 inline LastStop lastStop;

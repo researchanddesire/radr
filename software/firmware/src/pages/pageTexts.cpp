@@ -108,21 +108,38 @@ const TextPage stopLostPage = {
     .alarm = true,
 };
 
-const TextPage &stopPage(StopResult result, const TextPage &stopped,
+const TextPage toyNoAnswerPage = {
+    .title = "The toy didn't answer",
+    .description = "It may still be running. Bring the remote closer and press "
+                   "Stop, or switch the toy off with its own button.",
+    .rightButtonText = DISCONNECT_STRING,
+    .middleButtonText = STOP_STRING,
+    .alarm = true,
+};
+
+const TextPage toyStopLostPage = {
+    .title = "Connection lost",
+    .description = "The toy didn't say that it has stopped. If it still runs, "
+                   "switch it off with its own button.",
+    .rightButtonText = MENU_STRING,
+    .alarm = true,
+};
+
+const TextPage &stopPage(const LastStop &stop, const TextPage &stopped,
                          const TextPage &unhomed) {
-    switch (result) {
+    switch (stop.result) {
         case StopResult::Stopped:
             return stopped;
         case StopResult::Unhomed:
             return unhomed;
         case StopResult::Moves:
-            return stopFailedPage;
+            return stop.toy ? toyNoAnswerPage : stopFailedPage;
         case StopResult::NoAnswer:
-            return stopNoAnswerPage;
+            return stop.toy ? toyNoAnswerPage : stopNoAnswerPage;
         case StopResult::Lost:
             break;
     }
-    return stopLostPage;
+    return stop.toy ? toyStopLostPage : stopLostPage;
 }
 
 const TextPage wifiConnectedPage = {.title = WIFI_CONNECTED_TITLE,
@@ -135,6 +152,13 @@ const TextPage updateUpToDatePage = {
     .title = "Up to Date",
     .description =
         "This remote has the latest firmware." RESTARTS_BY_ITSELF,
+    .rightButtonText = "Restart",
+};
+
+const TextPage updateNonePage = {
+    .title = "No Update",
+    .description =
+        "There is no update for this remote now." RESTARTS_BY_ITSELF,
     .rightButtonText = "Restart",
 };
 
@@ -165,6 +189,10 @@ const char *updateFailureText(UpdateFailure failure) {
         case UpdateFailure::ConnectionLost:
             return "The Wi-Fi dropped before the download. Check your Wi-Fi, "
                    "then try again." RESTARTS_BY_ITSELF;
+        case UpdateFailure::LibraryNotInstalled:
+            return "The download did not finish. Some toys may be missing "
+                   "until the update succeeds. Check your Wi-Fi, then try "
+                   "again." RESTARTS_BY_ITSELF;
         case UpdateFailure::NotInstalled:
             return "The download did not finish. The remote keeps the "
                    "firmware it has. Check your Wi-Fi, then try "
@@ -316,12 +344,29 @@ const TextPage ossmUpdateCheckPage = {
     .leftButtonText = GO_BACK,
 };
 
+#define RESTARTS_AND_HOMES \
+    "It restarts when it is done, and then it homes by itself."
+
 const TextPage ossmUpdateUpdatingPage = {
     .title = "Updating OSSM",
-    .description =
-        "Your OSSM is downloading and installing an update. "
-        "Please wait...",
+    .description = "Your OSSM is downloading and installing an update. "
+                   RESTARTS_AND_HOMES,
     .leftButtonText = MENU_STRING,
+};
+
+const TextPage ossmUpdateSlowPage = {
+    .title = "Updating OSSM",
+    .description = "This takes longer than usual. Leave the OSSM on. "
+                   RESTARTS_AND_HOMES,
+    .leftButtonText = MENU_STRING,
+};
+
+const TextPage ossmUpdateUnclearPage = {
+    .title = "Update Not Confirmed",
+    .description = "Leave the OSSM on for a few more minutes and keep clear: it "
+                   "homes by itself when it restarts. If nothing happens, "
+                   "switch it off and on, then try again.",
+    .leftButtonText = GO_BACK,
 };
 
 const TextPage ossmUpdateNonePage = {
@@ -479,6 +524,7 @@ const TextPage *const textPages[] = {
     &deviceStopPage,
     &wifiConnectedPage,
     &updateUpToDatePage,
+    &updateNonePage,
     &updateFailedPage,
     &ossmHelpPage,
     &ossmRestartConfirmPage,
@@ -497,6 +543,8 @@ const TextPage *const textPages[] = {
     &ossmUnsupportedPage,
     &ossmUpdateCheckPage,
     &ossmUpdateUpdatingPage,
+    &ossmUpdateSlowPage,
+    &ossmUpdateUnclearPage,
     &ossmUpdateNonePage,
     &ossmUpdateWifiPage,
     &ossmUpdateFailedPage,
@@ -521,5 +569,7 @@ const TextPage *const textPages[] = {
     &stopFailedPage,
     &stopNoAnswerPage,
     &stopLostPage,
+    &toyNoAnswerPage,
+    &toyStopLostPage,
 };
 const int textPageCount = sizeof(textPages) / sizeof(textPages[0]);

@@ -122,12 +122,11 @@ void Device::destroy(Device *target) {
 }
 
 // Other tasks (RAD BLE requests, input handlers) read the global `device` and
-// may be inside one of its methods when it is cleared. They finish within this:
-// a BLE call that waits for an answer fails when the link is gone, and that
-// takes the supervision timeout at most.
+// may be inside one of its methods when it is cleared. They finish within
+// longestCallMs().
 void Device::deleteTask(void *pvParameter) {
     Device *target = static_cast<Device *>(pvParameter);
-    vTaskDelay(pdMS_TO_TICKS(target->supervisionTimeout() * 10 + 500));
+    vTaskDelay(pdMS_TO_TICKS(target->longestCallMs()));
     delete target;
     exitPsramTask();
 }
@@ -144,6 +143,12 @@ void Device::serviceCurrent() {
     // One that is replaced meanwhile lives on for a while (deleteTask).
     Device *const current = device;
     if (current != nullptr) current->sendDue();
+}
+
+bool Device::currentHomes() {
+    Device *const current = device;
+    return current != nullptr && current->isConnected && current->isHoming() &&
+           current->connectionTaskEnded(0);
 }
 
 bool Device::waitForConnectionTasks(uint32_t timeoutMs) {
@@ -217,8 +222,9 @@ bool Device::connectSteps() {
     linkCheck = LinkCheck::Ready;
     contactLost = false;
     // The page after a lost link says what to do until the link is back.
+    // One that was cancelled says nothing on the page that came after it.
     const auto report = [this](const String &text) {
-        if (!reconnecting) updateStatusText(text);
+        if (!reconnecting && !aborted) updateStatusText(text);
     };
     report("Initializing connection...");
     // The radio does not connect while it searches; the search that found
@@ -311,7 +317,7 @@ bool Device::connectSteps() {
             /** Created a client but failed to connect, don't need to keep
              * it as it has no data */
             NimBLEDevice::deleteClient(created);
-            if (!aborted) report("Connection failed, please try again.");
+            report("Connection failed, please try again.");
             ESP_LOGE(TAG, "Failed to connect, deleted client");
             return false;
         }
@@ -389,7 +395,7 @@ bool Device::connectSteps() {
     // The peer can drop the link while onConnect() runs (an OSSM reboot);
     // a device that lost it must not open the control screen.
     if (aborted || !client->isConnected()) {
-        if (!aborted) report("Connection lost, please try again.");
+        report("Connection lost, please try again.");
         return false;
     }
 
