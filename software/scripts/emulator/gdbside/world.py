@@ -49,8 +49,9 @@ ENCODERS = {"left": "leftEncoder", "right": "rightEncoder"}
 MAX17048_ADDR = 0x36
 BACKLIGHT_CHANNEL = 7
 REPLACED = {"ledcWriteChannel"}
-# Functions that read a button pin themselves instead of through OneButton.
-PIN_READERS = ("drawMenuTask", "drawControllerTask")
+CHARGER_PIN = 17              # low while the battery charges
+# Functions that read a pin themselves; the buttons go through OneButton otherwise.
+PIN_READERS = ("drawMenuTask", "drawControllerTask", "isCharging", "updateBatteryStatus")
 PIN_BUTTON = {pin: name for name, (_, pin) in BUTTONS.items()}
 
 
@@ -254,6 +255,7 @@ class World:
                 except gdb.error:
                     pass
         self.gauge = Max17048()
+        self.charging = False
         self.flash_path = None
         self.flash_data = []
         self.flash_reads = 0
@@ -349,7 +351,9 @@ class World:
         return 0
 
     def pin_level(self, pin):
-        """digitalRead() of a button pin: low while pressed, high otherwise."""
+        """digitalRead(): a button is low while pressed, the charger's pin while it charges."""
+        if pin & 0xFF == CHARGER_PIN:
+            return 0 if self.charging else 1
         name = PIN_BUTTON.get(pin & 0xFF)
         return 0 if name and self.buttons[name] else 1
 
@@ -367,9 +371,10 @@ class World:
         self.enc_total[name] += int(detents)
         self.emit("i", self.tick(), what="encoder", name=name, v=self.enc_total[name])
 
-    def set_battery(self, percent, volts=None):
+    def set_battery(self, percent, volts=None, charging=False):
         self.gauge.percent = float(percent)
         self.gauge.set_volts = volts
+        self.charging = charging
         self.emit("i", self.tick(), what="battery", name="percent", v=round(self.gauge.percent, 1))
 
     def menu_option(self):
@@ -659,7 +664,7 @@ def install(out_dir, script, end_tick, stub_specs, wall_s=0, log=print, flash=No
         W.flash_path = flash
         W.flash_data = data_partitions(flash)
         optional("esp_flash_read", W.on_flash_read)
-    # buttons read with digitalRead() directly (the shoulder buttons)
+    # pins read with digitalRead() directly (the shoulder buttons, the charger)
     try:
         target = _addr("__digitalRead")
         for spec in PIN_READERS:

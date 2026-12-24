@@ -2,7 +2,7 @@
   "schema": "rad-scenario/1",
   "id": "battery-low",
   "name": "The battery runs down",
-  "description": "On the main menu the battery falls to 18 %: the remote beeps and shows the percentage in the place of the Wi-Fi icon. Nobody touches it, and the screen dims. At 8 % it beeps again and the screen comes on. Then the voltage falls below 3.3 V: half a minute later the remote says that it is time to charge, and goes to sleep. The run ends with the sleep.",
+  "description": "On the main menu the battery falls to 18 %: the remote beeps and shows the percentage in the place of the Wi-Fi icon. Nobody touches it, and the screen dims. At 8 % it beeps again and the screen comes on. On a charger the battery icon turns green with a flash in it. Unplugged, the voltage falls below 3.3 V: half a minute later the remote says that it is time to charge, and goes to sleep. The run ends with the sleep.",
   "limits": {"firmware_ms": 150000, "wall_s": 1500},
   "milestones": [
     {"symbol": "playBuzzerPattern", "label": "sound"},
@@ -19,8 +19,10 @@
     {"after": "sound", "chapter": "Below 20 %", "timeout_ms": 50000, "do": [
       {"at": 34000, "battery": 8, "label": "battery at 8 %"}
     ]},
-    {"after": "sound", "chapter": "Below 10 %", "timeout_ms": 60000, "do": [
-      {"at": 4000, "battery": 2, "volts": 3.2, "label": "battery at 3.2 V"}
+    {"after": "sound", "chapter": "Below 10 %", "timeout_ms": 75000, "do": [
+      {"at": 4000, "battery": 9, "charging": true, "label": "on a charger"},
+      {"at": 12000, "battery": 9, "label": "unplugged"},
+      {"at": 16000, "battery": 2, "volts": 3.2, "label": "battery at 3.2 V"}
     ]},
     {"after": "sleep", "chapter": "Asleep", "do": [
       {"at": 0, "end": true}

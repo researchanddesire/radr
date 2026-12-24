@@ -163,6 +163,32 @@ void test_a_remote_on_a_computer_stays_awake() {
     TEST_ASSERT_TRUE(isEmptyAfter(watch, BatteryWatch::kEmptyLooks, 3.0f));
 }
 
+void test_a_battery_that_charges_does_not_run_empty() {
+    BatteryWatch watch;
+    for (int look = 0; look < 1000; ++look) watch.look({0, 3.0f, true}, false);
+    TEST_ASSERT_FALSE(watch.empty());
+    TEST_ASSERT_TRUE(isEmptyAfter(watch, BatteryWatch::kEmptyLooks, 3.0f));
+}
+
+// Nobody has to be told to charge it. Unplugged too early, it says so after
+// all.
+void test_a_low_battery_that_charges_is_not_told() {
+    BatteryWatch watch;
+    for (const float percent : {8.0f, 9.0f, 12.0f}) {
+        TEST_ASSERT_TRUE(watch.look({percent, 3.6f, true}, false) == kNone);
+        TEST_ASSERT_TRUE(watch.low());
+    }
+    TEST_ASSERT_TRUE(lookAt(watch, 12) == kLow);
+    TEST_ASSERT_TRUE(watch.look({9, 3.6f, true}, false) == kNone);
+    TEST_ASSERT_TRUE(lookAt(watch, 9) == kVeryLow);
+    // What was told before the cable went in is no news after it.
+    TEST_ASSERT_TRUE(watch.look({9, 3.6f, true}, false) == kNone);
+    TEST_ASSERT_TRUE(lookAt(watch, 9) == kNone);
+    // Charged on the cable, it is told again.
+    TEST_ASSERT_TRUE(watch.look({60, 3.9f, true}, false) == kNone);
+    TEST_ASSERT_TRUE(lookAt(watch, 19) == kLow);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_a_battery_that_empties_is_told_twice);
@@ -176,5 +202,7 @@ int main(int, char **) {
     RUN_TEST(test_a_dip_does_not_put_the_remote_to_sleep);
     RUN_TEST(test_the_voltage_decides_that_it_is_empty);
     RUN_TEST(test_a_remote_on_a_computer_stays_awake);
+    RUN_TEST(test_a_battery_that_charges_does_not_run_empty);
+    RUN_TEST(test_a_low_battery_that_charges_is_not_told);
     return UNITY_END();
 }
