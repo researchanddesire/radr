@@ -106,6 +106,17 @@ inline bool homesAfter(bool before, const std::string &state,
            !neverPress(state);
 }
 
+/// The remote finds out that the OSSM homes, and says "Paused" itself. A pause
+/// that was pressed after the last mode request was meant for what the OSSM did
+/// then, and that is the homing: it becomes a stop. An older one has nothing to
+/// do with this homing, which somebody started at the OSSM.
+/// `requestedMsAgo` is the largest number when there was no request.
+inline bool pauseMeansStop(bool paused, uint32_t pausedMsAgo,
+                           uint32_t requestedMsAgo) {
+    return paused && requestedMsAgo != UINT32_MAX &&
+           pausedMsAgo <= requestedMsAgo;
+}
+
 /// What the OSSM says about its end stops ("motion.homed").
 enum class Homed {
     Yes,

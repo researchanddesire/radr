@@ -25,11 +25,9 @@ enum class WaitReason : uint8_t {
 };
 constexpr WaitReason kLastWaitReason = WaitReason::PlaysAgain;
 
-// Whether a control screen gives way to the page that says it. One that homes
-// says so on the control screen.
+// Whether a control screen gives way to the page that says it.
 constexpr bool opensWaitPage(WaitReason reason) {
-    return reason != WaitReason::None && reason != WaitReason::Homes &&
-           reason != WaitReason::Restarts;
+    return reason != WaitReason::None && reason != WaitReason::Restarts;
 }
 
 // The remote can ask for the mode again: the device is in its menu, or it can

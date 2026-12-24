@@ -258,6 +258,8 @@ void OssmRadBle::setWantedMode(const char *mode) {
     wanted = mode != nullptr ? mode : "";
     played = false;
     xSemaphoreGive(stateMutex);
+    // It homes on its way into any mode, however long it takes to hear of it.
+    if (mode != nullptr && unhomed) homing = true;
     xSemaphoreGive(modeMutex);
 }
 
@@ -282,6 +284,11 @@ bool OssmRadBle::requestWanted(const std::string &mode,
     const bool sent = stillWanted && sendCommand(command);
     xSemaphoreGive(modeMutex);
     return sent;
+}
+
+void OssmRadBle::learnHomed(uint32_t timeoutMs) {
+    bool homed = false;
+    if (readHomed(homed, timeoutMs)) unhomed = !homed;
 }
 
 void OssmRadBle::noteModeRequest() {

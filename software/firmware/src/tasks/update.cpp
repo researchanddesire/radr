@@ -145,6 +145,7 @@ TaskHandle_t updateSoftwareTaskHandle = nullptr;
 bool isSoftwareUpdateAvailable = false;
 bool isFilesystemUpdateAvailable = false;
 UpdateFailure updateFailure = UpdateFailure::None;
+bool hasLatestFirmware = false;
 
 bool confirmRunningFirmware() {
     const esp_partition_t *running = esp_ota_get_running_partition();
@@ -180,10 +181,12 @@ bool isUpdateAvailable() {
 
     firmware::Decision decision;
     String error;
+    bool answered = false;
     const auto report = makeDeviceReport();
-    if (!firmware::postCheck(RAD_SERVER, report, decision, error)) {
+    if (!firmware::postCheck(RAD_SERVER, report, decision, error, &answered)) {
         ESP_LOGE(UPDATE_TAG, "Firmware resolver failed: %s", error.c_str());
-        updateFailure = UpdateFailure::NoServer;
+        updateFailure =
+            answered ? UpdateFailure::BadPlan : UpdateFailure::NoServer;
         return false;
     }
     firmware::provenance::observeCurrent(report, decision);
@@ -192,7 +195,8 @@ bool isUpdateAvailable() {
              decision.assignedTrack.c_str(),
              decision.shouldUpdate ? "true" : "false",
              decision.targetVersion.c_str(), decision.nextHopVersion.c_str());
-    if (!decision.shouldUpdate) return false;  // up to date
+    hasLatestFirmware = decision.reason == "already-current";
+    if (!decision.shouldUpdate) return false;
     if (!validateInstallPlan(decision, error)) {
         ESP_LOGE(UPDATE_TAG, "Invalid install plan: %s", error.c_str());
         updateFailure = UpdateFailure::BadPlan;
@@ -228,6 +232,7 @@ void updateTask(void *pvParameters) {
     decisionReady = false;
     pendingSignedRelease = firmware::SignedRelease{};
     updateFailure = UpdateFailure::None;
+    hasLatestFirmware = false;
 
     const BleShutdownResult ble = shutdownBleForNetwork();
     if (!ble.deinitOk || ble.largestInternal < RADR_OTA_MIN_LARGEST_BLOCK) {
@@ -266,7 +271,8 @@ void updateFilesystemTask(void *pvParameters) {
     }
     if (!installed) {
         ESP_LOGE(UPDATE_TAG, "Filesystem update failed: %s", error.c_str());
-        updateFailure = UpdateFailure::NotInstalled;
+        // Written over the only copy, which names the toys that the remote knows.
+        updateFailure = UpdateFailure::LibraryNotInstalled;
         // Do not install the application when the ordered filesystem step did
         // not verify. The existing bootable application remains selected.
         isSoftwareUpdateAvailable = false;

@@ -1,6 +1,8 @@
 #ifndef LOCKBOX_WM_H
 #define LOCKBOX_WM_H
 
+#include <atomic>
+
 #include "WiFiManager.h"
 
 extern WiFiManager wm;
@@ -18,9 +20,17 @@ void prepareSetupPortal();
 const char *setupPortalPassword();
 String setupPortalQrValue();
 void startSetupPortal();
-void stopSetupPortal();
 
-// Runs the portal's web and DNS servers; called from the button task.
+// Closing the portal takes a second, because WiFiManager waits in it. So a page
+// that is left only asks for it: its exit action runs before the first action of
+// the next page, and that may be the stop of an OSSM that homes.
+inline std::atomic<bool> setupPortalCloseRequested{false};
+inline void stopSetupPortal() { setupPortalCloseRequested = true; }
+
+// Called from the button task: runs the portal's web and DNS servers, and closes
+// the portal once its page has gone. No button is looked at meanwhile, so that
+// waits as long as the person may have to press Stop (stopMayBeNeeded in
+// state/machine.h).
 void serviceSetupPortal();
 
 #endif  // LOCKBOX_WM_H

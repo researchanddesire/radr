@@ -11,10 +11,6 @@ extern Device *device;
 static TaskHandle_t leftEncoderTaskHandle = nullptr;
 static volatile bool monitorExitRequested = false;
 
-// Longer than a write to a device that is there; one to a device that is gone
-// fails sooner.
-static constexpr uint32_t kMonitorExitWaitMs = 1000;
-
 void leftEncoderMonitorTask(void *pvParameters) {
     int lastLeftEncoderValue = leftEncoder.readEncoder();
     ESP_LOGI("LeftEncoderMonitor",
@@ -77,20 +73,23 @@ void startLeftEncoderMonitoring() {
                     &leftEncoderTaskHandle, 1);
 }
 
-// Lets the task finish the step it is in. It writes the speed over Bluetooth:
-// deleted in the middle of that, it would take the Bluetooth host's lock with
-// it, and nothing could use Bluetooth until the remote restarts.
+// Lets the task finish the step it is in, however long that takes. It writes the
+// speed over Bluetooth: deleted in the middle of that, it would take the
+// Bluetooth host's lock with it, and nothing could use Bluetooth until the
+// remote restarts.
 void stopLeftEncoderMonitoring() {
     if (leftEncoderTaskHandle == nullptr) return;
     monitorExitRequested = true;
     // Called from the task itself: it leaves after this step.
     if (xTaskGetCurrentTaskHandle() == leftEncoderTaskHandle) return;
 
+    const Device *const current = device;
+    const uint32_t longest = current != nullptr ? current->longestCallMs() : 5000;
     const uint32_t start = millis();
     while (leftEncoderTaskHandle != nullptr) {
-        if (millis() - start >= kMonitorExitWaitMs) {
+        if (millis() - start >= longest) {
             ESP_LOGE("LeftEncoderMonitor", "Did not stop in %u ms; removed",
-                     static_cast<unsigned>(kMonitorExitWaitMs));
+                     static_cast<unsigned>(longest));
             deletePsramTask(leftEncoderTaskHandle);
             leftEncoderTaskHandle = nullptr;
             return;

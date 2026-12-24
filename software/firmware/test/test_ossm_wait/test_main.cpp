@@ -169,8 +169,8 @@ void test_a_mode_that_did_not_begin_was_not_left() {
 }
 
 // The follower asks again up to three times, and it waits while the OSSM
-// homes. What it can solve is not worth a word yet; a page that needs the
-// person is shown at once.
+// homes: the control screen says "Homing" then. What it can solve is not worth
+// a word yet; a page that needs the person is shown at once.
 void test_what_the_remote_is_still_asking_for_is_no_reason() {
     for (const Known &known : kStates) {
         for (const bool played : {false, true}) {
@@ -179,7 +179,6 @@ void test_what_the_remote_is_still_asking_for_is_no_reason() {
             const bool person = known.reason == WaitReason::TooHot ||
                                 known.reason == WaitReason::BeltSlipped ||
                                 known.reason == WaitReason::Error ||
-                                known.reason == WaitReason::Homes ||
                                 known.reason == WaitReason::Restarts;
             assertReason(person ? known.reason : WaitReason::None, reason,
                          known.state);
@@ -381,17 +380,28 @@ void test_a_passing_menu_does_not_hide_the_reason() {
     TEST_ASSERT_FALSE(screen.looks(WaitReason::Left, 60000));
 }
 
-void test_a_homing_and_a_restart_open_no_page() {
-    for (const WaitReason reason : {WaitReason::Homes, WaitReason::Restarts}) {
-        Screen screen;
-        TEST_ASSERT_FALSE(screen.looks(reason, 60000));
-        TEST_ASSERT_EQUAL(0, screen.events);
-        // Under the page, a homing is said and a restart is not.
-        screen.looks(WaitReason::Error, 100);
-        screen.draws();
-        TEST_ASSERT_EQUAL(reason == WaitReason::Homes,
-                          screen.looks(reason, 700));
-    }
+void test_a_restart_opens_no_page() {
+    Screen screen;
+    TEST_ASSERT_FALSE(screen.looks(WaitReason::Restarts, 60000));
+    TEST_ASSERT_EQUAL(0, screen.events);
+    // Nor does the page say it.
+    screen.looks(WaitReason::Error, 100);
+    screen.draws();
+    TEST_ASSERT_FALSE(screen.looks(WaitReason::Restarts, 700));
+}
+
+// Somebody ended the mode at the OSSM and picked one there at once, before the
+// page about the first of the two could open. The controls would show a speed,
+// and their button a pause, while the OSSM homes.
+void test_a_homing_that_nobody_asked_for_here_opens_the_page() {
+    Screen screen;
+    screen.looks(WaitReason::None, 1000);
+    TEST_ASSERT_FALSE(screen.looks(WaitReason::Left, 300));
+    TEST_ASSERT_TRUE(screen.looks(
+        reasonFor("homing.forward", "strokeEngine", true, false), 700));
+    assertReason(WaitReason::Homes, screen.draws(), "drawn");
+    TEST_ASSERT_TRUE(screen.looks(WaitReason::Left, 700));
+    assertReason(WaitReason::Ready, screen.draws(), "it has homed");
 }
 
 // A screen that does not give way at once is asked again: Machine Setup, or
@@ -526,7 +536,8 @@ int main(int, char **) {
     RUN_TEST(test_a_page_for_the_person_opens_at_once);
     RUN_TEST(test_what_may_be_over_in_a_moment_is_not_said_at_once);
     RUN_TEST(test_a_passing_menu_does_not_hide_the_reason);
-    RUN_TEST(test_a_homing_and_a_restart_open_no_page);
+    RUN_TEST(test_a_restart_opens_no_page);
+    RUN_TEST(test_a_homing_that_nobody_asked_for_here_opens_the_page);
     RUN_TEST(test_the_screen_is_asked_until_it_changes);
     RUN_TEST(test_the_controls_come_back_after_the_speed_knob);
     RUN_TEST(test_a_press_wins_over_the_page);

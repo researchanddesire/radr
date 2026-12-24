@@ -4,10 +4,12 @@
 
 #include <algorithm>
 #include <cstring>
+#include <deque>
 #include <string>
 #include <vector>
 
 #include "devices/linkEnd.h"
+#include "devices/lovense/answers.h"
 #include "devices/lovense/protocolFile.h"
 #include "devices/lovense/strength.h"
 #include "lovenseFile.h"
@@ -420,8 +422,168 @@ void test_a_lost_link_is_not_a_goodbye() {
     TEST_ASSERT_FALSE(link_end::onPurpose(0));
 }
 
+namespace {
+
+// A toy and its answers, as LovenseDevice reaches them when somebody holds
+// Stop. Bluetooth takes a command for a toy that no longer hears it, until the
+// link counts as lost.
+struct Talking {
+    Strength strength;
+    lovense::Answers answers;
+    uint32_t clock = 5000;
+    bool up = true;
+    bool inReach = true;
+    bool takesWrites = true;
+    const bool talks;             // it answers commands at all
+    uint32_t answersAfter = 40;   // ms
+    bool oneForTwo = false;       // two commands before it answers: one "OK;"
+    std::deque<uint32_t> coming;  // the answers on their way
+    int runsAt = 0;
+
+    // Runs at 9, and has said so.
+    explicit Talking(bool talks = true) : talks(talks) {
+        turnTo(9);
+        wait(1000);
+    }
+
+    void setEncoderValue(int) {}
+
+    auto sender() {
+        return [this](int value) {
+            answers.expect(clock);
+            if (!up || !takesWrites) {
+                answers.cancel();
+                return false;
+            }
+            if (inReach) {
+                runsAt = value;
+                if (talks && !(oneForTwo && !coming.empty()))
+                    coming.push_back(clock + answersAfter);
+            }
+            return true;
+        };
+    }
+    void turnTo(int value) { strength.turnTo(value, *this, clock, sender()); }
+
+    // What lovense::confirmStop() asks of LovenseDevice.
+    uint32_t now() const { return clock; }
+    void wait(uint32_t ms) {
+        for (const uint32_t end = clock + ms; clock != end;) {
+            ++clock;
+            while (!coming.empty() && coming.front() == clock) {
+                coming.pop_front();
+                answers.heard(1);
+            }
+        }
+    }
+    bool isUp() const { return up; }
+    bool wasTold() const { return strength.wasSent(); }
+    bool waits() const { return answers.waits(); }
+    void sendDue() { strength.sendDue(clock, sender()); }
+
+    // Holds Stop: what the page says, and after how long.
+    StopResult stop(uint32_t &tookMs) {
+        const uint32_t began = clock;
+        strength.stop(*this, clock, sender());
+        const StopResult result = lovense::confirmStop(*this);
+        tookMs = clock - began;
+        return result;
+    }
+};
+
+}  // namespace
+
+// The page said "Device Stopped" over a toy that nothing had reached.
+void test_a_toy_has_stopped_when_it_says_so() {
+    Talking toy;
+    uint32_t took = 0;
+    TEST_ASSERT_TRUE(toy.stop(took) == StopResult::Stopped);
+    TEST_ASSERT_EQUAL(0, toy.runsAt);
+    TEST_ASSERT_LESS_OR_EQUAL(50, took);
+}
+
+void test_a_toy_out_of_reach_has_not_stopped() {
+    Talking toy;
+    toy.inReach = false;
+    uint32_t took = 0;
+    TEST_ASSERT_TRUE(toy.stop(took) == StopResult::NoAnswer);
+    TEST_ASSERT_EQUAL(9, toy.runsAt);
+    TEST_ASSERT_EQUAL(lovense::kConfirmMs, took);
+
+    // Stop again on that page, closer to it.
+    toy.inReach = true;
+    TEST_ASSERT_TRUE(toy.stop(took) == StopResult::Stopped);
+    TEST_ASSERT_EQUAL(0, toy.runsAt);
+}
+
+// The first stop is lost, the second one arrives.
+void test_a_toy_that_hears_the_second_stop_has_stopped() {
+    Talking toy;
+    toy.inReach = false;
+    toy.strength.stop(toy, toy.clock, toy.sender());
+    toy.wait(100);
+    toy.inReach = true;
+    TEST_ASSERT_TRUE(lovense::confirmStop(toy) == StopResult::Stopped);
+    TEST_ASSERT_EQUAL(0, toy.runsAt);
+}
+
+void test_a_link_that_breaks_during_the_stop_is_lost() {
+    Talking toy;
+    toy.up = false;
+    uint32_t took = 0;
+    TEST_ASSERT_TRUE(toy.stop(took) == StopResult::Lost);
+}
+
+// The answer to the last step of the knob comes after the stop went out.
+void test_the_answer_to_a_step_does_not_count_for_the_stop() {
+    Talking toy;
+    toy.answersAfter = 60;
+    toy.turnTo(12);
+    toy.wait(20);
+    toy.inReach = false;
+    uint32_t took = 0;
+    TEST_ASSERT_TRUE(toy.stop(took) == StopResult::NoAnswer);
+    TEST_ASSERT_EQUAL(12, toy.runsAt);
+}
+
+// A toy that answers two commands with one "OK;" says it to the second stop.
+void test_a_toy_that_answers_once_for_two_commands_is_believed() {
+    Talking toy;
+    toy.oneForTwo = true;
+    toy.turnTo(12);
+    toy.wait(20);
+    uint32_t took = 0;
+    TEST_ASSERT_TRUE(toy.stop(took) == StopResult::Stopped);
+    TEST_ASSERT_EQUAL(0, toy.runsAt);
+    TEST_ASSERT_LESS_OR_EQUAL(Strength::kStopMs + 50, took);
+}
+
+// Nothing can be read from the silence of a toy that never answers.
+void test_a_toy_that_never_answers_is_stopped_as_before() {
+    Talking toy(false);
+    uint32_t took = 0;
+    TEST_ASSERT_TRUE(toy.stop(took) == StopResult::Stopped);
+    TEST_ASSERT_EQUAL(0, took);
+}
+
+void test_a_stop_that_bluetooth_does_not_take_is_none() {
+    Talking toy;
+    toy.takesWrites = false;
+    uint32_t took = 0;
+    TEST_ASSERT_TRUE(toy.stop(took) == StopResult::NoAnswer);
+    TEST_ASSERT_EQUAL(9, toy.runsAt);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_a_toy_has_stopped_when_it_says_so);
+    RUN_TEST(test_a_toy_out_of_reach_has_not_stopped);
+    RUN_TEST(test_a_toy_that_hears_the_second_stop_has_stopped);
+    RUN_TEST(test_a_link_that_breaks_during_the_stop_is_lost);
+    RUN_TEST(test_the_answer_to_a_step_does_not_count_for_the_stop);
+    RUN_TEST(test_a_toy_that_answers_once_for_two_commands_is_believed);
+    RUN_TEST(test_a_toy_that_never_answers_is_stopped_as_before);
+    RUN_TEST(test_a_stop_that_bluetooth_does_not_take_is_none);
     RUN_TEST(test_a_step_goes_out_at_once);
     RUN_TEST(test_a_fast_turn_sends_only_what_the_toy_can_follow);
     RUN_TEST(test_a_write_that_failed_is_made_again);

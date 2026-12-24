@@ -169,6 +169,14 @@ class Device : public NimBLEClientCallbacks {
     // button task's loop.
     static void serviceCurrent();
 
+    // The current device homes. Not while the page that connects it still
+    // shows, where no button stops it.
+    static bool currentHomes();
+
+    // How long a call of another task can take at most: one that waits for an
+    // answer fails when the link is gone, which takes the supervision timeout.
+    uint32_t longestCallMs() const { return supervisionTimeout() * 10 + 500; }
+
     // Waits until no connection task is running (a destroyed device's task
     // can outlive it briefly). False on timeout. NimBLE must not be
     // deinitialised while one runs: it deletes the clients the task uses.
@@ -203,7 +211,8 @@ class Device : public NimBLEClientCallbacks {
     virtual void halt() {}
     // Waits after a stop until the device reports that nothing moves, and
     // sends it more than speed 0 when that is not enough. It runs in the state
-    // machine, for a few seconds at most. A toy has nothing to report.
+    // machine, for a few seconds at most. This is for a device that reports
+    // nothing.
     virtual StopResult confirmStop() { return StopResult::Stopped; }
     // Nothing moves the device now, and nothing but the remote will: what the
     // machine settings and the Bluetooth prompt ask for, which have no button
@@ -283,6 +292,8 @@ class Device : public NimBLEClientCallbacks {
     // What the screens show for it.
     virtual const char *getLeftEncoderParameterName() const { return "Value"; }
     virtual int getLeftEncoderPercent() const { return 0; }
+    // From nothing to full.
+    virtual int getLeftEncoderSteps() const { return 100; }
 
     // The screen over the running device (pages/controller.h). It opens: the
     // right knob gets its range, and the middle light shows a pause.

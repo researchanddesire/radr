@@ -400,6 +400,7 @@ class OSSM : public Device {
     }
 
     void onPause() override {
+        pausedAtMs = millis();
         knobRestsSince = millis();  // in this order: see ossm_speed_logic.h
         isPaused = true;
         halt();
@@ -851,10 +852,20 @@ class OSSM : public Device {
     // The remote takes the entry settings as soon as it sees the homing, and
     // the dials stay there until it is over: a dial that kept its value would
     // send it with its next step, to an OSSM that stands at 0.
+    //
+    // A pause does not hold a homing. One that was pressed before the remote
+    // knew of the homing is what the button means there: Stop
+    // (ossm_mode_follow::pauseMeansStop).
     void sendDue() override {
         const bool homes = isHoming();
-        if (homes && !wasHoming) startOver();
+        const bool begins = homes && !wasHoming;
         wasHoming = homes;
+        if (begins) {
+            const bool stops = ossm_mode_follow::pauseMeansStop(
+                isPaused, millis() - pausedAtMs, radBle->sinceModeRequest());
+            startOver();
+            if (stops) fireStateMachineMiddleButtonEvent();
+        }
         if (isConnected) ossm_command::sendAgain(*this, refused, millis());
     }
 
@@ -1094,6 +1105,7 @@ class OSSM : public Device {
         return false;
     }
 
+    std::atomic<uint32_t> pausedAtMs{0};
     std::atomic<uint32_t> knobRestsSince{0};
     ossm_command::Refused refused;
     bool wasHoming = false;  // when sendDue last looked
@@ -1161,7 +1173,9 @@ class OSSM : public Device {
         }
     }
 
-    void askForMode(const char *mode) {
+    // `answers`: it has just answered, so one question more costs little.
+    void askForMode(const char *mode, bool answers = false) {
+        if (answers) radBle->learnHomed(ossm_mode_follow::kPickStateReadMs);
         radBle->noteModeRequest();
         send("command", ossm_command::go(mode));
     }
@@ -1266,7 +1280,7 @@ class OSSM : public Device {
         isPaused = isPaused && action == PickAction::AlreadyThere &&
                    settings.speed <= 0;
         if (action == PickAction::Press) {
-            askForMode(mode);
+            askForMode(mode, stateKnown);
         } else {
             ESP_LOGW(TAG, "OSSM shows %s; not requesting %s now",
                      ossmState.c_str(), mode);
