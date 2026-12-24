@@ -50,7 +50,8 @@ void assertStaysStill(SimulatedOssm &ossm, const std::string &what) {
 }
 
 // Every state name of the OSSM (its state/machine.h, releases 1.0.66 to
-// 1.0.81 and staging), and what may move in it.
+// 1.0.81, staging, and the HAT and drive work that comes next), and what may
+// move in it.
 struct Known {
     const char *state;
     Motion motion;
@@ -76,6 +77,13 @@ const Known kStates[] = {
     {"error", Motion::Rest},
     {"error.idle", Motion::Rest},
     {"error.help", Motion::Rest},
+    {"coolDown", Motion::Rest},
+    {"coolDown.idle", Motion::Rest},
+    {"beltSlipAlert", Motion::Rest},
+    {"beltTension", Motion::Homing},
+    {"beltTension.idle", Motion::Homing},
+    {"rampTest.choose", Motion::Unknown},
+    {"rampTest.running", Motion::Unknown},
     {"help", Motion::Rest},
     {"help.idle", Motion::Rest},
     {"pairing", Motion::Rest},
@@ -288,6 +296,42 @@ void test_a_homing_that_is_about_to_begin_is_stopped() {
 }
 
 // Its last pass ends in the very moment of the stop.
+// The test of a belt that slipped: go:menu makes the OSSM home, so the stop
+// for a homing goes out, and nothing begins to move.
+void test_the_test_of_a_belt_is_stopped_without_a_homing() {
+    for (const bool slipped : {false, true}) {
+        for (int at = 0; at < 300; at += 7) {
+            SimulatedOssm ossm;
+            ossm.phase = at % 15;
+            ossm.textDelayMs = 1 + at % 20;
+            ossm.beltSlipped = slipped;
+            ossm.state = "beltTension.idle";
+            ossm.run(at);
+            const float from = ossm.positionMm;
+            assertResult(StopResult::Unhomed, holdButton(ossm), "belt test");
+            TEST_ASSERT_EQUAL_STRING("menu.idle", ossm.state.c_str());
+            assertStaysStill(ossm, "belt test");
+            TEST_ASSERT_EQUAL(0, ossm.homings);
+            TEST_ASSERT_EQUAL_FLOAT(from, ossm.positionMm);
+            TEST_ASSERT_EQUAL(0, ossm.resets);
+        }
+    }
+}
+
+// Its motor is still, and the page is for the person at the OSSM: a stop does
+// not close it before anybody has read it.
+void test_the_page_of_a_hot_motor_or_a_slipped_belt_stays() {
+    for (const char *page : {"coolDown.idle", "beltSlipAlert"}) {
+        SimulatedOssm ossm;
+        ossm.state = page;
+        assertResult(StopResult::Stopped, holdButton(ossm), page);
+        ossm.run(2000);
+        TEST_ASSERT_EQUAL_STRING(page, ossm.state.c_str());
+        TEST_ASSERT_TRUE(ossm.homed);
+        TEST_ASSERT_EQUAL(0, ossm.hardStops);
+    }
+}
+
 void test_a_homing_that_ends_by_itself() {
     for (int left = 0; left < 400; left += 7) {
         SimulatedOssm ossm;
@@ -768,6 +812,8 @@ int main(int, char **) {
     RUN_TEST(test_a_homing_that_cannot_be_stopped_is_not_called_stopped);
     RUN_TEST(test_a_stop_goes_out_without_the_lease_too);
     RUN_TEST(test_a_homing_that_is_about_to_begin_is_stopped);
+    RUN_TEST(test_the_test_of_a_belt_is_stopped_without_a_homing);
+    RUN_TEST(test_the_page_of_a_hot_motor_or_a_slipped_belt_stays);
     RUN_TEST(test_a_homing_that_ends_by_itself);
     RUN_TEST(test_a_mode_request_that_acts_late_does_not_start_it_again);
     RUN_TEST(test_a_stroking_ossm_keeps_its_mode);

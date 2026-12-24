@@ -38,6 +38,7 @@ class SimulatedOssm {
     int idleMs = 0;                // it still starts up for this long
     std::function<bool(int question)> losesAnswer;
     int linkBreaksAt = -1;
+    bool beltSlipped = false;      // in the test of its belt
 
     // --- What it does now.
     std::string state = "menu.idle";
@@ -51,11 +52,13 @@ class SimulatedOssm {
     int resets = 0;
     int peak = 0;        // the most messages it had counted at once
     int hardStops = 0;   // emergency stops it carried out
+    int homings = 0;     // it began this many
     int questions = 0;
     std::vector<std::string> commands;  // what the remote sent, in order
     std::vector<uint32_t> commandTimes;
 
     void home() {
+        ++homings;
         homed = false;
         enter(idleMs > 0 ? "idle" : "homing.forward");
     }
@@ -185,6 +188,14 @@ class SimulatedOssm {
         } else if (command == "go:menu") {
             if (strokes() || state.rfind("streaming", 0) == 0) toMenu();
             if (ossm_mode_follow::isHoming(state) && menuEndsHoming) toMenu();
+            if (state == "coolDown.idle" || state == "beltSlipAlert") toMenu();
+            if (state == "beltTension.idle") {
+                if (beltSlipped) {
+                    home();
+                } else {
+                    toMenu();
+                }
+            }
         } else if (command.rfind("go:", 0) == 0 &&
                    state.rfind("menu", 0) == 0) {
             enter(command.substr(3));

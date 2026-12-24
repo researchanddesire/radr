@@ -215,11 +215,11 @@ middle button, and Stop, do this (`OSSM::confirmStop`, `ossm_stop::stop`):
 
 | The OSSM | The remote |
 | --- | --- |
-| is in its menu, on an error page or on another page where nothing moves (`motionIn`) | Done. `motion.homed` says whether it has to home again. |
+| is in its menu, on an error page or on another page where nothing moves (`motionIn`) | Done. `motion.homed` says whether it has to home again. The page stays: one about a hot motor or a slipped belt is for the person at the OSSM. |
 | strokes at a speed above 0 | Sends speed 0 again. |
 | stands at speed 0 and reports the same position for 150 ms (300 ms with an OSSM HAT) | Done, still homed and in its mode. |
 | still brakes after 1.5 s, streams, or does not say where it is | `go:menu`, which stops the motor at once and keeps the OSSM homed. |
-| homes, or moves on 0.5 s after `go:menu` | The emergency stop: `control.acquire`, `target.set` with the path `target.emergencyStop`, `control.release`. The OSSM has to home again. |
+| homes, tests its belt (`beltTension`), or moves on 0.5 s after `go:menu` | The emergency stop: `control.acquire`, `target.set` with the path `target.emergencyStop`, `control.release`. The OSSM has to home again. The belt's test gets no `go:menu`, because the OSSM homes on it once the belt has slipped. |
 | is in a state that this remote does not know, or does not answer | `go:menu`, then the emergency stop. |
 
 3. After 2.5 s, plus the time of the question that is still open, the remote
