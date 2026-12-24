@@ -33,7 +33,7 @@ const TextPage ossmPairingConnectingPage = {
 const TextPage ossmPairingSuccessPage = {
     .title = "Already Paired",
     .description =
-        "This OSSM is linked to an account.",
+        "This OSSM is already linked to your RAD Dashboard account.",
     .leftButtonText = GO_BACK,
     .rightButtonText = GO_HOME,
 };
