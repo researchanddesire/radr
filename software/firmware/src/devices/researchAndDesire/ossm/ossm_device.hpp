@@ -21,6 +21,7 @@
 #include "force_gauge_logic.h"
 #include "ossm_command_logic.h"
 #include "ossm_follow.h"
+#include "ossm_knob_limit.h"
 #include "ossm_link_pairing.h"
 #include "ossm_mode_follow_logic.h"
 #include "ossm_play_look.h"
@@ -209,6 +210,7 @@ class OSSM : public Device {
              .homing = isHoming(),
              .hasHat = hasHat,
              .paused = isPaused,
+             .knobLimits = knobLimits,
              .still = isStill(),
              .pattern = playedPattern(),
              .hasPatterns = !menu.empty(),
@@ -830,7 +832,11 @@ class OSSM : public Device {
             noteTurn(Setting::Speed);
         }
         int speed = 0;
-        if (!hasReported(Setting::Speed, speed)) return std::nullopt;
+        KnobLimitLink limit{*this};
+        const bool goesAlong =
+            ossm_knob_limit::lets(knobWatch, limit, millis(), speed);
+        knobLimits = knobWatch.holds();
+        if (!goesAlong) return std::nullopt;
         SpeedLink link{*this};
         if (!ossm_speed::follow(link, speed)) return std::nullopt;
         return getLeftEncoderPercent();
@@ -981,6 +987,72 @@ class OSSM : public Device {
 
     std::shared_ptr<SharedOssmReports> reports =
         std::make_shared<SharedOssmReports>();
+
+    // Whether the OSSM's own knob holds the speed down (ossm_knob_limit.h).
+    ossm_knob_limit::Watch knobWatch;     // on the left knob's task
+    std::atomic<bool> knobLimits{false};  // for the page
+    using KnobAnswer = std::atomic<ossm_knob_limit::Answer>;
+    std::shared_ptr<KnobAnswer> knobAnswer =
+        std::make_shared<KnobAnswer>(ossm_knob_limit::Answer::None);
+
+    struct KnobLimitLink {
+        OSSM &ossm;
+        int asked() const { return ossm.getLeftEncoderPercent(); }
+        ossm_reports::Speed speed() const {
+            return ossm.reports->use(
+                [](ossm_reports::Reports &known, uint32_t now) {
+                    return known.speed(now);
+                });
+        }
+        ossm_knob_limit::Answer answer() const {
+            return ossm.knobAnswer->exchange(ossm_knob_limit::Answer::None);
+        }
+        void ask() const { ossm.askKnobLimit(); }
+        bool reported(int &speed) const {
+            return ossm.hasReported(ossm_command::Setting::Speed, speed);
+        }
+    };
+
+    // The knob waits for no answer, so a task of its own does. It is a rare
+    // question: once when the OSSM drops below the speed it was asked for.
+    struct KnobQuestion {
+        std::shared_ptr<OssmRadBle> client;
+        std::shared_ptr<KnobAnswer> answer;
+
+        ossm_knob_limit::Answer ask() const {
+            using ossm_knob_limit::Answer;
+            // The client may be busy with another question.
+            for (int attempt = 0; attempt < 2; ++attempt) {
+                bool limits = false;
+                if (client->readKnobLimit(limits, ossm_stop::kAnswerMs))
+                    return limits ? Answer::Knob : Answer::Other;
+            }
+            return Answer::Other;
+        }
+    };
+
+    void askKnobLimit() {
+        using ossm_knob_limit::Answer;
+        if (!radBle->isAvailable()) {
+            *knobAnswer = Answer::Other;
+            return;
+        }
+        auto *question = new KnobQuestion{radBle, knobAnswer};
+        if (createPsramTask(knobQuestionTask, "ossmKnobLimit",
+                            4 * configMINIMAL_STACK_SIZE, question, 1, nullptr,
+                            1) != pdPASS) {
+            delete question;
+            *knobAnswer = Answer::Other;
+        }
+    }
+
+    // As in modeFollowTask, nothing may be in scope at its end.
+    static void knobQuestionTask(void *param) {
+        auto *question = static_cast<KnobQuestion *>(param);
+        *question->answer = question->ask();
+        delete question;
+        exitPsramTask();
+    }
 
     void noteTurn(ossm_command::Setting setting) {
         reports->use([=](ossm_reports::Reports &known, uint32_t now) {

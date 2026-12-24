@@ -46,6 +46,8 @@ struct PlayLook {
 
     KnobValue knob;
     bool paused = false;
+    // In the place of the knob's name, in two lines, while it does not pause.
+    const char *knobNote = "";
 
     const char *mode = "";  // small, over the name
     const char *name = "";  // of the pattern, the mode or the toy

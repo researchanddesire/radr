@@ -218,6 +218,12 @@ bool OssmRadBle::readSpeed(float &percent, uint32_t timeoutMs) {
     return true;
 }
 
+bool OssmRadBle::readKnobLimit(bool &limits, uint32_t timeoutMs) {
+    const Reply reply = request("setting.read", "setting.speedKnobAsLimit", "",
+                                0, timeoutMs);
+    return reply.ok && ossm_rad_ble::parseYesNo(reply.resultJson, limits);
+}
+
 bool OssmRadBle::readHomed(bool &homed, uint32_t timeoutMs) {
     return ossm_rad_ble::saysHomed(askHomed(timeoutMs), homed);
 }

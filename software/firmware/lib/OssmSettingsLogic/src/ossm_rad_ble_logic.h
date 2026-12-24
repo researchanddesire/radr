@@ -127,13 +127,14 @@ inline bool parseSettingRead(const std::string &resultJson, SettingRead &out) {
     return true;
 }
 
-/// Result of sensor.read motion.homed: {"value":true,...}.
-inline bool parseHomed(const std::string &resultJson, bool &homed) {
+/// Result of reading a value that is true or false, such as motion.homed:
+/// {"value":true,...}.
+inline bool parseYesNo(const std::string &resultJson, bool &value) {
     JsonDocument document;
     if (deserializeJson(document, resultJson) != DeserializationError::Ok)
         return false;
     if (!document["value"].is<bool>()) return false;
-    homed = document["value"].as<bool>();
+    value = document["value"].as<bool>();
     return true;
 }
 
@@ -143,7 +144,7 @@ inline bool parseHomed(const std::string &resultJson, bool &homed) {
 inline ossm_mode_follow::Homed homedFrom(const Reply &reply) {
     using ossm_mode_follow::Homed;
     bool homed = false;
-    if (reply.ok && parseHomed(reply.resultJson, homed))
+    if (reply.ok && parseYesNo(reply.resultJson, homed))
         return homed ? Homed::Yes : Homed::No;
     return reply.code == "unknown_path" || reply.code == "unsupported"
                ? Homed::Unsaid

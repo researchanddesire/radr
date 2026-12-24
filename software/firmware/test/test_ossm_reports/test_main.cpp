@@ -467,6 +467,169 @@ void test_a_speed_held_back_at_once_stays_as_asked() {
     TEST_ASSERT_EQUAL(60, pair.leftKnob);
 }
 
+// Somebody turns the OSSM's knob down after the OSSM played at the asked speed.
+// The remote keeps that speed and says why the OSSM is slower. It asked for
+// speed 60, and with the knob at a half every click would halve it again.
+void test_the_ossms_own_knob_does_not_change_what_was_asked() {
+    for (const int limit : {0, 20, 50, 95}) {
+        Pair pair;
+        pair.moves = true;
+        pair.settled(Setting::Speed, 60);
+        TEST_ASSERT_FALSE(pair.knobWatch.holds());
+        TEST_ASSERT_EQUAL(0, pair.questions);
+
+        pair.knobLimit = limit;
+        pair.run(400);
+        TEST_ASSERT_TRUE(pair.knobWatch.holds());
+        pair.run(20000);
+        TEST_ASSERT_TRUE(pair.knobWatch.holds());
+        TEST_ASSERT_EQUAL(60, pair.leftKnob);
+        TEST_ASSERT_EQUAL(1, pair.questions);
+        TEST_ASSERT_TRUE(pair.sent.empty());
+
+        for (int click = 1; click <= 3; ++click) {
+            pair.clickLeft(1);
+            pair.run(kLaterMs);
+            TEST_ASSERT_EQUAL(60 + click, pair.sent.back().value);
+            TEST_ASSERT_TRUE(pair.knobWatch.holds());
+        }
+        TEST_ASSERT_EQUAL(1, pair.questions);
+
+        // All the way up again.
+        pair.knobLimit = 100;
+        pair.run(400);
+        TEST_ASSERT_FALSE(pair.knobWatch.holds());
+        TEST_ASSERT_EQUAL(63, pair.leftKnob);
+        TEST_ASSERT_EQUAL(1, pair.questions);
+    }
+}
+
+// The knob was down before the remote asked for its speed.
+void test_a_knob_that_was_down_already_shows_too() {
+    Pair pair;
+    pair.moves = true;
+    pair.knobLimit = 30;
+    pair.clickLeft(50);
+    pair.run(900);
+    TEST_ASSERT_EQUAL(0, pair.questions);  // it may only be slow to report
+    pair.run(600);
+    TEST_ASSERT_TRUE(pair.knobWatch.holds());
+    TEST_ASSERT_EQUAL(50, pair.leftKnob);
+    TEST_ASSERT_EQUAL(1, pair.questions);
+
+    // At speed 0 there is nothing to hold down.
+    pair.pause();
+    pair.run(kLaterMs);
+    TEST_ASSERT_FALSE(pair.knobWatch.holds());
+}
+
+// The remote slows down below what the knob had left. For a moment the OSSM still
+// reports more than the remote asks for; the line does not blink for it.
+void test_the_line_stays_while_the_remote_slows_down() {
+    Pair pair;
+    pair.moves = true;
+    pair.settled(Setting::Speed, 60);
+    pair.knobLimit = 50;
+    pair.run(400);
+    pair.clickLeft(-40);
+    for (int ms = 0; ms < 6000; ++ms) {
+        pair.run(1);
+        TEST_ASSERT_TRUE(pair.knobWatch.holds());
+    }
+    TEST_ASSERT_EQUAL(20, pair.leftKnob);
+    TEST_ASSERT_EQUAL(1, pair.questions);
+}
+
+// Another app sets a lower speed, and the knob stands all the way up: the remote
+// goes along as before, a moment later.
+void test_a_lower_speed_from_an_app_is_not_the_knobs() {
+    for (const bool tells : {true, false}) {
+        Pair pair;
+        pair.moves = true;
+        pair.tellsLimit = tells;
+        pair.settled(Setting::Speed, 60);
+        pair.elsewhere(Setting::Speed, 20);
+        pair.run(400);
+        TEST_ASSERT_EQUAL(20, pair.leftKnob);
+        TEST_ASSERT_FALSE(pair.knobWatch.holds());
+        pair.clickLeft(1);
+        pair.run(kLaterMs);
+        TEST_ASSERT_EQUAL(21, pair.sent.back().value);
+        TEST_ASSERT_EQUAL(1, pair.questions);
+    }
+}
+
+// A slider that is drawn down passes many speeds, and one drawn up asks nothing.
+void test_an_apps_slider_brings_few_questions() {
+    Pair pair;
+    pair.moves = true;
+    pair.settled(Setting::Speed, 80);
+    for (int speed = 79; speed >= 10; --speed) {
+        pair.elsewhere(Setting::Speed, speed);
+        pair.run(50);
+    }
+    pair.run(400);
+    TEST_ASSERT_EQUAL(10, pair.leftKnob);
+    TEST_ASSERT_LESS_OR_EQUAL(2, pair.questions);
+
+    pair.questions = 0;
+    for (int speed = 11; speed <= 80; ++speed) {
+        pair.elsewhere(Setting::Speed, speed);
+        pair.run(50);
+    }
+    pair.run(400);
+    TEST_ASSERT_EQUAL(80, pair.leftKnob);
+    TEST_ASSERT_EQUAL(0, pair.questions);
+}
+
+// Something else holds the speed down, or an older OSSM cannot name its knob:
+// it is asked once, and again only when it gets slower still.
+void test_a_speed_held_down_by_something_else_is_asked_once() {
+    Pair pair;
+    pair.moves = true;
+    pair.tellsLimit = false;
+    pair.knobLimit = 50;
+    pair.clickLeft(60);
+    pair.run(60000);
+    TEST_ASSERT_EQUAL(1, pair.questions);
+    TEST_ASSERT_FALSE(pair.knobWatch.holds());
+    TEST_ASSERT_EQUAL(60, pair.leftKnob);
+
+    pair.knobLimit = 40;
+    pair.tellsLimit = true;
+    pair.run(400);
+    TEST_ASSERT_EQUAL(2, pair.questions);
+    TEST_ASSERT_TRUE(pair.knobWatch.holds());
+}
+
+// No answer: the remote does what it did before it could ask.
+void test_an_ossm_that_does_not_answer_is_followed() {
+    Pair pair;
+    pair.moves = true;
+    pair.staysSilent = true;
+    pair.settled(Setting::Speed, 60);
+    pair.elsewhere(Setting::Speed, 35);
+    pair.run(600);
+    TEST_ASSERT_EQUAL(35, pair.leftKnob);
+    TEST_ASSERT_FALSE(pair.knobWatch.holds());
+}
+
+// The answer comes when the knob is up again, or the remote has paused.
+void test_a_late_answer_shows_nothing() {
+    Pair pair;
+    pair.moves = true;
+    pair.settled(Setting::Speed, 60);
+    pair.delay = [] { return 700u; };
+    pair.knobLimit = 50;
+    while (pair.questions == 0) pair.run(1);
+    pair.pause();
+    pair.run(100);
+    for (int ms = 0; ms < 5000; ++ms) {
+        pair.run(1);
+        TEST_ASSERT_FALSE(pair.knobWatch.holds());
+    }
+}
+
 // Turned down on the remote, and the message is lost: the OSSM goes on
 // reporting the higher speed. The next click still goes on from the lower one.
 void test_a_higher_speed_never_undoes_slowing_down() {
@@ -791,8 +954,12 @@ void test_the_remote_does_the_same() {
     const std::string ossm = "devices/researchAndDesire/ossm/ossm_device.hpp";
     assertInOrder(ossm, {"bool sendSetting(", "known.onSent(setting, value",
                          "ossm_command::set(setting, value)"});
-    assertInOrder(ossm, {"followLeftKnob() override", "hasReported(",
+    assertInOrder(ossm, {"followLeftKnob() override", "ossm_knob_limit::lets(",
+                         "knobLimits = knobWatch.holds()", "!goesAlong",
                          "ossm_speed::follow("});
+    // The task that reads the knob waits for no answer.
+    assertInOrder(ossm, {"void askKnobLimit()", "radBle->isAvailable()",
+                         "createPsramTask(knobQuestionTask"});
     assertInOrder(ossm, {"bool hasReported(", "known.take(",
                          "!refused.waits(setting)", "isInMode()",
                          "!isHoming()"});
@@ -819,6 +986,14 @@ int main(int, char **) {
     RUN_TEST(test_a_report_of_0_or_100_sends_nothing);
     RUN_TEST(test_a_speed_the_ossm_holds_back_stays_as_asked);
     RUN_TEST(test_a_speed_held_back_at_once_stays_as_asked);
+    RUN_TEST(test_the_ossms_own_knob_does_not_change_what_was_asked);
+    RUN_TEST(test_a_knob_that_was_down_already_shows_too);
+    RUN_TEST(test_the_line_stays_while_the_remote_slows_down);
+    RUN_TEST(test_a_lower_speed_from_an_app_is_not_the_knobs);
+    RUN_TEST(test_an_apps_slider_brings_few_questions);
+    RUN_TEST(test_a_speed_held_down_by_something_else_is_asked_once);
+    RUN_TEST(test_an_ossm_that_does_not_answer_is_followed);
+    RUN_TEST(test_a_late_answer_shows_nothing);
     RUN_TEST(test_a_higher_speed_never_undoes_slowing_down);
     RUN_TEST(test_a_report_does_not_touch_a_pause);
     RUN_TEST(test_the_speed_from_before_a_pause_does_not_come_back);

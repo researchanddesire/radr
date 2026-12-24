@@ -43,6 +43,7 @@ struct State {
 
     bool hasHat = false;  // an OSSM HAT, with a force limit
     bool paused = false;
+    bool knobLimits = false;  // its own knob holds the speed down
     bool still = false;
     const char *pattern = "";  // its name, "" when the OSSM did not say
     bool hasPatterns = false;
@@ -63,6 +64,9 @@ inline ui::PlayLook look(const State &state) {
         look.knob = {.name = "Speed", .percent = wholePercent(settings.speed)};
     }
     look.paused = state.paused && !state.homing;
+    if (state.knobLimits && !state.streaming && !state.homing) {
+        look.knobNote = KNOB_LIMITS_NOTE;
+    }
 
     const ossm_screen_label::Title title = ossm_screen_label::title(
         state.streaming, state.simplePenetration, state.warmUp, state.pattern);

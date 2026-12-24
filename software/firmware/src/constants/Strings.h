@@ -24,6 +24,9 @@ static const char STREAMING_STOP_TITLE[] PROGMEM = "Streaming Stopped";
 static const char STREAMING_STOP_DESCRIPTION[] PROGMEM =
     "Your OSSM stopped and went back to its menu. It is still connected.";
 
+// Somebody turned the speed knob on the OSSM's own remote down (rad-app#3823).
+static const char KNOB_LIMITS_NOTE[] PROGMEM = "OSSM knob limits speed";
+
 // The OSSM looks for its end stops, and the button that lets it do so again
 // after a stop.
 static const char HOMING_NAME[] PROGMEM = "Homing";

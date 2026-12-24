@@ -467,15 +467,15 @@ void test_lease_and_setting_reads_reject_wrong_types() {
 void test_reads_whether_the_ossm_is_homed() {
     bool homed = false;
     TEST_ASSERT_TRUE(
-        parseHomed(R"({"path":"motion.homed","value":true})", homed));
+        parseYesNo(R"({"path":"motion.homed","value":true})", homed));
     TEST_ASSERT_TRUE(homed);
     TEST_ASSERT_TRUE(
-        parseHomed(R"({"path":"motion.homed","value":false})", homed));
+        parseYesNo(R"({"path":"motion.homed","value":false})", homed));
     TEST_ASSERT_FALSE(homed);
     for (const char *json : {"", "null", "{}", R"({"value":null})",
                              R"({"value":1})", R"({"value":"true"})",
                              R"({"value":tru)"}) {
-        TEST_ASSERT_FALSE_MESSAGE(parseHomed(json, homed), json);
+        TEST_ASSERT_FALSE_MESSAGE(parseYesNo(json, homed), json);
         TEST_ASSERT_FALSE_MESSAGE(homed, json);
     }
 }

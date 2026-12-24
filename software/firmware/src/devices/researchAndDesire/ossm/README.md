@@ -426,6 +426,29 @@ reports):
 An OSSM that does not send the motion notification, or leaves a setting out,
 changes nothing: the remote goes by its own copy then.
 
+### When the OSSM's own knob limits the speed
+
+Somebody can turn down the speed knob on the OSSM's wired remote. The OSSM then
+plays slower than the remote asked, and its reports carry the lower speed without
+the reason. So the remote asks for it (`setting.read` of
+`setting.speedKnobAsLimit`, in a short task of its own: `askKnobLimit`):
+
+- when the OSSM reports a lower speed than the one it had confirmed, before the
+  remote goes along with it;
+- when the OSSM stays below a newly sent speed for a second.
+
+`true` means the knob, because the remote switches that setting off when it
+connects. The page then says "OSSM knob limits speed" in the place of the knob's
+name, and goes on showing the speed that the remote asked for. The remote never
+writes the setting again to get rid of the limit: only the person at the OSSM can
+end it. The line goes when the OSSM reports the asked speed again.
+
+`false`, or no answer, means that somebody else set the speed, or that something
+else holds it, and everything goes on as described above. Older OSSM firmware
+always answers `false`. The remote does not poll: one question for each drop, and
+an answer that it is not the knob is good for two seconds.
+`ossm_knob_limit.h` holds the rules (native test `test/test_ossm_reports`).
+
 ## RAD BLE Requests (Machine Settings)
 
 The remote's OSSM settings pages use RAD BLE v1 JSON on top of the command

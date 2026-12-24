@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "devices/researchAndDesire/ossm/ossm_knob_limit.h"
 #include "devices/researchAndDesire/ossm/ossm_reports.h"
 #include "ossm_command_logic.h"
 #include "ossm_speed_logic.h"
@@ -42,6 +43,11 @@ struct SimulatedPair {
     int phase = 0;
     // Its own knob holds the speed back, in percent of what was asked for.
     int knobLimit = 100;
+    // It says so when it is asked (rad-app#3143). An older one says that its
+    // knob limits nothing.
+    bool tellsLimit = true;
+    // The answer gets lost, or an OSSM without RAD BLE replies is not asked.
+    bool staysSilent = false;
     std::string lastReport;
     std::vector<Report> reports;
 
@@ -59,6 +65,10 @@ struct SimulatedPair {
     bool screenOpen = true;
     bool linkRefuses = false;
     ossm_command::Refused refused;
+    ossm_knob_limit::Watch knobWatch;
+    ossm_knob_limit::Answer knobAnswer = ossm_knob_limit::Answer::None;
+    uint32_t answerDue = 0;  // 0: no question is on its way
+    int questions = 0;
     std::vector<Message> underway;
     std::vector<Message> sent;  // all of them, in order
 
@@ -149,6 +159,32 @@ struct SimulatedPair {
         halt();
     }
 
+    // For ossm_knob_limit::lets.
+    struct Limit {
+        SimulatedPair &pair;
+        int asked() const { return pair.copy[static_cast<int>(Setting::Speed)]; }
+        ossm_reports::Speed speed() const { return pair.known.speed(pair.now); }
+        ossm_knob_limit::Answer answer() {
+            const auto said = pair.knobAnswer;
+            pair.knobAnswer = ossm_knob_limit::Answer::None;
+            return said;
+        }
+        void ask() {
+            ++pair.questions;
+            pair.answerDue = pair.now + pair.delay() + pair.delay();
+        }
+        bool reported(int &speed) {
+            return pair.reported(Setting::Speed, speed);
+        }
+    };
+    void answerQuestion() {
+        using ossm_knob_limit::Answer;
+        if (answerDue == 0 || now < answerDue) return;
+        answerDue = 0;
+        const bool limits = tellsLimit && !staysSilent && knobLimit < 100;
+        knobAnswer = limits ? Answer::Knob : Answer::Other;
+    }
+
     // For followRightKnob.
     Setting focused() const { return focus; }
     bool knobTurned() {
@@ -197,7 +233,8 @@ struct SimulatedPair {
         }
         Speed speed{*this};
         int value = 0;
-        if (reported(Setting::Speed, value) &&
+        Limit limit{*this};
+        if (ossm_knob_limit::lets(knobWatch, limit, now, value) &&
             ossm_speed::follow(speed, value)) {
             lastLeftKnob = leftKnob;
         }
@@ -245,6 +282,7 @@ struct SimulatedPair {
                 reports.erase(reports.begin());
                 receive(json);
             }
+            answerQuestion();
             if (now % kPassMs == 0) pass();
         }
     }

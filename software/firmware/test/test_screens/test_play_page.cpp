@@ -137,6 +137,35 @@ void test_streaming_has_the_force_limit_only() {
     assertNotWritten(screen, {"Speed", "Pause", "Patterns", "Simple Stroke"});
 }
 
+// The speed stays the one that was asked for, and the line over it says why the
+// OSSM is slower (rad-app#3823). Nothing else on the page gives way.
+void test_the_ossms_own_knob_is_named_over_the_speed() {
+    ossm_play::State ossm = strokeEngine();
+    ossm.knobLimits = true;
+    Screen screen;
+    draw(screen, ossm_play::look(ossm), "play-knob-limits");
+    assertWrote(screen, {"OSSM knob", "limits speed", "45", "%",
+                         "STROKE ENGINE", "Simple Stroke", "Depth", "60%"});
+    assertNotWritten(screen, {"Speed"});
+
+    ossm.simplePenetration = true;
+    Screen simple;
+    draw(simple, ossm_play::look(withHat(ossm)), "play-knob-limits-simple");
+    assertWrote(simple, {"OSSM knob", "limits speed"});
+
+    // A pause says so first, and a streaming OSSM has no speed of the remote's.
+    ossm.paused = ossm.still = true;
+    Screen paused;
+    draw(paused, ossm_play::look(ossm), "play-knob-limits-paused");
+    assertWrote(paused, {"Paused"});
+    assertNotWritten(paused, {"OSSM knob"});
+    ossm.paused = false;
+    ossm.streaming = true;
+    Screen streaming;
+    draw(streaming, ossm_play::look(withHat(ossm)), "play-knob-limits-stream");
+    assertNotWritten(streaming, {"OSSM knob"});
+}
+
 // The pattern stays on the screen while the OSSM is paused.
 void test_a_pause_shows_over_the_speed() {
     SettingPercents settings = kSettings;
@@ -312,6 +341,11 @@ void test_the_playing_screen_follows_its_device() {
     step("no limit");
     settings.force = 5;
     step("low limit");
+    for (const bool limits : {true, false}) {
+        ossm.knobLimits = limits;
+        TEST_ASSERT_FALSE(page.shows(ossm_play::look(ossm)));
+        step("the OSSM's knob");
+    }
     for (const int load : {-1, 0, 3, 100, 12}) {
         ossm.forceLoad = load;
         step("load");

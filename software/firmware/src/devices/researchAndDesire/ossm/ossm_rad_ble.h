@@ -79,6 +79,10 @@ class OssmRadBle {
     ossm_stop::Look look(uint32_t timeoutMs);
     // The speed it is set to, in percent. False when it did not say.
     bool readSpeed(float &percent, uint32_t timeoutMs);
+    // Whether its own knob limits the speed. Once the remote has switched that
+    // off, as it does when it connects, an OSSM with rad-app#3143 says so while
+    // somebody has the knob turned down. False when it did not say.
+    bool readKnobLimit(bool &limits, uint32_t timeoutMs);
     // Whether it has homed. False, and `homed` as it was, when it did not say.
     bool readHomed(bool &homed, uint32_t timeoutMs);
     ossm_mode_follow::Homed askHomed(

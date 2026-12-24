@@ -122,6 +122,14 @@ inline bool inPlay(const char *state) {
     return false;
 }
 
+/// What the OSSM says about its speed.
+struct Speed {
+    int reported = -1;  // negative until it says
+    // It has yet to report the speed that the remote sent last.
+    bool waits = false;
+    uint32_t sinceSentMs = 0;  // while it waits
+};
+
 /// `now` is in milliseconds and never earlier than in the call before.
 class Reports {
   public:
@@ -177,6 +185,13 @@ class Reports {
         if (track.reported < 0 || track.reported == shown) return false;
         value = track.reported;
         return true;
+    }
+
+    Speed speed(uint32_t now) const {
+        if (!plays_ || entering_) return {};
+        const Track &track = tracks_[static_cast<int>(Setting::Speed)];
+        return {track.reported, track.waits,
+                track.waits ? now - track.sentAt : 0};
     }
 
   private:

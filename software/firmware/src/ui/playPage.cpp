@@ -36,6 +36,8 @@ constexpr Column kLeftColumn = {10, 116};
 constexpr Column kRightColumn = {Display::WIDTH - 10 - 116, 116};
 constexpr Column kWideColumn = {40, 240};
 constexpr int kFiguresNameBaseline = 50;
+constexpr int kFiguresNoteBaseline = 47;
+constexpr int kFiguresNoteLine = 17;
 constexpr int kFiguresBaseline = 104;
 constexpr int kFiguresBarTop = 112;
 constexpr int kFiguresBarHeight = 8;
@@ -82,6 +84,7 @@ Layout layoutOf(const PlayLook &look) {
 
 struct Figures {
     const char *name;
+    const char *note;  // in the place of the name; "" for none
     uint16_t nameColor;
     const char *value;
     const char *unit;
@@ -93,8 +96,18 @@ void paintFigures(Adafruit_GFX &gfx, const Column &column,
                   const Figures &figures) {
     gfx.fillRect(column.x - 2, kTop, column.width + 4, kFiguresBottom - kTop,
                  Colors::black);
-    text(gfx, &FreeSans9pt7b, figures.nameColor, column.x,
-         kFiguresNameBaseline, figures.name);
+    if (has(figures.note)) {
+        wrappedText(gfx, &FreeSans9pt7b, Colors::yellow,
+                    {.x = column.x,
+                     .y = kFiguresNoteBaseline,
+                     .width = column.width,
+                     .lineHeight = kFiguresNoteLine,
+                     .maxLines = 2},
+                    figures.note);
+    } else {
+        text(gfx, &FreeSans9pt7b, figures.nameColor, column.x,
+             kFiguresNameBaseline, figures.name);
+    }
     text(gfx, &FreeSansBold24pt7b, figures.color, column.x - 2,
          kFiguresBaseline, figures.value);
     text(gfx, &FreeSansBold12pt7b, figures.color, gfx.getCursorX() + 2,
@@ -110,12 +123,14 @@ void paintFigures(Adafruit_GFX &gfx, const Column &column,
     }
 }
 
-void paintKnob(Adafruit_GFX &gfx, const Column &column, const KnobValue &knob,
-               bool paused) {
+void paintKnob(Adafruit_GFX &gfx, const Column &column, const PlayLook &look) {
+    const KnobValue &knob = look.knob;
+    const bool paused = look.paused;
     char value[12];
     snprintf(value, sizeof(value), "%d", knob.percent);
     paintFigures(gfx, column,
                  {.name = paused ? kPaused : knob.name,
+                  .note = paused ? "" : look.knobNote,
                   .nameColor = static_cast<uint16_t>(paused ? Colors::red
                                                             : Colors::lightGray),
                   .value = value,
@@ -139,6 +154,7 @@ void paintOnlySetting(Adafruit_GFX &gfx, const PlaySetting &setting) {
     if (!isOff(setting)) snprintf(value, sizeof(value), "%d", setting.value);
     paintFigures(gfx, kRightColumn,
                  {.name = setting.name,
+                  .note = "",
                   .nameColor = Colors::lightGray,
                   .value = value,
                   .unit = isOff(setting) ? "" : "%",
@@ -242,7 +258,8 @@ void paintRail(Adafruit_GFX &gfx, const Rail &rail) {
 }
 
 bool sameKnob(const PlayLook &a, const PlayLook &b) {
-    return a.knob == b.knob && a.paused == b.paused;
+    return a.knob == b.knob && a.paused == b.paused &&
+           a.knobNote == b.knobNote;
 }
 
 bool sameName(const PlayLook &a, const PlayLook &b) {
@@ -282,7 +299,7 @@ void PlayPage::paint(Adafruit_GFX &gfx, const PlayLook &look) {
     }
     if (has(look.knob.name) && (empty_ || !sameKnob(look, drawn_))) {
         paintKnob(gfx, layout == Layout::KnobOnly ? kWideColumn : kLeftColumn,
-                  look.knob, look.paused);
+                  look);
     }
     if (empty_ || !sameName(look, drawn_)) paintName(gfx, layout, look);
     for (int index = 0; index < look.settingCount; ++index) {

@@ -40,6 +40,7 @@ int main(int, char **) {
     RUN_TEST(test_warm_up_mode_names_itself);
     RUN_TEST(test_simple_penetration_has_speed_and_stroke);
     RUN_TEST(test_streaming_has_the_force_limit_only);
+    RUN_TEST(test_the_ossms_own_knob_is_named_over_the_speed);
     RUN_TEST(test_a_pause_shows_over_the_speed);
     RUN_TEST(test_a_homing_shows_instead_of_the_mode);
     RUN_TEST(test_the_middle_button_says_whether_the_device_moves);

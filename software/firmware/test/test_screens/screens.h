@@ -37,6 +37,7 @@ void test_a_force_limit_of_100_is_off();
 void test_warm_up_mode_names_itself();
 void test_simple_penetration_has_speed_and_stroke();
 void test_streaming_has_the_force_limit_only();
+void test_the_ossms_own_knob_is_named_over_the_speed();
 void test_a_pause_shows_over_the_speed();
 void test_a_homing_shows_instead_of_the_mode();
 void test_the_middle_button_says_whether_the_device_moves();
