@@ -5,7 +5,7 @@
   "description": "On the main menu nobody touches the remote any more. Ten minutes are not played: after ten seconds the note of the last touch is set back by nine and a half minutes. The screen dims, and half a minute later the remote goes to sleep by itself, without a sound. The run ends with the sleep.",
   "limits": {"firmware_ms": 80000, "wall_s": 1500},
   "milestones": [
-    {"symbol": "esp_light_sleep_start", "label": "sleep"}
+    {"symbol": "sleepAfterRestart", "label": "sleep"}
   ],
   "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "sleep"], "ram_free_min_at_least": 124000, "ram_largest_min_at_least": 83000},
   "steps": [

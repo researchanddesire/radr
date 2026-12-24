@@ -10,8 +10,6 @@
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <constants/Sizes.h>
 #include <devices/device.h>
-#include <driver/gpio.h>
-#include <esp_sleep.h>
 #include <pages/displayUtils.h>
 #include <pages/genericPages.h>
 #include <pins.h>
@@ -20,7 +18,7 @@
 #include <services/display.h>
 #include <services/encoder.h>
 #include <services/leds.h>
-#include <services/sleepWakeup.h>
+#include <services/sleepStart.h>
 #include <services/wm.h>
 
 #include "events.hpp"
@@ -589,7 +587,6 @@ namespace actions {
         esp_restart();
     };
 
-    inline auto espSilentRestart = []() { esp_restart(); };
 
     // The Wi-Fi setup pages: a new password for each portal, shown in the
     // text and in the QR code that joins the setup network. Wi-Fi Settings
@@ -668,29 +665,7 @@ namespace actions {
         // Give time for buzzer to finish
         vTaskDelay(1000 / portTICK_PERIOD_MS);
 
-        // Disable encoder interrupts before sleep to prevent conflicts
-        detachInterrupt(digitalPinToInterrupt(pins::LEFT_ENCODER_A));
-        detachInterrupt(digitalPinToInterrupt(pins::LEFT_ENCODER_B));
-        detachInterrupt(digitalPinToInterrupt(pins::RIGHT_ENCODER_A));
-        detachInterrupt(digitalPinToInterrupt(pins::RIGHT_ENCODER_B));
-
-        // Configure GPIO wake-up sources for light sleep
-        gpio_wakeup_enable(static_cast<gpio_num_t>(pins::BTN_UNDER_C),
-                           GPIO_INTR_LOW_LEVEL);
-        gpio_wakeup_enable(static_cast<gpio_num_t>(pins::BTN_UNDER_L),
-                           GPIO_INTR_LOW_LEVEL);
-        gpio_wakeup_enable(static_cast<gpio_num_t>(pins::BTN_UNDER_R),
-                           GPIO_INTR_LOW_LEVEL);
-
-        // Enable GPIO wake-up
-        esp_sleep_enable_gpio_wakeup();
-
-        // Use light sleep - more reliable wake-up
-        esp_light_sleep_start();
-
-        // Skip GPIO wake-up cleanup - just restart immediately to avoid
-        // conflicts The restart will clean up everything properly
-        espSilentRestart();
+        sleepAfterRestart();
     };
 
     inline auto showPauseFirst = []() { sayStandStillFirst(); };

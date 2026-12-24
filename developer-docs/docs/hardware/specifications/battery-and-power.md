@@ -121,7 +121,17 @@ RADR has several power states:
 Deep sleep provides significant power savings when you're not using RADR but want quick access later.
 
 !!! info
-    Technically, RADR uses "light sleep" mode internally rather than true deep sleep. This provides more reliable button wake-up while still achieving very low power consumption. The user experience is the same—the device appears off until a button is pressed.
+    Technically, RADR uses the chip's "light sleep" rather than its deep sleep: the buttons under the screen are on pins that cannot wake it from a deep sleep. The user experience is the same: the device appears off until a button is pressed.
+
+The sleep begins with a restart, and RADR sleeps before it starts anything else (`software/firmware/src/services/sleepStart.cpp`). That way nothing runs on behind the dark screen:
+
+| Part | In the sleep |
+|------|--------------|
+| Bluetooth and Wi-Fi | Off, never started |
+| Display controller | Asleep, as after every reset |
+| Motion sensor | Both halves switched off |
+| Backlight, buzzer, vibration motor | Off |
+| Power LED, RGB LEDs (dark), voltage regulators, fuel gauge | Still supplied: the board cannot switch them off |
 
 ### Entering Sleep Mode
 
@@ -131,7 +141,7 @@ Deep sleep provides significant power savings when you're not using RADR but wan
    - Plays the shutdown buzzer sound
    - Turns off the display backlight
    - Clears all LEDs
-   - Enters deep sleep
+   - Restarts into the sleep
 
 ### Sleeping by Itself
 
@@ -201,7 +211,7 @@ Press any of these buttons to wake RADR. The device performs a full restart.
 |-----------|-------|
 | Operating Voltage | 3.3V (regulated) |
 | Charging Voltage | 5V USB |
-| Deep Sleep Current | < 100μA |
+| Sleep Current | Not measured yet. The parts that stay supplied take a few mA |
 | Active Current | Varies by activity |
 
 ## Troubleshooting

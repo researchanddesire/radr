@@ -6,7 +6,7 @@
   "limits": {"firmware_ms": 150000, "wall_s": 1500},
   "milestones": [
     {"symbol": "playBuzzerPattern", "label": "sound"},
-    {"symbol": "esp_light_sleep_start", "label": "sleep"}
+    {"symbol": "sleepAfterRestart", "label": "sleep"}
   ],
   "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "sound", "sleep"], "ram_free_min_at_least": 124000, "ram_largest_min_at_least": 83000},
   "steps": [
