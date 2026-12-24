@@ -19,6 +19,9 @@ extern sml::sm<ossm_remote_state, sml::thread_safe<ESP32RecursiveMutex>, sml::lo
 // Initialize the state machine
 void initStateMachine();
 
+// A press of the middle button that the remote makes by itself.
+void fireStateMachineMiddleButtonEvent();
+
 // True on the main menu or the device list, the screens the RADR rests on.
 bool isAtIdleScreen();
 

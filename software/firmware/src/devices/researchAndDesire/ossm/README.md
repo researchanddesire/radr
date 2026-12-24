@@ -169,8 +169,11 @@ without RAD BLE replies.
 The follower is also how the remote knows that the OSSM homes
 (`OssmRadBle::isHoming`, `ossm_mode_follow::homesAfter`): from its first read
 that finds a homing, about 1.5 s after the mode request, until the OSSM is in
-the mode. The screens then say "Homing" and offer Stop. After a stop that lost
-the OSSM's position they say so from the request on. The OSSM throws away
+the mode. The screens then say "Homing" and offer Stop. So that they do not
+offer Pause in those 1.5 s, the remote asks `motion.homed` right before the
+request (`learnHomed`): for an OSSM that is not homed they say so from the
+request on, and a pause that was pressed even earlier stops the homing as soon
+as the remote knows of it. The OSSM throws away
 every setting but the pattern that it gets during a homing, so the remote
 keeps its knobs at the entry settings until the homing has ended.
 
@@ -227,6 +230,11 @@ middle button, and Stop, do this (`OSSM::confirmStop`, `ossm_stop::stop`):
    page that says "stopped"; `Moves`, `NoAnswer` and `Lost` lead to a red page
    that names the OSSM's own knob and its power plug.
 
+An app's stop over Bluetooth (`state.stop`) does the same and gets the result:
+success only for `Stopped` and `Unhomed`. On the page after an `Unhomed` stop the
+app's `state.resume` and `state.deviceControl` are refused (`guard_rejected`): the
+new homing takes a press on the remote.
+
 The OSSM refuses the emergency stop while an app holds its control lease
 (researchanddesire/rad-app#3641). The remote sends it anyway, and the page then
 says "The OSSM didn't stop". Nothing starts by itself after a stop: a new
@@ -237,6 +245,14 @@ The native test `test/test_ossm_stop` runs the loop against a simulated OSSM:
 every state, slow strokes, lost answers, a lease held elsewhere, old firmware,
 and the packet counter of its Bluetooth. A new state of the OSSM belongs into
 `motionIn` and that test; until then it counts as motion.
+
+### Updating the OSSM
+
+The OSSM loads the update over its own Wi-Fi, restarts and homes by itself. The
+remote stays on its page for as long as the OSSM reports `update.installing`
+(`ossm_update_wait.h`). After 3 minutes the page says that it takes longer than
+usual. After a minute without that report, or 16 minutes in all, it says that the
+update is not confirmed and that the OSSM may still restart and home.
 
 ### Force limit and Warm Up Mode
 

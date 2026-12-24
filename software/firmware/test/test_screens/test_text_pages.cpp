@@ -34,6 +34,43 @@ void test_every_text_page_fits_the_screen() {
     }
 }
 
+// While an OSSM homes, the middle button of every page stops it. The page says
+// so as long as it does, and then what it said before.
+void test_stop_comes_and_goes_with_a_homing() {
+    for (int index = 0; index < textPageCount; ++index) {
+        const TextPage &page = *textPages[index];
+        const std::string name = pageName(index);
+        Screen homing;
+        ui::textPage(homing, page, "", true);
+        assertClean(homing, name + "-homing");
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("", homing.smallText().c_str(),
+                                         name.c_str());
+
+        Screen screen;
+        ui::textPage(screen, page, "");
+        Screen quiet;
+        ui::textPage(quiet, page, "");
+        const auto looksLike = [&](Screen &other) {
+            for (int y = 0; y < Display::HEIGHT; ++y) {
+                for (int x = 0; x < Display::WIDTH; ++x) {
+                    if (screen.getPixel(x, y) != other.getPixel(x, y))
+                        return false;
+                }
+            }
+            return true;
+        };
+        ui::textPageButtons(screen, page, true);
+        TEST_ASSERT_TRUE_MESSAGE(looksLike(homing), name.c_str());
+        // Nothing stops a stop.
+        if (strcmp(page.middleButtonText, STOP_STRING) != 0) {
+            TEST_ASSERT_EQUAL_MESSAGE(&page == &stoppingPage, looksLike(quiet),
+                                      name.c_str());
+        }
+        ui::textPageButtons(screen, page, false);
+        TEST_ASSERT_TRUE_MESSAGE(looksLike(quiet), name.c_str());
+    }
+}
+
 // rad-app#3540: "Share Wi-Fi" fell back to the built-in font, a third of the
 // height of "Back" beside it.
 void test_no_button_label_falls_back_to_the_small_font() {
@@ -215,7 +252,7 @@ void test_a_device_that_may_still_move_turns_the_page_red() {
                                   button == Colors::stopFill, page.title);
         alarms += page.alarm;
     }
-    TEST_ASSERT_EQUAL(3, alarms);
+    TEST_ASSERT_EQUAL(5, alarms);
 }
 
 // The code that a phone or computer asks for, with the widest digits.

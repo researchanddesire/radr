@@ -42,9 +42,6 @@ char portalPassword[setupPortal::PASSWORD_LENGTH + 1] = {};
 // inside WiFiManager and a page's exit action can always take the mutex.
 std::atomic<bool> wifiSavedPending{false};
 std::atomic<bool> portalClosedPending{false};
-// A page that was left while the button task held the mutex: the button task
-// closes the portal after its pass.
-std::atomic<bool> portalCloseRequested{false};
 // Settings or a setup page was opened (WifiKeeper::ask).
 std::atomic<bool> networkWanted{false};
 // With wmMutex held.
@@ -167,7 +164,7 @@ void serviceJoinLocked() {
             wifiSavedPending = true;
             // In the next pass, because it takes a second: the page is on the
             // screen by then.
-            portalCloseRequested = true;
+            stopSetupPortal();
             return;
         case WifiJoin::Act::GiveUp:
             ESP_LOGW(WM_TAG, "Could not join the new Wi-Fi network (%d)",
@@ -182,16 +179,20 @@ void serviceJoinLocked() {
     if (!wifiJoin.running() && putOwnNetworkBack(*joinJob)) joinJob.reset();
 }
 
-// With wmMutex held. Non-blocking mode, so stopConfigPortal shuts the access
-// point and the web and DNS servers down at once. WiFiManager dereferences
-// its web server while doing so, which only exists while a portal is open.
+// Its page was left. This takes no time, and the remote's own network comes
+// back.
+void endJoinLocked() {
+    if (!wifiJoin.running()) return;
+    wifiJoin.cancel();
+    if (joinJob->replaced) WiFi.STA.disconnect();
+    serviceJoinLocked();
+}
+
+// With wmMutex held. Shuts the access point and the web and DNS servers down,
+// which takes a second: WiFiManager waits in it. It dereferences its web server
+// while doing so, which only exists while a portal is open.
 void closePortalLocked() {
-    portalCloseRequested = false;
-    if (wifiJoin.running()) {
-        wifiJoin.cancel();
-        if (joinJob->replaced) WiFi.STA.disconnect();
-        serviceJoinLocked();
-    }
+    setupPortalCloseRequested = false;
     if (wm.getConfigPortalActive()) wm.stopConfigPortal();
 }
 
@@ -297,19 +298,17 @@ WifiJoin::Outcome wifiJoinOutcome() { return wifiJoin.outcome(); }
 
 void lookForWifi() { networkWanted = true; }
 
-void stopSetupPortal() {
-    portalCloseRequested = true;
-    if (wmMutex == nullptr) return;
-    if (xSemaphoreTake(wmMutex, pdMS_TO_TICKS(1000)) != pdTRUE) return;
-    closePortalLocked();
-    xSemaphoreGive(wmMutex);
-}
-
 void serviceSetupPortal() {
     if (wmMutex != nullptr &&
         xSemaphoreTake(wmMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-        wm.process();
-        if (portalCloseRequested) closePortalLocked();
+        // Nothing more from a browser once the page has gone, and no login.
+        if (!setupPortalCloseRequested) wm.process();
+        if (setupPortalCloseRequested) {
+            endJoinLocked();
+            if (stateMachine == nullptr || !stopMayBeNeeded(*stateMachine)) {
+                closePortalLocked();
+            }
+        }
         serviceJoinLocked();
         keepStationLocked();
         xSemaphoreGive(wmMutex);

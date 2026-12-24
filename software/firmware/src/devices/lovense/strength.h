@@ -33,6 +33,9 @@ class Strength {
     int value() const { return wanted_; }
     int percent() const { return wanted_ * 100 / kStrongest; }
 
+    // Bluetooth has taken it.
+    bool wasSent() const { return told_ == wanted_; }
+
     // The knob was turned to `strength`. False when that does not count; the
     // knob is back at 0 then.
     template <typename Dial, typename Send>

@@ -48,7 +48,9 @@ void press(const char* which) {
     }
     if (strcmp(which, "left") == 0) {
         setNotIdle("bench_left");
-        handled = stateMachine->process_event(left_button_pressed());
+        left_button_pressed event;
+        event.byHand = true;
+        handled = stateMachine->process_event(event);
     } else if (strcmp(which, "middle") == 0) {
         setNotIdle("bench_middle");
         handled = stateMachine->process_event(middle_button_pressed());

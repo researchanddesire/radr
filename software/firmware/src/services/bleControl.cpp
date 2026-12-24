@@ -122,7 +122,7 @@ void onBleControlLeaseEnded() {
 }
 
 int limitBleRaise(BleRaiseControl control, int current, int requested,
-                  bool &limited) {
+                  bool &limited, int steps) {
     const size_t index = static_cast<size_t>(control);
     if (index >= static_cast<size_t>(BleRaiseControl::Count)) {
         limited = requested > current;
@@ -131,7 +131,7 @@ int limitBleRaise(BleRaiseControl control, int current, int requested,
     raise_limit::Step step{};
     {
         Locked lock;
-        step = limiters[index].apply(current, requested, millis());
+        step = limiters[index].apply(current, requested, millis(), steps);
     }
     limited = step.limited;
     return step.value;

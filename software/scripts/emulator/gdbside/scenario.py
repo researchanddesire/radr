@@ -32,6 +32,10 @@ MENU_PAGES = (
     ("Devices", "device list"),
 )
 MENU_LABELS = tuple(dict.fromkeys(label for _, label in MENU_PAGES))
+# Firmware up to 1.0.81 has no page to read: the device list had a function of its
+# own, and drawMenu() a pointer to the list that opens ("device menu" for others).
+OLD_MILESTONES = [("drawDeviceListMenu", "device list")]
+OLD_MENUS = {"mainMenu": "main menu", "settingsMenu": "settings menu"}
 
 # Reported by the router's stand-in (fake_router.py), in a scenario that has a `router`: the remote is
 # on the network, and the flash holds that network.

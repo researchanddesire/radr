@@ -9,12 +9,30 @@
 
 namespace sml = boost::sml;
 
+// An OSSM that homes is a machine that moves, so the middle button stops it on
+// every page that can stand over one, pressed or held. These are the rows for
+// it, in front of the others: what else the button does there has to wait until
+// the homing is over.
+//
+// Always inlined: the compiler for the remote fails on a call with a table this
+// long ("internal compiler error in modify_call", GCC 14.4).
+template <typename... Rows, typename... Pages>
+[[gnu::always_inline]] inline auto withHomingStop(
+    sml::aux::pool<Rows...> &&table, Pages... pages) {
+    using namespace sml;
+    return make_transition_table(
+        (pages + event<middle_button_pressed>[isHoming] = "stop_homing"_s)...,
+        (pages + event<middle_button_long_pressed>[isHoming] =
+             "stop_homing"_s)...,
+        aux::get<Rows>(table)...);
+}
+
 struct ossm_remote_state {
     auto operator()() const {
         using namespace sml;
         using namespace actions;
 
-        return make_transition_table(
+        return withHomingStop(make_transition_table(
             // clang-format off
             *"init"_s + event<done> = "device_search"_s,
 
@@ -84,19 +102,13 @@ struct ossm_remote_state {
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_UPDATE)] = "ossm_update_check"_s,
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_MACHINE_SETUP) && !isHoming] / beginOssmSettings = "ossm_settings"_s,
             "main_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_MACHINE_SETUP)] / showPauseFirst,
-            // An OSSM that homes goes on under the menu, so it can be stopped here.
-            "main_menu"_s + event<middle_button_pressed>[isHoming && isStreamingMode] = "streaming_stop"_s,
-            "main_menu"_s + event<middle_button_pressed>[isHoming && isSimplePenetrationMode] = "simple_penetration_stop"_s,
-            "main_menu"_s + event<middle_button_pressed>[isHoming] = "device_stop"_s,
-            "main_menu"_s + event<middle_button_long_pressed>[isHoming && isStreamingMode] = "streaming_stop"_s,
-            "main_menu"_s + event<middle_button_long_pressed>[isHoming && isSimplePenetrationMode] = "simple_penetration_stop"_s,
-            "main_menu"_s + event<middle_button_long_pressed>[isHoming] = "device_stop"_s,
             // Back: a mode starts again at speed 0. After Streaming it is the page
             // that says it stopped, where Resume lets the app drive the OSSM again.
             "main_menu"_s + event<left_button_pressed>[isConnected && isStreamingMode] = "streaming_stop"_s,
             "main_menu"_s + event<left_button_pressed>[isConnected && isSimplePenetrationMode] / start = "simple_penetration_control"_s,
             "main_menu"_s + event<left_button_pressed>[isConnected] / start = "device_draw_control"_s,
             "main_menu"_s + event<connected_event>[isCurrentConnection] / start = "device_draw_control"_s,
+            "main_menu"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
             "main_menu"_s + event<disconnected_event> / disconnectFromMainMenu,
             "main_menu"_s + event<ble_consent_requested>[!isHoming] = "ble_consent"_s,
 
@@ -108,8 +120,6 @@ struct ossm_remote_state {
             "play_menu"_s + event<left_button_pressed>[isSimplePenetrationMode] = "simple_penetration_control"_s,
             "play_menu"_s + event<left_button_pressed> = "device_draw_control"_s,
             "play_menu"_s + event<middle_button_pressed>[isStreamingMode] = "streaming_stop"_s,
-            "play_menu"_s + event<middle_button_pressed>[isHoming && isSimplePenetrationMode] = "simple_penetration_stop"_s,
-            "play_menu"_s + event<middle_button_pressed>[isHoming] = "device_stop"_s,
             "play_menu"_s + event<middle_button_pressed>[!isPaused] / softPause,
             "play_menu"_s + event<middle_button_pressed> / resume,
             "play_menu"_s + event<middle_button_long_pressed>[isStreamingMode] = "streaming_stop"_s,
@@ -143,13 +153,12 @@ struct ossm_remote_state {
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::UPDATE) && isOnline<>] = "update"_s,
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::UPDATE) && pressedByHand] = "update.wifi"_s,
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::RESTART)] = "restart"_s,
-            "settings_menu"_s + event<middle_button_pressed>[isHoming && isStreamingMode] = "streaming_stop"_s,
-            "settings_menu"_s + event<middle_button_pressed>[isHoming && isSimplePenetrationMode] = "simple_penetration_stop"_s,
-            "settings_menu"_s + event<middle_button_pressed>[isHoming] = "device_stop"_s,
-            "settings_menu"_s + event<middle_button_long_pressed>[isHoming && isStreamingMode] = "streaming_stop"_s,
-            "settings_menu"_s + event<middle_button_long_pressed>[isHoming && isSimplePenetrationMode] = "simple_penetration_stop"_s,
-            "settings_menu"_s + event<middle_button_long_pressed>[isHoming] = "device_stop"_s,
             "settings_menu"_s + event<ble_consent_requested>[!isHoming] = "ble_consent"_s,
+            // The remote's own pages stay when an OSSM leaves; the list opens again,
+            // because disconnect closes it. A toy that went out of reach is looked for
+            // from every page, because it may still run.
+            "settings_menu"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
+            "settings_menu"_s + event<disconnected_event> / disconnect = "settings_menu"_s,
             // Pairing a phone or computer (services/blePairing.h). Both pages open
             // only on a press of the remote's own button, never from Bluetooth.
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::BLE_PAIRING) && pressedByHand] = "ble_pairing"_s,
@@ -161,12 +170,18 @@ struct ossm_remote_state {
             "ble_pairing"_s + event<ble_pairing_changed> / drawBlePairing,
             "ble_pairing"_s + event<right_button_pressed>[isBlePairingClosed && pressedByHand] / openBlePairing,
             "ble_pairing"_s + event<left_button_pressed> = "settings_menu"_s,
+            "ble_pairing"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
+            "ble_pairing"_s + event<disconnected_event> / disconnect,
             "ble_pairing"_s + boost::sml::on_exit<_> / closeBlePairing,
 
             "ble_forget"_s + on_entry<_> / drawPage(bleForgetPage),
             "ble_forget"_s + event<right_button_pressed>[pressedByHand] / forgetBlePairings = "ble_forget_done"_s,
             "ble_forget"_s + event<left_button_pressed> = "settings_menu"_s,
+            "ble_forget"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
+            "ble_forget"_s + event<disconnected_event> / disconnect,
             "ble_forget_done"_s + event<left_button_pressed> = "settings_menu"_s,
+            "ble_forget_done"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
+            "ble_forget_done"_s + event<disconnected_event> / disconnect,
 
             // A Bluetooth app asked to control the remote (services/bleControl.h).
             // Only the screens above open this prompt, never a session or a job.
@@ -177,6 +192,7 @@ struct ossm_remote_state {
             "ble_consent"_s + event<right_button_pressed>[isBleConsentArmed && pressedByHand] / allowBleControl = "main_menu"_s,
             "ble_consent"_s + event<left_button_pressed> / declineBleControl = "main_menu"_s,
             "ble_consent"_s + event<ble_consent_closed> / declineBleControl = "main_menu"_s,
+            "ble_consent"_s + event<disconnected_event>[isOutOfReach] / (declineBleControl, reconnect) = "device_connecting"_s,
             "ble_consent"_s + event<disconnected_event> / (declineBleControl, disconnect) = "main_menu"_s,
             "ble_consent"_s + boost::sml::on_exit<_> / cancelBleConsentTimer,
 
@@ -200,7 +216,7 @@ struct ossm_remote_state {
             "update.software"_s + event<done>[updateFailed<>] = "update.failed"_s,
             "update.software"_s + event<done> = "restart"_s,
             "update.software"_s + event<task_failed_event> = "update.failed"_s,
-            "update.uptodate"_s + on_entry<_> / (drawPage(updateUpToDatePage), startAutoRestart),
+            "update.uptodate"_s + on_entry<_> / (drawNoUpdate, startAutoRestart),
             "update.uptodate"_s + event<done> = "restart"_s,
             "update.uptodate"_s + event<right_button_pressed> = "restart"_s,
             "update.uptodate"_s + boost::sml::on_exit<_> / cancelAutoRestart,
@@ -216,6 +232,8 @@ struct ossm_remote_state {
             "update.wifi"_s + event<wifi_join_failed> / drawWifiRetryPage,
             "update.wifi"_s + event<wifi_connected>  = "update"_s,
             "update.wifi"_s + event<wifi_portal_closed> = "settings_menu"_s,
+            "update.wifi"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
+            "update.wifi"_s + event<disconnected_event> / disconnect,
             "update.wifi"_s + boost::sml::on_exit<_> / stopWiFiPortal,
 
             "wmConfig"_s + on_entry<_> / (drawWifiSetupPage, startWiFiPortal),
@@ -224,13 +242,13 @@ struct ossm_remote_state {
             "wmConfig"_s + event<wifi_join_failed> / drawWifiRetryPage,
             "wmConfig"_s + event<wifi_connected> / drawPage(wifiConnectedPage),
             "wmConfig"_s + event<wifi_portal_closed> = "settings_menu"_s,
+            "wmConfig"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
+            "wmConfig"_s + event<disconnected_event> / disconnect,
             "wmConfig"_s + boost::sml::on_exit<_> / stopWiFiPortal,
 
             "device_draw_control"_s + on_entry<_> / drawControl,
             "device_draw_control"_s + event<right_button_pressed>[hasDeviceMenu<>] = "device_menu"_s,
             "device_draw_control"_s + event<left_button_pressed> = "play_menu"_s,
-            // A pause does not hold an OSSM that homes: the button stops it.
-            "device_draw_control"_s + event<middle_button_pressed>[isHoming] = "device_stop"_s,
             "device_draw_control"_s + event<middle_button_pressed>[!isPaused] / softPause,
             "device_draw_control"_s + event<middle_button_pressed> / resume,
             "device_draw_control"_s + event<middle_button_long_pressed> = "device_stop"_s,
@@ -243,7 +261,6 @@ struct ossm_remote_state {
             "device_menu"_s + on_entry<_> / drawDeviceMenu,
             "device_menu"_s + event<left_button_pressed> = "device_draw_control"_s,
             "device_menu"_s + event<right_button_pressed> / onDeviceMenuItemSelected = "device_draw_control"_s,
-            "device_menu"_s + event<middle_button_pressed>[isHoming] = "device_stop"_s,
             "device_menu"_s + event<middle_button_pressed>[!isPaused] / softPause,
             "device_menu"_s + event<middle_button_pressed> / resume,
             "device_menu"_s + event<middle_button_long_pressed> = "device_stop"_s,
@@ -253,19 +270,25 @@ struct ossm_remote_state {
             // Holding the middle button: the device is told to stop before anything
             // else, and the page says what it did (showStop). One that did not stop,
             // or did not say so, stays here with Stop to try again. After a homing
-            // that was cut short only a press starts the next one.
+            // that was cut short only a press starts the next one, never an app.
             "device_stop"_s + on_entry<_> / (stop, showStop(deviceStopPage, deviceUnhomedPage)),
             "device_stop"_s + event<middle_button_pressed>[!hasStopped && isConnected] / (stop, showStop(deviceStopPage, deviceUnhomedPage)),
             "device_stop"_s + event<middle_button_long_pressed>[!hasStopped && isConnected] / (stop, showStop(deviceStopPage, deviceUnhomedPage)),
             "device_stop"_s + event<right_button_pressed> / disconnect = "main_menu"_s,
-            "device_stop"_s + event<left_button_pressed>[hasStopped] / start = "device_draw_control"_s,
-            "device_stop"_s + event<disconnected_event>[!hasStopped] / (disconnect, drawPage(stopLostPage)),
+            "device_stop"_s + event<left_button_pressed>[mayGoOn<left_button_pressed>] / start = "device_draw_control"_s,
+            "device_stop"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
+            "device_stop"_s + event<disconnected_event>[!hasStopped] / (disconnect, drawStopLost),
             "device_stop"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+
+            // Stop over an OSSM that homes (withHomingStop): the page of the mode,
+            // because Start Homing goes on with that one.
+            "stop_homing"_s [isStreamingMode] = "streaming_stop"_s,
+            "stop_homing"_s [isSimplePenetrationMode] = "simple_penetration_stop"_s,
+            "stop_homing"_s = "device_stop"_s,
 
             // SimplePenetration Controller
             "simple_penetration_control"_s + on_entry<_> / drawControl,
             "simple_penetration_control"_s + event<left_button_pressed> = "play_menu"_s,
-            "simple_penetration_control"_s + event<middle_button_pressed>[isHoming] = "simple_penetration_stop"_s,
             "simple_penetration_control"_s + event<middle_button_pressed>[!isPaused] / softPause,
             "simple_penetration_control"_s + event<middle_button_pressed> / resume,
             "simple_penetration_control"_s + event<middle_button_long_pressed> = "simple_penetration_stop"_s,
@@ -277,17 +300,17 @@ struct ossm_remote_state {
             "simple_penetration_stop"_s + event<middle_button_pressed>[!hasStopped && isConnected] / (stop, showStop(deviceStopPage, deviceUnhomedPage)),
             "simple_penetration_stop"_s + event<middle_button_long_pressed>[!hasStopped && isConnected] / (stop, showStop(deviceStopPage, deviceUnhomedPage)),
             "simple_penetration_stop"_s + event<right_button_pressed> / disconnect = "main_menu"_s,
-            "simple_penetration_stop"_s + event<left_button_pressed>[hasStopped] / start = "simple_penetration_control"_s,
-            "simple_penetration_stop"_s + event<disconnected_event>[!hasStopped] / (disconnect, drawPage(stopLostPage)),
+            "simple_penetration_stop"_s + event<left_button_pressed>[mayGoOn<left_button_pressed>] / start = "simple_penetration_control"_s,
+            "simple_penetration_stop"_s + event<disconnected_event>[!hasStopped] / (disconnect, drawStopLost),
             "simple_penetration_stop"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             // OSSM machine settings (Machine Setup in the main menu). The OSSM stands
             // still under these pages. Back returns to the menu they were opened from.
             "ossm_settings"_s + on_entry<_> / enterOssmSettings,
             // An OSSM that turns out to have no machine settings: back to the menu.
-            "ossm_settings"_s + event<done>[!hasMachineSettings && isInMode] = "play_menu"_s,
-            "ossm_settings"_s + event<done>[!hasMachineSettings] = "main_menu"_s,
-            "ossm_settings"_s + event<done> / drawOssmSettings,
+            "ossm_settings"_s + event<ossm_settings_event>[!hasMachineSettings && isInMode] = "play_menu"_s,
+            "ossm_settings"_s + event<ossm_settings_event>[!hasMachineSettings] = "main_menu"_s,
+            "ossm_settings"_s + event<ossm_settings_event> / drawOssmSettings,
             "ossm_settings"_s + event<right_button_pressed>[isOssmSettingFieldSelected] = "ossm_setting_edit"_s,
             "ossm_settings"_s + event<right_button_pressed>[isOption<>(MenuItemE::OSSM_SETTINGS_INFO)] / retryOssmSettings,
             "ossm_settings"_s + event<left_button_pressed>[hasPendingOssmSettings] = "ossm_settings_confirm"_s,
@@ -311,8 +334,8 @@ struct ossm_remote_state {
             "ossm_settings_confirm"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             "ossm_settings_saving"_s + on_entry<_> / (drawPage(ossmSettingsSavingPage), saveOssmSettings),
-            "ossm_settings_saving"_s + event<done>[ossmSettingsSaved] / sendOssmRestart = "ossm_restarting"_s,
-            "ossm_settings_saving"_s + event<done> = "ossm_settings_confirm"_s,
+            "ossm_settings_saving"_s + event<ossm_settings_event>[ossmSettingsSaved] / sendOssmRestart = "ossm_restarting"_s,
+            "ossm_settings_saving"_s + event<ossm_settings_event> = "ossm_settings_confirm"_s,
             "ossm_settings_saving"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             // Streaming Screen. Stop (the middle button, pressed or held)
@@ -330,11 +353,11 @@ struct ossm_remote_state {
             "streaming_stop"_s + on_entry<_> / (stopStreaming, showStop(streamingStopPage, streamingUnhomedPage)),
             "streaming_stop"_s + event<middle_button_pressed>[!hasStopped && isConnected] / (stopStreaming, showStop(streamingStopPage, streamingUnhomedPage)),
             "streaming_stop"_s + event<middle_button_long_pressed>[!hasStopped && isConnected] / (stopStreaming, showStop(streamingStopPage, streamingUnhomedPage)),
-            "streaming_stop"_s + event<left_button_pressed>[hasStopped] = "main_menu"_s,
-            "streaming_stop"_s + event<main_menu_requested>[hasStopped] = "main_menu"_s,
-            "streaming_stop"_s + event<right_button_pressed>[hasStopped] / sendStreaming = "streaming_screen"_s,
-            "streaming_stop"_s + event<right_button_pressed> / disconnect = "main_menu"_s,
-            "streaming_stop"_s + event<disconnected_event>[!hasStopped] / (disconnect, drawPage(stopLostPage)),
+            "streaming_stop"_s + event<left_button_pressed>[mayGoOn<left_button_pressed>] = "main_menu"_s,
+            "streaming_stop"_s + event<main_menu_requested>[mayAppGoOn] = "main_menu"_s,
+            "streaming_stop"_s + event<right_button_pressed>[mayGoOn<right_button_pressed>] / sendStreaming = "streaming_screen"_s,
+            "streaming_stop"_s + event<right_button_pressed>[!hasStopped] / disconnect = "main_menu"_s,
+            "streaming_stop"_s + event<disconnected_event>[!hasStopped] / (disconnect, drawStopLost),
             "streaming_stop"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
             // OSSM Help
@@ -409,6 +432,8 @@ struct ossm_remote_state {
 
             // OSSM Update: the OSSM checks and installs on go:update; we follow
             // update.checking -> update.installing (reboot) | update.idle | update.failed.
+            // An install takes a minute or three, and longer over a slow Wi-Fi: the page
+            // stays for as long as the OSSM reports one (ossm_update_wait.h).
             "ossm_update_check"_s + on_entry<_> / (drawPage(ossmUpdateCheckPage), resetOssmObserved, startOssmUpdate),
             "ossm_update_check"_s + event<ossm_state_event>[ossmInState<>("update.idle")] = "ossm_update_none"_s,
             "ossm_update_check"_s + event<ossm_state_event>[ossmInState<>("update.available")] / drawOssmUpdateAvailable = "ossm_update_available"_s,
@@ -433,6 +458,8 @@ struct ossm_remote_state {
             "ossm_update_updating"_s + event<ossm_state_event>[ossmInState<>("update.failed")] / drawOssmUpdateFailed = "ossm_update_failed"_s,
             "ossm_update_updating"_s + event<disconnected_event> / (disconnectQuiet, startOssmRebootWait),
             "ossm_update_updating"_s + event<done> / disconnectQuiet = "device_search"_s,
+            "ossm_update_updating"_s + event<ossm_update_slow_event> / drawPage(ossmUpdateSlowPage),
+            "ossm_update_updating"_s + event<ossm_update_silent_event> / (disconnectQuiet, drawPage(ossmUpdateUnclearPage)) = "ossm_update_failed"_s,
             "ossm_update_updating"_s + event<left_button_pressed> / disconnect = "main_menu"_s,
             "ossm_update_updating"_s + boost::sml::on_exit<_> / cancelOssmUpdateWait,
 
@@ -456,10 +483,38 @@ struct ossm_remote_state {
             "restart"_s + on_entry<_> / espRestart,
             "restart"_s = X,
 
-            "deep_sleep"_s + on_entry<_> / enterDeepSleep);
+            "deep_sleep"_s + on_entry<_> / enterDeepSleep),
+
+            // The pages over an OSSM that may home. Not here: Streaming, where the
+            // button stops it always; the app's question and Machine Setup, which open
+            // only over an OSSM that stands still; and the OSSM's pairing code, which
+            // it shows only while it does not home.
+            "main_menu"_s, "play_menu"_s, "settings_menu"_s,
+            "device_draw_control"_s, "device_menu"_s, "simple_penetration_control"_s,
+            "ble_pairing"_s, "ble_forget"_s, "ble_forget_done"_s,
+            "wmConfig"_s, "update.wifi"_s,
+            "ossm_help"_s, "ossm_restart_confirm"_s, "ossm_restarting"_s,
+            "ossm_pairing"_s, "ossm_pairing_success"_s, "ossm_pairing_failed"_s,
+            "ossm_pairing_wifi"_s, "ossm_pairing_shared"_s,
+            "ossm_remote_offline"_s, "ossm_wifi_on_ossm"_s, "ossm_unsupported"_s,
+            "ossm_update_check"_s, "ossm_update_available"_s, "ossm_update_updating"_s,
+            "ossm_update_none"_s, "ossm_update_failed"_s,
+            "ossm_update_wifi"_s, "ossm_update_shared"_s);
 
         // clang-format on
     }
 };
+
+// Whether the person may have to press Stop on the page that shows: an OSSM
+// homes, or the device has not confirmed its stop. The button task must not wait
+// for anything then.
+template <typename StateMachine>
+bool stopMayBeNeeded(const StateMachine &pages) {
+    using namespace sml;
+    return Device::currentHomes() ||
+           (!hasStopped() && (pages.is("device_stop"_s) ||
+                              pages.is("simple_penetration_stop"_s) ||
+                              pages.is("streaming_stop"_s)));
+}
 
 #endif
