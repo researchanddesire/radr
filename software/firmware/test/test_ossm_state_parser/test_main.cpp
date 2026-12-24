@@ -185,6 +185,71 @@ void test_an_ossm_that_no_longer_answers_is_lost() {
     TEST_ASSERT_TRUE(wait.next("", 800) == Step::LinkLost);
 }
 
+void test_only_an_open_window_is_joined() {
+    TEST_ASSERT_TRUE(pairingInfoHasOpenWindow(kInfo + ";connecting;;0"));
+    TEST_ASSERT_TRUE(pairingInfoHasOpenWindow(kInfo + ";code;A3F9XC;287"));
+    TEST_ASSERT_FALSE(pairingInfoHasOpenWindow(kInfo));
+    for (const char *over : {"idle", "busy", "paired", "failed", "expired"}) {
+        TEST_ASSERT_FALSE_MESSAGE(pairingInfoHasOpenWindow(kInfo + ";" + over + ";;0"), over);
+    }
+}
+
+// Unpaired on the dashboard since: firmware 1.0.81 still says "paired" until
+// its page has begun, up to a second and more after the request.
+void test_paired_from_before_the_request_does_not_count() {
+    OssmNewAnswer answer(R"({"state":"menu.idle","isPaired":true})");
+    TEST_ASSERT_FALSE(answer.isIn(R"({"state":"menu.idle","isPaired":true})", 30));
+    TEST_ASSERT_FALSE(answer.isIn(R"({"state":"pairing","isPaired":true})", 430));
+    TEST_ASSERT_FALSE(answer.isIn(R"({"state":"pairing.idle","isPaired":true})", 830));
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.idle"})", 1230));
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.idle","pairingCode":"AB12CD"})", 2430));
+    // One that is still paired says so again.
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.success.idle","isPaired":true})", 2830));
+}
+
+void test_a_code_from_before_the_request_does_not_count() {
+    OssmNewAnswer answer(R"({"state":"menu.idle","pairingCode":"AB12CD"})");
+    TEST_ASSERT_FALSE(answer.isIn(R"({"state":"pairing.idle","pairingCode":"AB12CD"})", 430));
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.idle"})", 830));
+    // The dashboard may hand the same code out again.
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.idle","pairingCode":"AB12CD"})", 1630));
+    // Another code is new at once.
+    TEST_ASSERT_TRUE(OssmNewAnswer(R"({"state":"menu.idle","pairingCode":"AB12CD"})")
+                         .isIn(R"({"state":"pairing.idle","pairingCode":"XY34ZW"})", 430));
+}
+
+void test_the_end_of_the_window_before_does_not_count() {
+    const char *expired = R"({"state":"pairing.failed","error":"expired"})";
+    OssmNewAnswer answer(expired);
+    TEST_ASSERT_FALSE(answer.isIn(expired, 30));
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.idle"})", 430));
+    TEST_ASSERT_TRUE(answer.isIn(expired, 300000));
+}
+
+void test_the_same_failure_again_counts_after_a_while() {
+    const char *failed = R"({"state":"pairing.failed","error":"low-memory"})";
+    OssmNewAnswer answer(failed);
+    TEST_ASSERT_FALSE(answer.isIn(failed, 0));
+    TEST_ASSERT_FALSE(answer.isIn(failed, OssmNewAnswer::LONGEST_MS - 1));
+    TEST_ASSERT_TRUE(answer.isIn(failed, OssmNewAnswer::LONGEST_MS));
+}
+
+void test_with_nothing_to_mistake_every_answer_counts() {
+    const char *states[] = {R"({"state":"menu.idle"})", R"({"state":"pairing.idle"})",
+                            R"({"state":"pairing.idle","pairingCode":"AB12CD"})",
+                            R"({"state":"pairing.success.idle","isPaired":true})",
+                            R"({"state":"pairing.failed","error":"wifi"})"};
+    for (const char *state : states) {
+        // Never paired; the state could not be read, or a window is open.
+        TEST_ASSERT_TRUE_MESSAGE(OssmNewAnswer(R"({"state":"menu.idle","speed":0})").isIn(state, 0), state);
+        TEST_ASSERT_TRUE_MESSAGE(OssmNewAnswer("").isIn(state, 0), state);
+    }
+    // A broken state is not held back, and does not count as a change either.
+    OssmNewAnswer answer(R"({"state":"menu.idle","isPaired":true})");
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.id)", 30));
+    TEST_ASSERT_FALSE(answer.isIn(R"({"state":"pairing.idle","isPaired":true})", 430));
+}
+
 void test_rejects_truncated_state() {
     const char *full = R"({"state":"strokeEngine.idle","speed":10,"error":"wifi"})";
     OssmStateInfo info;
@@ -501,6 +566,12 @@ int main() {
     RUN_TEST(test_the_remote_waits_for_a_busy_ossm_but_not_for_ever);
     RUN_TEST(test_a_missed_read_does_not_end_the_wait);
     RUN_TEST(test_an_ossm_that_no_longer_answers_is_lost);
+    RUN_TEST(test_only_an_open_window_is_joined);
+    RUN_TEST(test_paired_from_before_the_request_does_not_count);
+    RUN_TEST(test_a_code_from_before_the_request_does_not_count);
+    RUN_TEST(test_the_end_of_the_window_before_does_not_count);
+    RUN_TEST(test_the_same_failure_again_counts_after_a_while);
+    RUN_TEST(test_with_nothing_to_mistake_every_answer_counts);
     RUN_TEST(test_rejects_truncated_state);
     RUN_TEST(test_rejects_wrong_types);
     RUN_TEST(test_parses_unterminated_buffer_by_length);

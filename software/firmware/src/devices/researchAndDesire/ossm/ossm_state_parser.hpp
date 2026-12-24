@@ -203,6 +203,13 @@ inline bool pairingInfoHasPhase(const std::string &data) {
     return false;
 }
 
+// A window is open on the OSSM, asked for on the machine itself or by an app.
+// A request joins it: what the state says is this window's answer.
+inline bool pairingInfoHasOpenWindow(const std::string &data) {
+    const std::string phase = pairingInfoField(data, 5);
+    return phase == "connecting" || phase == "code";
+}
+
 // The remote's wait for an OSSM that is busy, before it asks for a code.
 class OssmPairingWait {
    public:
@@ -229,4 +236,41 @@ class OssmPairingWait {
 
    private:
     int failedReads_ = 0;
+};
+
+// The OSSM's state keeps how its last pairing window ended: a code, an error,
+// or that it is paired. It still says so for a moment after the next one was
+// asked for: the OSSM renews the state it lets us read four times a second, and
+// firmware without a pairing window first stops MQTT, which can take a second.
+// Taken for the new answer, that is a code nobody can use any more, or "Already
+// Paired" for an OSSM that was unpaired since.
+class OssmNewAnswer {
+   public:
+    // A window that ends at once, and like the last one, shows no change. After
+    // this long every answer is the new one.
+    static constexpr uint32_t LONGEST_MS = 3000;
+
+    // `before`: the state read just before the request. Empty when it could
+    // not be read, or when a window is open already: then every answer counts.
+    explicit OssmNewAnswer(const std::string &before)
+        : isNew_(!parseOssmState(before.data(), before.size(), before_) ||
+                 sameAnswer(before_, OssmStateInfo{})) {}
+
+    // False while `state` still tells the answer from before the request.
+    bool isIn(const std::string &state, uint32_t sinceRequestMs) {
+        if (isNew_) return true;
+        OssmStateInfo now;
+        // The reader of a broken state drops it, and says so in the log.
+        if (!parseOssmState(state.data(), state.size(), now)) return true;
+        isNew_ = sinceRequestMs >= LONGEST_MS || !sameAnswer(now, before_);
+        return isNew_;
+    }
+
+   private:
+    static bool sameAnswer(const OssmStateInfo &a, const OssmStateInfo &b) {
+        return a.isPaired == b.isPaired && a.pairingCode == b.pairingCode && a.error == b.error;
+    }
+
+    OssmStateInfo before_{};
+    bool isNew_;
 };
