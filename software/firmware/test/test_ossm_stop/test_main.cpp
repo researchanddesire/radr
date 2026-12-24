@@ -63,6 +63,7 @@ const Known kStates[] = {
     {"homing.backward", Motion::Homing},
     {"menu", Motion::Rest},
     {"menu.idle", Motion::Rest},
+    {"menu.beltSlipped", Motion::Rest},
     {"savedPatterns.idle", Motion::Rest},
     {"simplePenetration", Motion::Between},
     {"simplePenetration.preflight", Motion::Rest},

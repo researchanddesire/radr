@@ -57,13 +57,16 @@ inline bool isHoming(const std::string &state) {
 ///
 /// The pages about a motor that cools down and about a belt that slipped are
 /// for the person at the OSSM (rad-app#3706). A press there would close them,
-/// or start the belt's test, before anybody has read them.
+/// or start the belt's test, before anybody has read them. After a slip in
+/// that test (menu.beltSlipped) the OSSM homes only when somebody presses its
+/// own knob.
 inline bool neverPress(const std::string &state) {
     if (state == "update.idle" || state == "update.failed") return false;
     return startsWith(state, "error") || startsWith(state, "update") ||
            startsWith(state, "restart") || startsWith(state, "coolDown") ||
            startsWith(state, "beltSlipAlert") ||
-           startsWith(state, "beltTension");
+           startsWith(state, "beltTension") ||
+           startsWith(state, "menu.beltSlipped");
 }
 
 /// True when an OSSM in `state` is in `mode`. Warm Up Mode ("warmUp") is

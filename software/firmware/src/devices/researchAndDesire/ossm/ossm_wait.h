@@ -68,11 +68,12 @@ inline WaitReason reasonFor(const std::string &state, const std::string &mode,
     if (startsWith(state, "restart")) return WaitReason::Restarts;
     if (ossm_mode_follow::isHoming(state)) return WaitReason::Homes;
     if (startsWith(state, "coolDown")) return WaitReason::TooHot;
-    if (startsWith(state, "beltSlipAlert") || startsWith(state, "beltTension"))
-        return WaitReason::BeltSlipped;
+    if (startsWith(state, "beltSlipAlert")) return WaitReason::BeltSlipped;
     if (startsWith(state, "error")) return WaitReason::Error;
     if (plays(state, mode) || asking) return WaitReason::None;
     if (ossm_mode_follow::inMode(state, mode)) return WaitReason::SpeedKnob;
+    // The belt slipped in its test. Only the OSSM's own knob leads on.
+    if (startsWith(state, "menu.beltSlipped")) return WaitReason::OwnPage;
     if (startsWith(state, "menu"))
         return played ? WaitReason::Left : WaitReason::NotStarted;
     if (ossm_mode_follow::showsMode(state)) return WaitReason::OtherMode;

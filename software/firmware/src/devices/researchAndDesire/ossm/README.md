@@ -219,7 +219,7 @@ middle button, and Stop, do this (`OSSM::confirmStop`, `ossm_stop::stop`):
 | strokes at a speed above 0 | Sends speed 0 again. |
 | stands at speed 0 and reports the same position for 150 ms (300 ms with an OSSM HAT) | Done, still homed and in its mode. |
 | still brakes after 1.5 s, streams, or does not say where it is | `go:menu`, which stops the motor at once and keeps the OSSM homed. |
-| homes, tests its belt (`beltTension`), or moves on 0.5 s after `go:menu` | The emergency stop: `control.acquire`, `target.set` with the path `target.emergencyStop`, `control.release`. The OSSM has to home again. The belt's test gets no `go:menu`, because the OSSM homes on it once the belt has slipped. |
+| homes, tests its belt (`beltTension`), or moves on 0.5 s after `go:menu` | The emergency stop: `control.acquire`, `target.set` with the path `target.emergencyStop`, `control.release`. The OSSM has to home again. The belt's test gets no `go:menu`, because an OSSM whose belt has slipped there may home on it. |
 | is in a state that this remote does not know, or does not answer | `go:menu`, then the emergency stop. |
 
 3. After 2.5 s, plus the time of the question that is still open, the remote
@@ -259,17 +259,17 @@ wanted mode five times a second (`ossm_wait::reasonFor`, `WaitWatch` in
 | `menu`, after it played the mode | OSSM stopped | Resume, or Start Homing |
 | `menu`, although the follower asked for the mode | OSSM didn't start | Retry, or Start Homing |
 | `coolDown` | Motor too hot | None |
-| `beltSlipAlert`, `beltTension` | Belt slipping | None |
+| `beltSlipAlert` | Belt slipping | None |
 | `error` | OSSM error | Restart, which asks first |
 | the mode's `preflight` | Turn its knob to 0 | None: the controls open when it is there |
 | another mode | Another mode is on | Resume |
-| any other | Look at your OSSM | None |
+| any other, also the belt's test (`beltTension`) and the page after a slip in it (`menu.beltSlipped`) | Look at your OSSM | None |
 | `menu`, after a page of its own | OSSM is ready | Resume, or Start Homing |
 | the mode, started without the remote | OSSM is playing | Controls |
 
-- The first three pages for the person (`coolDown`, the belt, `error`) open at
-  once. Every other reason has to last 0.6 s, because the OSSM passes through
-  its menu on the way from one page to the next.
+- The pages for the person (`coolDown`, `beltSlipAlert`, `error`) open at once.
+  Every other reason has to last 0.6 s, because the OSSM passes through its menu
+  on the way from one page to the next.
 - Nothing starts by itself. Only the right button asks for the mode again, and
   the mode then starts at speed 0. Start Homing stands there when
   `motion.homed` does not say that the OSSM is homed.
