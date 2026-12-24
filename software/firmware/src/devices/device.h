@@ -169,7 +169,8 @@ class Device : public NimBLEClientCallbacks {
     static void serviceCurrent();
 
     // For work that needs the radio, such as a search for Wi-Fi: a device
-    // moves, or a connection to one is being made. Asked by the button task.
+    // moves, also by a hand at the device itself, or a connection to one is
+    // being made. Asked by the button task.
     static bool currentMoves();
     static bool isBeingConnected() { return runningConnectionTasks.load() > 0; }
 

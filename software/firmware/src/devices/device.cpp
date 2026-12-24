@@ -161,7 +161,8 @@ void Device::watchWaits() {
 
 bool Device::currentMoves() {
     Device *const current = device;
-    return current != nullptr && current->isConnected && !current->isStill();
+    return current != nullptr && current->isConnected &&
+           (!current->isStill() || movesByHand(current->waits.saying()));
 }
 
 bool Device::currentHomes() {

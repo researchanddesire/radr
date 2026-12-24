@@ -473,6 +473,20 @@ void test_the_remote_asks_about_the_home_only_in_the_menu() {
     }
 }
 
+// A search for Wi-Fi takes the radio away from Bluetooth, and Stop has to get
+// through while the OSSM may move.
+void test_the_radio_stays_with_an_ossm_that_may_move() {
+    for (const WaitReason reason : kAll) {
+        const bool rests =
+            reason == WaitReason::None || waitsInMenu(reason) ||
+            reason == WaitReason::TooHot || reason == WaitReason::BeltSlipped ||
+            reason == WaitReason::Error || reason == WaitReason::SpeedKnob ||
+            reason == WaitReason::Restarts;
+        TEST_ASSERT_EQUAL_MESSAGE(!rests, movesByHand(reason),
+                                  waitReasonName(reason));
+    }
+}
+
 void test_plays_is_past_the_preflight_page() {
     TEST_ASSERT_TRUE(plays("strokeEngine.idle", "strokeEngine"));
     TEST_ASSERT_TRUE(plays("strokeEngine.pattern", "warmUp"));
@@ -543,6 +557,7 @@ int main(int, char **) {
     RUN_TEST(test_a_press_wins_over_the_page);
     RUN_TEST(test_only_what_opens_a_page_opens_it);
     RUN_TEST(test_the_remote_asks_about_the_home_only_in_the_menu);
+    RUN_TEST(test_the_radio_stays_with_an_ossm_that_may_move);
     RUN_TEST(test_plays_is_past_the_preflight_page);
     RUN_TEST(test_the_state_is_read_from_the_status_notification);
     RUN_TEST(test_what_is_not_a_state_is_refused);
