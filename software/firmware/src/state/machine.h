@@ -333,7 +333,7 @@ struct ossm_remote_state {
             "streaming_stop"_s + event<middle_button_long_pressed>[!hasStopped && isConnected] / (stopStreaming, showStop(streamingStopPage, streamingUnhomedPage)),
             "streaming_stop"_s + event<left_button_pressed>[hasStopped] = "main_menu"_s,
             "streaming_stop"_s + event<main_menu_requested>[hasStopped] = "main_menu"_s,
-            "streaming_stop"_s + event<right_button_pressed>[hasStopped] / sendStreaming = "streaming_screen"_s,
+            "streaming_stop"_s + event<right_button_pressed>[hasStopped] / playAgain = "streaming_screen"_s,
             "streaming_stop"_s + event<right_button_pressed> / disconnect = "main_menu"_s,
             "streaming_stop"_s + event<disconnected_event>[!hasStopped] / (disconnect, drawPage(stopLostPage)),
             "streaming_stop"_s + event<disconnected_event> / disconnect = "main_menu"_s,

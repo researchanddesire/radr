@@ -244,8 +244,9 @@ class Device : public NimBLEClientCallbacks {
     // The page that says it opens. What plays next starts at speed 0, so the
     // remote's own copy goes there and its knobs too; nothing is sent.
     virtual void onWaits() {}
-    // The device homes before it plays again, or did not say that it does not.
-    virtual bool homesFirst() { return false; }
+    // The button on the page for `reason` makes the device home, or the device
+    // did not say that it does not. The page says so.
+    virtual bool homesFirst(WaitReason) { return false; }
     // Asks for the mode again, as its item in the main menu does.
     virtual void playAgain() {}
 

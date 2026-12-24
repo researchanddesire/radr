@@ -20,6 +20,7 @@
 #include "../../device.h"
 #include "force_gauge_logic.h"
 #include "ossm_command_logic.h"
+#include "ossm_follow.h"
 #include "ossm_link_pairing.h"
 #include "ossm_mode_follow_logic.h"
 #include "ossm_play_look.h"
@@ -311,17 +312,22 @@ class OSSM : public Device {
         const char *wanted = playedMode();
         std::string ossmState;
         const bool stateKnown = readOssmState(ossmState);
-        switch (ossm_mode_follow::connectAction(stateKnown, ossmState, wanted,
-                                                radBle->isAvailable())) {
-            case ossm_mode_follow::ConnectAction::None:
+        using ossm_mode_follow::ConnectAction;
+        // This also runs when the person goes back to play.
+        const ConnectAction action =
+            unlessItHomes(ossm_mode_follow::connectAction(
+                stateKnown, ossmState, wanted, radBle->isAvailable()));
+        switch (action) {
+            case ConnectAction::None:
+            case ConnectAction::AskPerson:
                 ESP_LOGW(TAG, "OSSM shows %s; not requesting %s now",
                          stateKnown ? ossmState.c_str() : "an unknown state",
                          wanted);
                 break;
-            case ossm_mode_follow::ConnectAction::PressOnce:
+            case ConnectAction::PressOnce:
                 askForMode(wanted);
                 break;
-            case ossm_mode_follow::ConnectAction::PressTwice:
+            case ConnectAction::PressTwice:
                 askForMode(wanted);
                 vTaskDelay(pdMS_TO_TICKS(250));
                 // TODO: A bug on AJ's dev unit requires two "go:strokeEngine"
@@ -353,7 +359,7 @@ class OSSM : public Device {
         // The request above is lost if the OSSM is homing, and starts a home
         // that ends in the OSSM menu if it is not homed yet; the follower asks
         // again once the OSSM is back in its menu.
-        followWantedMode(wanted);
+        followAfter(action, wanted);
 
         isConnected = true;
         isFirstConnect = false;
@@ -414,6 +420,7 @@ class OSSM : public Device {
     }
 
     void onMenuOpen() override {
+        homingOffered = false;
         radBle->setWantedMode(nullptr);
         // Not while the OSSM homes: see ossm_mode_follow::menuCommandNeeded.
         std::string ossmState;
@@ -458,7 +465,8 @@ class OSSM : public Device {
         showTextPage(stoppingPage);
         StopLink link{*this};
         const StopResult result = ossm_stop::stop(link);
-        radBle->endStop(result == StopResult::Unhomed);
+        homingOffered = result == StopResult::Unhomed;
+        radBle->endStop(homingOffered);
         ESP_LOGI(TAG, "Stop: %s", stopResultName(result));
         return result;
     }
@@ -804,11 +812,22 @@ class OSSM : public Device {
     WaitReason waitReason() override { return radBle->waitReason(); }
     void onWaits() override { startOver(); }
     // The buttons wait for its answer, so not for long.
-    bool homesFirst() override {
-        bool homed = false;
-        return !radBle->readHomed(homed, ossm_stop::kAnswerMs) || !homed;
+    bool homesFirst(WaitReason reason) override {
+        bool homed = !waitsInMenu(reason);
+        if (!homed) radBle->readHomed(homed, ossm_stop::kAnswerMs);
+        homingOffered = !homed;
+        return homingOffered;
     }
-    void playAgain() override { requestMode(currentMode()); }
+    void playAgain() override {
+        using ossm_mode_follow::ConnectAction;
+        const char *mode = currentMode();
+        const ConnectAction action = unlessItHomes(ConnectAction::PressOnce);
+        if (action == ConnectAction::PressOnce) {
+            requestMode(mode);
+        } else {
+            followAfter(action, mode);
+        }
+    }
 
     const char *getLeftEncoderParameterName() const override { return "Speed"; }
     int getLeftEncoderPercent() const override {
@@ -912,6 +931,34 @@ class OSSM : public Device {
         if (!isControlScreenOpen()) return;  // it is the place in a list
         hasRightEncoderChanged(true);
         syncRightEncoder();
+    }
+
+    // The page that is open has a button that says Start Homing.
+    bool homingOffered = false;
+
+    // An OSSM that has not homed would do so on a mode request. Only a button
+    // that says so sends it one; without it the OSSM is asked first
+    // (ossm_mode_follow::unlessItHomes).
+    ossm_mode_follow::ConnectAction unlessItHomes(
+        ossm_mode_follow::ConnectAction action) {
+        const bool offered = std::exchange(homingOffered, false);
+        if (offered || action == ossm_mode_follow::ConnectAction::None ||
+            !radBle->isAvailable()) {
+            return action;
+        }
+        return ossm_mode_follow::unlessItHomes(
+            action, radBle->askHomed(ossm_mode_follow::kPickStateReadMs));
+    }
+
+    // An OSSM that would home is left alone: the page that says why it does not
+    // play opens then, with Start Homing.
+    void followAfter(ossm_mode_follow::ConnectAction action,
+                     const char *mode) {
+        if (action == ossm_mode_follow::ConnectAction::AskPerson) {
+            radBle->setWantedMode(mode);
+        } else {
+            followWantedMode(mode);
+        }
     }
 
     void askForMode(const char *mode) {
@@ -1061,65 +1108,48 @@ class OSSM : public Device {
     // there: a shared_ptr left on the task's stack is never released and
     // leaked one OssmRadBle (about 600 B of internal RAM) per connection.
     static void modeFollowTask(void *param) {
-        followUntilDone(static_cast<std::shared_ptr<OssmRadBle> *>(param));
+        auto *holder = static_cast<std::shared_ptr<OssmRadBle> *>(param);
+        followUntilDone(std::move(*holder));
+        delete holder;
         exitPsramTask();
     }
 
-    static void followUntilDone(std::shared_ptr<OssmRadBle> *holder) {
-        using ossm_mode_follow::Step;
-        std::shared_ptr<OssmRadBle> client = *holder;
-        delete holder;
+    // The RAD BLE client, as the follower works with it (ossm_follow.h).
+    struct FollowLink {
+        const std::shared_ptr<OssmRadBle> client;
 
-        // Let the request that started this follower and the rest of the
-        // connection setup finish first.
-        vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kStartDelayMs));
-        uint32_t started = millis();
-        std::string mode;
-        int requests = 0;
-        int failedReads = 0;
-        bool waitedForHoming = false;
-        while (client->isAvailable() &&
-               millis() - started < ossm_mode_follow::kFollowMs) {
-            const std::string wanted = client->wantedMode();
-            if (wanted != mode) {
-                mode = wanted;
-                requests = 0;
-                started = millis();
-            }
-            std::string state;
-            if (!client->readStateName(state)) {
-                if (++failedReads >= 5) break;
-                vTaskDelay(pdMS_TO_TICKS(1000));
-                continue;
-            }
-            failedReads = 0;
-            const Step step = ossm_mode_follow::next(state, mode, requests);
-            if (step == Step::Ready || step == Step::GiveUp) {
-                // A mode picked just now found this follower running.
-                if (!client->endFollowOf(mode)) continue;
-                if (waitedForHoming || requests > 0)
-                    ESP_LOGI("OSSM_FOLLOW", "OSSM %s (wanted %s, %d requests)",
-                             state.c_str(), mode.empty() ? "none" : mode.c_str(),
-                             requests);
-                return;
-            }
-            if (step == Step::WaitForHoming) {
-                waitedForHoming = true;
-                vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kHomingPollMs));
-                continue;
-            }
-            // The RADR menu may have opened, or the OSSM been stopped, while
-            // the state was being read (both clear the wanted mode). A request
-            // sent now would start the mode, or a second home, behind them.
-            const std::string command = ossm_command::go(mode);
-            if (command.empty()) break;
-            if (!client->requestWanted(mode, command)) continue;
-            ESP_LOGI("OSSM_FOLLOW", "OSSM %s: asked for %s again", state.c_str(),
-                     mode.c_str());
-            ++requests;
-            vTaskDelay(pdMS_TO_TICKS(ossm_mode_follow::kRequestSettleMs));
+        uint32_t now() const { return millis(); }
+        void wait(uint32_t ms) const { vTaskDelay(pdMS_TO_TICKS(ms)); }
+        bool available() const { return client->isAvailable(); }
+        std::string wantedMode() const { return client->wantedMode(); }
+        bool readState(std::string &state) const {
+            return client->readStateName(state);
         }
-        client->endFollow();
+        ossm_mode_follow::Homed askHomed() const { return client->askHomed(); }
+        bool requestWanted(const std::string &mode,
+                           const std::string &command) const {
+            return client->requestWanted(mode, command);
+        }
+        bool endFollowOf(const std::string &mode) const {
+            return client->endFollowOf(mode);
+        }
+        void endFollow() const { client->endFollow(); }
+        void logRequest(const std::string &state,
+                        const std::string &mode) const {
+            ESP_LOGI("OSSM_FOLLOW", "OSSM %s: asked for %s again",
+                     state.c_str(), mode.c_str());
+        }
+        void logEnd(const std::string &state, const std::string &mode,
+                    int requests) const {
+            ESP_LOGI("OSSM_FOLLOW", "OSSM %s (wanted %s, %d requests)",
+                     state.c_str(), mode.empty() ? "none" : mode.c_str(),
+                     requests);
+        }
+    };
+
+    static void followUntilDone(std::shared_ptr<OssmRadBle> client) {
+        FollowLink link{std::move(client)};
+        ossm_follow::follow(link);
     }
 
     // Writes this remote's Wi-Fi name and password to the OSSM's pairing

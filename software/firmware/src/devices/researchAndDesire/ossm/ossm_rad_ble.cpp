@@ -219,9 +219,15 @@ bool OssmRadBle::readSpeed(float &percent, uint32_t timeoutMs) {
 }
 
 bool OssmRadBle::readHomed(bool &homed, uint32_t timeoutMs) {
-    const Reply reply =
-        request("sensor.read", "motion.homed", "", 0, timeoutMs);
-    return reply.ok && ossm_rad_ble::parseHomed(reply.resultJson, homed);
+    return ossm_rad_ble::saysHomed(askHomed(timeoutMs), homed);
+}
+
+ossm_mode_follow::Homed OssmRadBle::askHomed(uint32_t timeoutMs) {
+    const ossm_mode_follow::Homed said = ossm_rad_ble::homedFrom(
+        request("sensor.read", "motion.homed", "", 0, timeoutMs));
+    bool homed = false;
+    if (ossm_rad_ble::saysHomed(said, homed)) unhomed = !homed;
+    return said;
 }
 
 bool OssmRadBle::emergencyStop(uint32_t timeoutMs) {
