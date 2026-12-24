@@ -346,8 +346,7 @@ before:
 | Simple Penetration | 0 | 0 | 50 | 50 | 100 (off) |
 | Streaming | 0 | 50 | 50 | 50 | 100 (off) |
 
-The remote reads the state once, on connect, and sends a setting only when its
-knob turns. So it sets its copy to the same values whenever it asks for a mode
+The remote sends a setting only when its knob turns. So it sets its copy to the same values whenever it asks for a mode
 (`ossm_command::settingsOnEntry`, which mirrors the OSSM's reset functions in
 `software/firmware/src/ossm/state/actions.cpp`; keep the two in step). Nothing
 is sent for this, and the control screen is drawn afterwards from the copy.
@@ -383,6 +382,49 @@ setting then goes out again until it is taken, one every 40 ms and the speed
 first, with the value it has by then (`ossm_command::sendAgain`, called from
 `sendDue`; native test `test/test_ossm_speed`). Otherwise a pause could get
 lost there while the speeds sent before it still arrive.
+
+### When somebody else changes a setting
+
+A setting can also change at the OSSM itself or in an app. The remote's copy, its
+page and its knobs then go along, so the next click goes on from what the OSSM
+has. Before, one click after Depth was turned down from 80 to 20 at the OSSM
+sent 81 (rad-app#3825). Nothing is ever sent because of a report.
+
+The settings come with the OSSM's RAD BLE motion notification (characteristic
+`...3140...`), the force limit of an OSSM HAT with the status notification
+(`subscribeStatus`). The OSSM sends them when something changes, four times a
+second at most. The state characteristic (`...2000...`) is no help here: its
+notification names only the state. The callback on the BLE task only reads the
+numbers (`ossm_reports::readWhole`). The knobs take them on the tasks that read
+them, right before they do (`followRightKnob` in `pages/controller.cpp`,
+`followLeftKnob` in `services/leftEncoderMonitor.cpp`).
+
+`ossm_reports.h` decides whether a report counts (native test
+`test/test_ossm_reports`, against a simulated OSSM with slow, lost and mixed up
+reports):
+
+- **The remote's own echo.** After the knob went from 48 to 50 the OSSM still
+  reports 48 for a moment. The remote knows which values the setting went
+  through since the last answer. A report with one of them may be an old one and
+  does not count, until the OSSM has reported the value sent last. A value that
+  the setting did not go through can only come from somebody else. When the
+  answer is lost, or the knob turned round and so passed values twice, the
+  newest report counts 3.3 s after the last message: no older one can come in
+  after that.
+- **A hand on the knob.** A knob that moved in the last second stays where it
+  is, and what it sent last is what the OSSM gets.
+- **The speed.** The OSSM can hold it back, with its own knob or its force
+  limit. So a lower speed counts only once the OSSM has reported the speed that
+  the remote asked for. Otherwise every click would start from the held-back
+  speed and lower it once more. A higher one moves the knob and the page, never
+  the OSSM.
+- **Pause.** A paused remote stays paused at speed 0, whatever the OSSM reports
+  (`ossm_speed::follow`, native test `test/test_ossm_speed`).
+- **On the way into a mode** the OSSM sets its settings anew, and names the mode
+  a moment before that. So reports count only in a mode, 0.75 s after it began.
+
+An OSSM that does not send the motion notification, or leaves a setting out,
+changes nothing: the remote goes by its own copy then.
 
 ## RAD BLE Requests (Machine Settings)
 

@@ -25,6 +25,7 @@
 #include "ossm_mode_follow_logic.h"
 #include "ossm_play_look.h"
 #include "ossm_rad_ble.h"
+#include "ossm_reports.h"
 #include "ossm_screen_label_logic.h"
 #include "ossm_speed_logic.h"
 #include "ossm_state.h"
@@ -45,6 +46,9 @@
 // times a second while it changes. With an OSSM HAT it carries the live force
 // reading for the force gauge.
 #define OSSM_CHARACTERISTIC_UUID_STATUS "522b443a-4f53-534d-2010-420badbabe69"
+// RAD BLE motion notification, just as often: where the OSSM is, and its
+// settings.
+#define OSSM_CHARACTERISTIC_UUID_MOTION "522b443a-4f53-534d-3140-420badbabe69"
 #define OSSM_CHARACTERISTIC_UUID_PATTERNS "522b443a-4f53-534d-3000-420badbabe69"
 #define OSSM_CHARACTERISTIC_UUID_PATTERN_DESCRIPTION \
     "522b443a-4f53-534d-3010-420badbabe69"
@@ -609,6 +613,9 @@ class OSSM : public Device {
     // Helper functions.
     // False when Bluetooth refused it; sendDue sends it again then.
     bool sendSetting(ossm_command::Setting setting, int value) {
+        reports->use([=](ossm_reports::Reports &known, uint32_t now) {
+            known.onSent(setting, value, now);
+        });
         const bool sent = send("command", ossm_command::set(setting, value));
         if (!sent) refused.add(setting);
         return sent;
@@ -795,6 +802,25 @@ class OSSM : public Device {
         ossm_speed::turnKnob(link, value);
     }
 
+    std::optional<int> followLeftKnob() override {
+        using ossm_command::Setting;
+        if (hasLeftEncoderChanged(false) ||
+            leftEncoder.readEncoder() != getLeftEncoderPercent()) {
+            noteTurn(Setting::Speed);
+        }
+        int speed = 0;
+        if (!hasReported(Setting::Speed, speed)) return std::nullopt;
+        SpeedLink link{*this};
+        if (!ossm_speed::follow(link, speed)) return std::nullopt;
+        return getLeftEncoderPercent();
+    }
+
+    std::optional<int> followRightKnob() override {
+        RightKnobLink link{*this};
+        if (!ossm_reports::followRightKnob(link)) return std::nullopt;
+        return valueOf(link.focused());
+    }
+
     // The OSSM resets its settings when it enters the mode at the end of a
     // homing, so whatever the dials were turned to before counts for nothing.
     // The remote takes the entry settings as soon as it sees the homing, and
@@ -886,6 +912,7 @@ class OSSM : public Device {
             knobTo(0);
         }
         bool setSpeed(int speed) const { return ossm.setSpeed(speed); }
+        void copySpeed(int speed) const { ossm.settings.speed = speed; }
         void knobTo(int speed) const {
             hasLeftEncoderChanged(true);
             leftEncoder.setEncoderValue(speed);
@@ -893,6 +920,107 @@ class OSSM : public Device {
         void halt() const { ossm.halt(); }
         void resume() const { ossm.onResume(); }
     };
+
+    // The settings of the right knob, as the OSSM's reports change them
+    // (ossm_reports.h).
+    struct RightKnobLink {
+        OSSM &ossm;
+        ossm_command::Setting focused() const {
+            using ossm_command::Setting;
+            switch (ossm.focusedRightSetting()) {
+                case RightSetting::Depth:
+                    return Setting::Depth;
+                case RightSetting::Stroke:
+                    return Setting::Stroke;
+                case RightSetting::Sensation:
+                    return Setting::Sensation;
+                case RightSetting::Force:
+                    break;
+            }
+            return Setting::Force;
+        }
+        bool knobTurned() const {
+            return hasRightEncoderChanged(true) ||
+                   rightEncoder.readEncoder() != ossm.valueOf(focused());
+        }
+        void onTurned(ossm_command::Setting setting) const {
+            ossm.noteTurn(setting);
+        }
+        bool reported(ossm_command::Setting setting, int &value) const {
+            return ossm.hasReported(setting, value);
+        }
+        bool copy(ossm_command::Setting setting, int value) const {
+            return ossm.copyReported(setting, value);
+        }
+        void knobTo(int value) const {
+            hasRightEncoderChanged(true);
+            rightEncoder.setEncoderValue(value);
+        }
+    };
+
+    // The reports come in on the BLE task, and the knobs' tasks ask for them.
+    class SharedReports {
+      public:
+        // The time is taken under the lock, so it never runs backwards.
+        template <typename Step>
+        auto use(Step step) {
+            struct Hold {
+                portMUX_TYPE &lock;
+                explicit Hold(portMUX_TYPE &mux) : lock(mux) {
+                    portENTER_CRITICAL(&lock);
+                }
+                ~Hold() { portEXIT_CRITICAL(&lock); }
+            } hold(lock);
+            return step(reports, static_cast<uint32_t>(millis()));
+        }
+
+      private:
+        portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+        ossm_reports::Reports reports;
+    };
+    std::shared_ptr<SharedReports> reports = std::make_shared<SharedReports>();
+
+    void noteTurn(ossm_command::Setting setting) {
+        reports->use([=](ossm_reports::Reports &known, uint32_t now) {
+            known.onTurned(setting, now);
+        });
+    }
+
+    // The OSSM has another value than the remote shows. What Bluetooth refused
+    // goes out again first, and only an OSSM in a mode has settings to follow.
+    bool hasReported(ossm_command::Setting setting, int &value) {
+        const int shown = valueOf(setting);
+        return reports->use([&](ossm_reports::Reports &known, uint32_t now) {
+                   return known.take(setting, shown, now, value);
+               }) &&
+               !refused.waits(setting) && isInMode() && !isHoming();
+    }
+
+    // Takes a right-hand setting from the OSSM; nothing is sent.
+    bool copyReported(ossm_command::Setting setting, int value) {
+        using ossm_command::Setting;
+        switch (setting) {
+            case Setting::Stroke:
+                settings.stroke = value;
+                return true;
+            case Setting::Depth:
+                settings.depth = value;
+                return true;
+            case Setting::Sensation:
+                settings.sensation = value;
+                return true;
+            case Setting::Force:
+                settings.force = value;
+                return true;
+            case Setting::Pattern:
+                if (nameOfPattern(value) == nullptr) return false;
+                settings.pattern = static_cast<StrokePatterns>(value);
+                return true;
+            case Setting::Speed:
+                break;  // ossm_speed::follow
+        }
+        return false;
+    }
 
     std::atomic<uint32_t> knobRestsSince{0};
     ossm_command::Refused refused;
@@ -1216,8 +1344,9 @@ class OSSM : public Device {
     // before the gauge sends none, and the gauge then stays hidden; older
     // firmware has no status, and the remote then says nothing by itself.
     //
-    // The status characteristic is not in `characteristics`: it is looked up
-    // here, after all of those. NimBLE-Arduino 2.4.0 searches for a
+    // Neither characteristic is in `characteristics`: they are looked up
+    // here, after all of those, and each is subscribed before the next one is
+    // looked up. NimBLE-Arduino 2.4.0 searches for a
     // characteristic's subscription descriptor (CCCD) up to the handle of
     // the characteristic it discovered next, and `characteristics` is
     // discovered in hash order, not handle order. Discovered in the middle,
@@ -1227,52 +1356,85 @@ class OSSM : public Device {
     void subscribeStatus() {
         forceLoad->store(-1);
         if (connectionAborted() || pService == nullptr) return;
-        NimBLERemoteCharacteristic *status = pService->getCharacteristic(
-            NimBLEUUID(OSSM_CHARACTERISTIC_UUID_STATUS));
-        if (status == nullptr || !status->canNotify() || !status->canRead()) {
-            return;
-        }
-        // subscribe() is true even without a descriptor to write to.
-        if (status->getDescriptor(NimBLEUUID((uint16_t)0x2902)) == nullptr) {
-            ESP_LOGW(TAG, "The OSSM's status has no subscription");
-            return;
-        }
         std::shared_ptr<std::atomic<int>> reading = forceLoad;
         std::weak_ptr<OssmRadBle> weakRadBle = radBle;
-        // Runs on the BLE task for every notification: no allocation, no
-        // JSON document (force_gauge::readInt, ossm_wait::readState).
-        const bool subscribed = status->subscribe(
-            true, NotifyGate::wrap(
-                      notifyGate,
-                      [reading, weakRadBle](NimBLERemoteCharacteristic *,
-                                            uint8_t *data, size_t length,
-                                            bool) {
-                          const auto *json =
-                              reinterpret_cast<const char *>(data);
-                          if (auto client = weakRadBle.lock()) {
-                              client->onStatus(json, length);
-                          }
-                          int value = 0;
-                          if (force_gauge::readInt(json, length, "forceLoad",
-                                                   value)) {
-                              reading->store(force_gauge::clampPercent(value));
-                          }
-                      }));
-        if (!subscribed) {
-            ESP_LOGW(TAG, "Could not subscribe to the OSSM's status");
-            return;
-        }
+        std::shared_ptr<SharedReports> known = reports;
+        NimBLERemoteCharacteristic *status = subscribeTo(
+            OSSM_CHARACTERISTIC_UUID_STATUS,
+            [reading, weakRadBle, known](const char *json, size_t length) {
+                if (auto client = weakRadBle.lock()) {
+                    client->onStatus(json, length);
+                }
+                noteStatus(*known, json, length);
+                int value = 0;
+                if (force_gauge::readInt(json, length, "forceLoad", value)) {
+                    reading->store(force_gauge::clampPercent(value));
+                }
+            });
+        if (status == nullptr) return;
         // The OSSM notifies only when something changes. Read the value it
         // holds now, so its state is known and the gauge is there before the
         // OSSM next moves.
         const NimBLEAttValue held = status->readValue();
         const auto *json = reinterpret_cast<const char *>(held.data());
         radBle->onStatus(json, held.size(), true);
+        noteStatus(*reports, json, held.size(), true);
         int value = 0;
         if (force_gauge::readInt(json, held.size(), "forceLoad", value) &&
             forceLoad->load() < 0) {
             forceLoad->store(force_gauge::clampPercent(value));
         }
+
+        // The settings, for the knobs to go along with (ossm_reports.h). An
+        // OSSM without these reports leaves the knobs as they are.
+        subscribeTo(OSSM_CHARACTERISTIC_UUID_MOTION,
+                    [known](const char *json, size_t length) {
+                        const auto named = ossm_reports::inMotion(json, length);
+                        known->use([&](ossm_reports::Reports &reports,
+                                       uint32_t now) {
+                            reports.onSettings(named, now);
+                        });
+                    });
+    }
+
+    static void noteStatus(SharedReports &known, const char *json,
+                           size_t length, bool held = false) {
+        char state[ossm_wait::kStateSize];
+        const bool hasState = ossm_wait::readState(json, length, state);
+        const auto named = ossm_reports::inStatus(json, length);
+        known.use([&](ossm_reports::Reports &reports, uint32_t now) {
+            if (hasState) reports.onState(state, now, held);
+            reports.onSettings(named, now);
+        });
+    }
+
+    // Subscribes to a characteristic's notifications; null when the OSSM does
+    // not have it. `take` gets the text on the BLE task, for every
+    // notification: no allocation, no JSON document in it.
+    template <typename Take>
+    NimBLERemoteCharacteristic *subscribeTo(const char *uuid, Take take) {
+        NimBLERemoteCharacteristic *source =
+            pService->getCharacteristic(NimBLEUUID(uuid));
+        if (source == nullptr || !source->canNotify() || !source->canRead()) {
+            return nullptr;
+        }
+        // subscribe() is true even without a descriptor to write to.
+        if (source->getDescriptor(NimBLEUUID((uint16_t)0x2902)) == nullptr) {
+            ESP_LOGW(TAG, "No subscription for %s on this OSSM", uuid);
+            return nullptr;
+        }
+        const bool subscribed = source->subscribe(
+            true, NotifyGate::wrap(
+                      notifyGate,
+                      [take](NimBLERemoteCharacteristic *, uint8_t *data,
+                             size_t length, bool) {
+                          take(reinterpret_cast<const char *>(data), length);
+                      }));
+        if (!subscribed) {
+            ESP_LOGW(TAG, "Could not subscribe to %s", uuid);
+            return nullptr;
+        }
+        return source;
     }
 };
 

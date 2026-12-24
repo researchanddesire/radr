@@ -16,6 +16,7 @@
 //                            before paused() is
 //   void holdKnob()          the knob to 0, and its rest starts again
 //   bool setSpeed(int)       the remote's copy, and out to the OSSM
+//   void copySpeed(int)      only the remote's copy
 //   void knobTo(int)         puts the knob there; nothing goes out
 //   void halt()              copy, knob and OSSM to 0
 //   void resume()
@@ -51,6 +52,19 @@ bool setFromApp(Ossm &ossm, int speed) {
     if (speed <= 0 || !ossm.paused()) return sent;
     ossm.halt();
     return false;
+}
+
+// Somebody else set the speed, at the OSSM or in another app, and the OSSM says
+// so (ossm_reports.h). The copy and the knob go along, so that the next step
+// starts there. Nothing goes out for it. A paused remote stays at 0: false.
+template <typename Ossm>
+bool follow(Ossm &ossm, int speed) {
+    if (ossm.paused()) return false;
+    ossm.copySpeed(speed);
+    ossm.knobTo(speed);
+    // The pause's 0 may have been refused, and what goes out again is the copy.
+    if (ossm.paused()) ossm.halt();
+    return true;
 }
 
 }  // namespace ossm_speed

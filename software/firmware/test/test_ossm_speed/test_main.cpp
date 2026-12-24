@@ -15,6 +15,7 @@
 
 using ossm_command::Refused;
 using ossm_command::Setting;
+using ossm_speed::follow;
 using ossm_speed::kRestMs;
 using ossm_speed::setFromApp;
 using ossm_speed::turnKnob;
@@ -94,6 +95,10 @@ struct FakeOssm {
         step();
         if (!sent) refused.add(Setting::Speed);
         return sent;
+    }
+    void copySpeed(int percent) {
+        step();
+        copy = percent;
     }
     void knobTo(int percent) {
         step();
@@ -208,6 +213,18 @@ void test_a_pause_holds_against_an_app_at_the_same_moment() {
         for (uint32_t refusals = 0; refusals < kAllRefusals; ++refusals) {
             pauseHoldsInEveryOrder(40, refusals, [speed](FakeOssm &ossm) {
                 setFromApp(ossm, speed);
+            });
+        }
+    }
+}
+
+// Somebody turned the speed up at the OSSM, and the remote goes along with its
+// report (rad-app#3825).
+void test_a_pause_holds_against_a_report_at_the_same_moment() {
+    for (int speed : {90, 41, 1, 0}) {
+        for (uint32_t refusals = 0; refusals < kAllRefusals; ++refusals) {
+            pauseHoldsInEveryOrder(40, refusals, [speed](FakeOssm &ossm) {
+                follow(ossm, speed);
             });
         }
     }
@@ -365,6 +382,29 @@ void test_an_app_sets_the_speed_and_the_knob_goes_along() {
     TEST_ASSERT_FALSE(setFromApp(ossm, 45));
 }
 
+void test_a_report_moves_the_knob_and_sends_nothing() {
+    FakeOssm ossm(40);
+    for (int speed : {90, 12, 0, 1, 100}) {
+        ossm.speed = speed;
+        TEST_ASSERT_TRUE(follow(ossm, speed));
+        TEST_ASSERT_EQUAL(speed, ossm.copy);
+        TEST_ASSERT_EQUAL(speed, ossm.knob);
+        TEST_ASSERT_EQUAL(0, ossm.messages);
+    }
+}
+
+// Neither a speed that somebody else set nor the pause's own 0 ends it.
+void test_a_report_never_ends_a_pause() {
+    FakeOssm ossm(40);
+    ossm.pause();
+    for (int speed : {0, 40, 100}) {
+        ossm.now += 60000;
+        TEST_ASSERT_FALSE(follow(ossm, speed));
+        assertPaused(ossm, "a report");
+        TEST_ASSERT_EQUAL(1, ossm.messages);  // the pause's own
+    }
+}
+
 // millis() starts again at 0 after 49 days.
 void test_the_clock_may_start_again_during_a_pause() {
     FakeOssm ossm(40);
@@ -382,6 +422,7 @@ int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_a_pause_holds_against_a_turn_of_the_knob_at_the_same_moment);
     RUN_TEST(test_a_pause_holds_against_an_app_at_the_same_moment);
+    RUN_TEST(test_a_pause_holds_against_a_report_at_the_same_moment);
     RUN_TEST(test_a_pause_holds_against_a_speed_that_goes_out_again);
     RUN_TEST(test_the_hand_that_pauses_may_still_turn_the_knob);
     RUN_TEST(test_turning_the_knob_up_ends_a_pause);
@@ -393,6 +434,8 @@ int main(int, char **) {
     RUN_TEST(test_refused_settings_go_out_one_at_a_time_and_the_speed_first);
     RUN_TEST(test_an_app_never_ends_a_pause);
     RUN_TEST(test_an_app_sets_the_speed_and_the_knob_goes_along);
+    RUN_TEST(test_a_report_moves_the_knob_and_sends_nothing);
+    RUN_TEST(test_a_report_never_ends_a_pause);
     RUN_TEST(test_the_clock_may_start_again_during_a_pause);
     return UNITY_END();
 }

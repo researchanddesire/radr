@@ -112,6 +112,10 @@ class Refused {
 
     void add(Setting setting) { waits_[static_cast<int>(setting)] = true; }
 
+    bool waits(Setting setting) const {
+        return waits_[static_cast<int>(setting)];
+    }
+
     // The next one to send again, the speed first; one every kGapMs at most.
     bool take(uint32_t now, Setting &setting) {
         if (now - takenAt_ < kGapMs) return false;

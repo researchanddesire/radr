@@ -73,6 +73,7 @@ void drawControllerTask(void *pvParameters) {
         lastLeftShoulder = leftShoulder;
         lastRightShoulder = rightShoulder;
 
+        if (const auto put = shown->followRightKnob()) lastRightKnob = *put;
         const int rightKnob = rightEncoder.readEncoder();
         if (rightKnob != lastRightKnob) {
             setNotIdle("right_encoder");

@@ -32,6 +32,10 @@ void leftEncoderMonitorTask(void *pvParameters) {
     };
 
     while (isInDeviceStates() && !monitorExitRequested) {
+        if (device != nullptr) {
+            if (const auto put = device->followLeftKnob())
+                lastLeftEncoderValue = *put;
+        }
         int currentLeftEncoderValue = leftEncoder.readEncoder();
 
         if (currentLeftEncoderValue != lastLeftEncoderValue ||

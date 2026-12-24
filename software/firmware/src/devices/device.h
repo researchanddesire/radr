@@ -11,6 +11,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <structs/Menus.h>
 #include <unordered_map>
 #include <utility>
@@ -264,6 +265,13 @@ class Device : public NimBLEClientCallbacks {
     }
 
     virtual void onRightEncoderChange(int value) {}
+
+    // Somebody else changed a setting, at the device or in an app, and the
+    // device says so: the remote's copy and the knob go there, and nothing is
+    // sent. Each runs on the task that reads the knob, right before it does.
+    // Returns where the knob was put, if it was: that is no turn of the knob.
+    virtual std::optional<int> followLeftKnob() { return std::nullopt; }
+    virtual std::optional<int> followRightKnob() { return std::nullopt; }
 
     // The left knob: speed or strength. It drives the device on its own
     // screens and on the menus over them, from a task of its own
