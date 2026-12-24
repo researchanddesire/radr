@@ -6,17 +6,20 @@
 
 #include "devices/researchAndDesire/ossm/ossm_knob_limit.h"
 #include "devices/researchAndDesire/ossm/ossm_reports.h"
+#include "devices/researchAndDesire/ossm/ossm_wait.h"
 #include "ossm_command_logic.h"
 #include "ossm_speed_logic.h"
 
-// A remote and an OSSM with a slow link between them. The OSSM looks at its
-// settings every 250 ms and reports when something changed; while it moves,
-// something always has. The remote's side does what OSSM in ossm_device.hpp
-// does, through the same functions.
+// A remote and an OSSM with a slow link between them. As in the OSSM's
+// nimble.cpp and OSSM::stateChanged(), it looks at its state every 20 ms and
+// sends all of it when the state's name or a setting changed; that it moves is
+// no change. About once a second it sends its state's name alone. The remote's
+// side does what OSSM in ossm_device.hpp does, through the same functions.
 struct SimulatedPair {
     using Setting = ossm_command::Setting;
     static constexpr int kSettings = ossm_reports::kSettings;
-    static constexpr int kLookMs = 250;
+    static constexpr int kLookMs = 20;
+    static constexpr int kNameMs = 1000;
     static constexpr int kPassMs = 16;
 
     struct Message {
@@ -248,24 +251,30 @@ struct SimulatedPair {
 
     // --- The OSSM
 
-    std::string motion() {
-        std::string json = "{\"homed\":true,\"positionMm\":";
-        json += moves ? std::to_string(now % 1000) : "0";
+    // What a change is measured by, and what the notification starts with.
+    std::string settings() {
         const int speed = onOssm(Setting::Speed) * knobLimit / 100;
-        json += ",\"motorVoltage\":null,\"speed\":" + std::to_string(speed);
-        json += ",\"stroke\":" + std::to_string(onOssm(Setting::Stroke));
-        json += ",\"depth\":" + std::to_string(onOssm(Setting::Depth));
-        json += ",\"sensation\":" + std::to_string(onOssm(Setting::Sensation));
-        json += ",\"buffer\":100,\"pattern\":" +
-                std::to_string(onOssm(Setting::Pattern)) + "}";
-        return json;
+        return "\"state\":\"" + state + "\",\"speed\":" + std::to_string(speed) +
+               ",\"stroke\":" + std::to_string(onOssm(Setting::Stroke)) +
+               ",\"sensation\":" + std::to_string(onOssm(Setting::Sensation)) +
+               ",\"depth\":" + std::to_string(onOssm(Setting::Depth)) +
+               ",\"buffer\":100,\"pattern\":" +
+               std::to_string(onOssm(Setting::Pattern));
     }
     void look() {
-        const std::string json = motion();
-        if (json == lastReport) return;
-        lastReport = json;
+        const std::string held = settings();
+        if (held == lastReport) return;
+        lastReport = held;
         if (loses(reportNumber++)) return;
-        reports.push_back({now + delay(), json});
+        reports.push_back({now + delay(), wholeState()});
+    }
+    std::string wholeState() {
+        return "{\"timestamp\":" + std::to_string(now) + "," + settings() +
+               ",\"position\":" + (moves ? std::to_string(now % 1000) : "0") +
+               "}";
+    }
+    void nameState() {
+        reports.push_back({now + delay(), "{\"state\":\"" + state + "\"}"});
     }
 
     void run(int ms) {
@@ -277,6 +286,7 @@ struct SimulatedPair {
                 underway.erase(underway.begin());
             }
             if (static_cast<int>(now % kLookMs) == phase) look();
+            if (now % kNameMs == 0) nameState();
             while (!reports.empty() && reports.front().due <= now) {
                 const std::string json = reports.front().json;
                 reports.erase(reports.begin());
@@ -287,9 +297,11 @@ struct SimulatedPair {
         }
     }
     void receive(const std::string &json) {
-        known.onState(state.c_str(), now);
-        known.onSettings(ossm_reports::inMotion(json.data(), json.size()),
-                         now);
+        char name[ossm_wait::kStateSize];
+        if (ossm_wait::readState(json.data(), json.size(), name)) {
+            known.onState(name, now);
+        }
+        known.onSettings(ossm_reports::inState(json.data(), json.size()), now);
     }
 
     SimulatedPair() { known.onState(state.c_str(), now); }

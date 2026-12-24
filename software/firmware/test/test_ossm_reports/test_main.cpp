@@ -18,7 +18,7 @@
 // dial brought 81 back.
 
 using ossm_command::Setting;
-using ossm_reports::inMotion;
+using ossm_reports::inState;
 using ossm_reports::inPlay;
 using ossm_reports::inStatus;
 using ossm_reports::kHandMs;
@@ -164,7 +164,7 @@ void test_an_old_report_never_moves_the_dial() {
         {99, {1, -1, 1, -1}},
     };
     for (const bool moves : {false, true}) {
-        for (int phase = 0; phase < Pair::kLookMs; phase += 31) {
+        for (int phase = 0; phase < Pair::kLookMs; phase += 7) {
             for (const uint32_t delay : {1u, 15u, 120u, 400u, 900u, 1400u}) {
                 for (const Turn &turn : turns) {
                     Pair pair;
@@ -223,15 +223,18 @@ void test_a_link_that_stutters_never_moves_the_dial() {
 void test_a_lost_report_leaves_no_old_value() {
     for (int lost = 0; lost < 64; ++lost) {
         for (const uint32_t delay : {15u, 150u}) {
-            for (int phase = 0; phase < Pair::kLookMs; phase += 25) {
+            for (int phase = 0; phase < Pair::kLookMs; phase += 7) {
                 Pair pair;
                 pair.moves = lost % 3 == 0;
                 pair.phase = phase;
                 pair.settled(Setting::Depth, 80);
                 pair.delay = [delay] { return delay; };
+                // Of the first six and of the last six.
                 const int first = pair.reportNumber;
                 pair.loses = [first, lost](int number) {
-                    return number - first < 6 && (lost >> (number - first) & 1);
+                    const int step = number - first;
+                    return (step < 6 && (lost >> step & 1)) ||
+                           (step >= 8 && step < 14 && (lost >> (step - 8) & 1));
                 };
                 // Down to 10 in about half a second.
                 for (int step = 0; step < 14; ++step) {
@@ -248,17 +251,20 @@ void test_a_lost_report_leaves_no_old_value() {
     }
 }
 
-// The report with somebody else's value is lost. The next one brings it, and
-// one comes as soon as the OSSM moves.
+// The report with somebody else's value is lost. Each one names all settings, so
+// the next one brings it, whatever has changed. Until then it is as it was
+// before the remote listened.
 void test_a_lost_change_comes_with_the_next_report() {
     Pair pair;
-    pair.moves = true;
     pair.settled(Setting::Depth, 80);
     const int first = pair.reportNumber;
-    pair.loses = [first](int number) { return number - first < 3; };
+    pair.loses = [first](int number) { return number == first; };
     pair.elsewhere(Setting::Depth, 20);
-    pair.run(4 * Pair::kLookMs + 50);
-    assertEverywhere(pair, Setting::Depth, 20, "with the fourth report");
+    pair.run(kLaterMs);
+    TEST_ASSERT_EQUAL(80, pair.rightKnob);
+    pair.elsewhere(Setting::Sensation, 60);
+    pair.run(kSoonMs);
+    assertEverywhere(pair, Setting::Depth, 20, "with the next report");
 }
 
 // The OSSM has not reported since the remote connected. Its first report is one
@@ -365,6 +371,50 @@ void test_somebody_else_comes_right_after_the_dial() {
     }
 }
 
+// The same for the speed, on a remote dial that turned round: the OSSM reports
+// the speed it was sent only once, and nothing after it says so again.
+void test_a_lower_speed_after_the_dial_turned_round() {
+    for (const int wait : {100, 700, 2000, 10000}) {
+        for (const int elsewhere : {20, 55}) {
+            Pair pair;
+            pair.settled(Setting::Speed, 40);
+            pair.delay = [] { return 60u; };  // it turns before a report comes
+            for (const int step : {20, -10}) {
+                pair.clickLeft(step);
+                pair.run(32);
+            }
+            pair.run(wait);
+            pair.elsewhere(Setting::Speed, elsewhere);
+            pair.run(kLaterMs);
+            // One that the dial had passed: see the next test.
+            const bool unclear = wait == 100 && elsewhere == 55;
+            TEST_ASSERT_EQUAL(unclear ? 50 : elsewhere, pair.leftKnob);
+        }
+    }
+}
+
+// After a dial that turned round before any report came, somebody sets a value
+// that the dial had passed. Within a moment the remote cannot tell the two
+// apart, so it keeps its own until the OSSM reports again, whatever changed.
+void test_a_value_the_dial_had_passed() {
+    for (const int wait : {100, 700}) {
+        Pair pair;
+        pair.settled(Setting::Depth, 40);
+        pair.delay = [] { return 60u; };
+        for (const int step : {45, -5}) {
+            pair.clickRight(step);
+            pair.run(32);
+        }
+        pair.run(wait);
+        pair.elsewhere(Setting::Depth, 60);
+        pair.run(kLaterMs);
+        TEST_ASSERT_EQUAL(wait == 100 ? 80 : 60, pair.rightKnob);
+        pair.elsewhere(Setting::Sensation, 60);
+        pair.run(200);
+        assertEverywhere(pair, Setting::Depth, 60, "with the next report");
+    }
+}
+
 // Two hands, at random. When both have let go, the remote shows what the OSSM
 // has, and nothing went out that the hand on the remote did not send.
 void test_two_hands_end_at_the_same_value() {
@@ -457,14 +507,19 @@ void test_a_speed_the_ossm_holds_back_stays_as_asked() {
 
 // It is held back at the same moment as it is turned up.
 void test_a_speed_held_back_at_once_stays_as_asked() {
-    Pair pair;
-    pair.moves = true;
-    pair.clickLeft(30);
-    pair.run(kLaterMs);
-    pair.clickLeft(30);
-    pair.knobLimit = 10;
-    pair.run(4 * kLaterMs);
-    TEST_ASSERT_EQUAL(60, pair.leftKnob);
+    for (const bool tells : {true, false}) {
+        Pair pair;
+        pair.tellsLimit = tells;
+        pair.clickLeft(30);
+        pair.run(kLaterMs);
+        // The OSSM has said more than once that it plays at 30, not at 60.
+        pair.elsewhere(Setting::Sensation, 60);
+        pair.run(kLaterMs);
+        pair.clickLeft(30);
+        pair.knobLimit = 10;
+        pair.run(4 * kLaterMs);
+        TEST_ASSERT_EQUAL(60, pair.leftKnob);
+    }
 }
 
 // Somebody turns the OSSM's knob down after the OSSM played at the asked speed.
@@ -725,7 +780,7 @@ void test_the_settings_from_before_a_mode_do_not_come_back() {
             pair.run(kLaterMs);
             // The remote asks for the mode, and takes its entry settings.
             pair.state = way;
-            pair.receive(pair.motion());
+            pair.receive(pair.wholeState());
             pair.run(1000);
             pair.remote(Setting::Depth) = pair.rightKnob = 10;
             pair.lastRightKnob = 10;
@@ -737,7 +792,7 @@ void test_the_settings_from_before_a_mode_do_not_come_back() {
 
             pair.state = "strokeEngine.idle";
             pair.moves = true;
-            pair.receive(pair.motion());  // still the old ones
+            pair.receive(pair.wholeState());  // still the old ones
             for (int ms = 0; ms < late; ms += 10) {
                 pair.run(10);
                 TEST_ASSERT_EQUAL(10, pair.rightKnob);
@@ -760,11 +815,9 @@ void test_the_last_mode_leaves_nothing_behind() {
     Pair pair;
     pair.settled(Setting::Depth, 90);
     pair.phase = -1;
-    pair.state = "menu.idle";
-    pair.receive("{}");
+    pair.receive("{\"state\":\"menu.idle\"}");
     pair.remote(Setting::Depth) = pair.rightKnob = pair.lastRightKnob = 10;
-    pair.state = "strokeEngine.idle";
-    pair.receive("{}");
+    pair.receive("{\"state\":\"strokeEngine.idle\"}");
     pair.run(kLaterMs);
     TEST_ASSERT_EQUAL(10, pair.rightKnob);
 }
@@ -775,7 +828,7 @@ void test_a_held_state_does_not_overrule_a_newer_one() {
     reports.onState("strokeEngine.idle", 1000);
     reports.onState("menu.idle", 1001, true);
     const std::string json = "{\"depth\":20}";
-    reports.onSettings(inMotion(json.data(), json.size()), 1100);
+    reports.onSettings(inState(json.data(), json.size()), 1100);
     int value = 0;
     TEST_ASSERT_TRUE(reports.take(Setting::Depth, 80, 2000, value));
     TEST_ASSERT_EQUAL(20, value);
@@ -822,45 +875,55 @@ void test_a_refused_setting_goes_out_as_the_hand_left_it() {
 
 // --- What the OSSM sends -----------------------------------------------------
 
-// The start of a motion notification, as staging and the released 1.0.81 build
-// it (rad_ble.cpp of the OSSM).
-const std::string kMotion =
-    "{\"homed\":true,\"positionMm\":-12.34,\"extensionMm\":43.2,"
-    "\"travelMm\":180.5,\"positionSource\":\"stepper\",\"hat\":false,"
-    "\"motorCurrentAmps\":null,\"motorVoltage\":23.9,\"speed\":12.5,"
-    "\"stroke\":37.4,\"depth\":20,\"sensation\":100,\"buffer\":100,"
-    "\"pattern\":3,\"targetPosition\":50,\"targetTimeMs\":100}";
+// The state notification, as staging and the released 1.0.81 build it
+// (state_json.hpp of the OSSM), with an OSSM HAT.
+const std::string kState =
+    "{\"timestamp\":4294967295,\"state\":\"strokeEngine.pattern\","
+    "\"speed\":12,\"stroke\":37,\"sensation\":100,\"depth\":20,"
+    "\"buffer\":100,\"pattern\":3,\"position\":-12.34,"
+    "\"sessionId\":\"01234567-89ab-cdef-0123-456789abcdef\","
+    "\"firmwareProvenanceId\":\"0123456789abcdef0123456789abcdef\","
+    "\"hat\":true,\"force\":70}";
 
-void test_the_settings_of_a_motion_notification() {
-    const Named named = inMotion(kMotion.data(), kMotion.size());
-    const int expected[] = {13, 37, 20, 100, 3};
+void test_the_settings_of_a_state_notification() {
+    const Named named = inState(kState.data(), kState.size());
+    const int expected[] = {12, 37, 20, 100, 3};
     for (int i = 0; i < 5; ++i) {
         TEST_ASSERT_TRUE(named.has[i]);
         TEST_ASSERT_EQUAL(expected[i], named.value[i]);
-        TEST_ASSERT_EQUAL(
-            i == 4 ? expected[i]
-                   : ossm_command::wholePercent(
-                         i == 0 ? 12.5f : i == 1 ? 37.4f : expected[i]),
-            named.value[i]);
     }
     TEST_ASSERT_FALSE(named.has[static_cast<int>(Setting::Force)]);
+    char state[ossm_wait::kStateSize];
+    TEST_ASSERT_TRUE(ossm_wait::readState(kState.data(), kState.size(), state));
+    TEST_ASSERT_TRUE(inPlay(state));
+}
+
+// Older firmware may name a part of a percent.
+void test_a_part_of_a_percent_is_rounded_as_everywhere() {
+    for (const float value : {0.4f, 0.5f, 12.5f, 37.4f, 99.5f, 100.0f}) {
+        char json[32];
+        const int length = snprintf(json, sizeof(json), "{\"depth\":%.2f}", value);
+        int read = -1;
+        TEST_ASSERT_TRUE(readWhole(json, length, "depth", read));
+        TEST_ASSERT_EQUAL(ossm_command::wholePercent(value), read);
+    }
 }
 
 // A notification ends where the link's packet does. What is cut off inside a
 // number does not count: 100 must not read as 10.
 void test_a_notification_cut_off_anywhere() {
-    const Named whole = inMotion(kMotion.data(), kMotion.size());
-    for (size_t length = 0; length <= kMotion.size(); ++length) {
-        const Named named = inMotion(kMotion.data(), length);
+    const Named whole = inState(kState.data(), kState.size());
+    for (size_t length = 0; length <= kState.size(); ++length) {
+        const Named named = inState(kState.data(), length);
         for (int i = 0; i < Pair::kSettings; ++i) {
             if (named.has[i])
                 TEST_ASSERT_EQUAL(whole.value[i], named.value[i]);
         }
     }
     // The smallest packet that the link may have after connecting: 247 bytes,
-    // three of them for Bluetooth. Depth is in it.
-    TEST_ASSERT_TRUE(inMotion(kMotion.data(), 244)
-                         .has[static_cast<int>(Setting::Depth)]);
+    // three of them for Bluetooth. All the settings are in it.
+    const Named least = inState(kState.data(), 244);
+    for (int i = 0; i < 5; ++i) TEST_ASSERT_TRUE(least.has[i]);
 }
 
 void test_a_field_that_is_missing_or_makes_no_sense() {
@@ -872,7 +935,7 @@ void test_a_field_that_is_missing_or_makes_no_sense() {
           "{\"state\":\"strokeEngine.idle\"}"}) {
         const std::string json = text;
         TEST_ASSERT_FALSE_MESSAGE(
-            inMotion(json.data(), json.size())
+            inState(json.data(), json.size())
                 .has[static_cast<int>(Setting::Depth)],
             text);
     }
@@ -957,6 +1020,14 @@ void test_the_remote_does_the_same() {
     assertInOrder(ossm, {"followLeftKnob() override", "ossm_knob_limit::lets(",
                          "knobLimits = knobWatch.holds()", "!goesAlong",
                          "ossm_speed::follow("});
+    // The settings come from the characteristic that the OSSM has, and the
+    // remote's own read of it keeps clear of the notifications.
+    assertInOrder(ossm, {"void subscribeStatus()", "subscribeSettings();",
+                         "void subscribeSettings()",
+                         "subscribeTo(OSSM_CHARACTERISTIC_UUID_STATE",
+                         "ossm_reports::inState("});
+    assertInOrder("devices/device.cpp",
+                  {"std::string Device::readString(", "readRemoteValue(*pChr)"});
     // The task that reads the knob waits for no answer.
     assertInOrder(ossm, {"void askKnobLimit()", "radBle->isAvailable()",
                          "createPsramTask(knobQuestionTask"});
@@ -981,6 +1052,8 @@ int main(int, char **) {
     RUN_TEST(test_the_dial_is_not_pulled_away_under_the_fingers);
     RUN_TEST(test_a_part_of_a_click_counts_as_a_hand);
     RUN_TEST(test_somebody_else_comes_right_after_the_dial);
+    RUN_TEST(test_a_lower_speed_after_the_dial_turned_round);
+    RUN_TEST(test_a_value_the_dial_had_passed);
     RUN_TEST(test_two_hands_end_at_the_same_value);
     RUN_TEST(test_a_report_never_sends_anything);
     RUN_TEST(test_a_report_of_0_or_100_sends_nothing);
@@ -1003,7 +1076,8 @@ int main(int, char **) {
     RUN_TEST(test_a_held_state_does_not_overrule_a_newer_one);
     RUN_TEST(test_only_a_mode_past_its_first_page_counts);
     RUN_TEST(test_a_refused_setting_goes_out_as_the_hand_left_it);
-    RUN_TEST(test_the_settings_of_a_motion_notification);
+    RUN_TEST(test_the_settings_of_a_state_notification);
+    RUN_TEST(test_a_part_of_a_percent_is_rounded_as_everywhere);
     RUN_TEST(test_a_notification_cut_off_anywhere);
     RUN_TEST(test_a_field_that_is_missing_or_makes_no_sense);
     RUN_TEST(test_an_ossm_that_reports_no_settings_changes_nothing);

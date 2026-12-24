@@ -17,6 +17,7 @@
 #include <services/leftEncoderMonitor.h>
 #include <structs/SettingPercents.h>
 
+#include "../../bleRead.h"
 #include "../../device.h"
 #include "force_gauge_logic.h"
 #include "ossm_command_logic.h"
@@ -47,9 +48,6 @@
 // times a second while it changes. With an OSSM HAT it carries the live force
 // reading for the force gauge.
 #define OSSM_CHARACTERISTIC_UUID_STATUS "522b443a-4f53-534d-2010-420badbabe69"
-// RAD BLE motion notification, just as often: where the OSSM is, and its
-// settings.
-#define OSSM_CHARACTERISTIC_UUID_MOTION "522b443a-4f53-534d-3140-420badbabe69"
 #define OSSM_CHARACTERISTIC_UUID_PATTERNS "522b443a-4f53-534d-3000-420badbabe69"
 #define OSSM_CHARACTERISTIC_UUID_PATTERN_DESCRIPTION \
     "522b443a-4f53-534d-3010-420badbabe69"
@@ -1417,16 +1415,6 @@ class OSSM : public Device {
     // HAT they carry the live force reading ("forceLoad"). OSSM firmware from
     // before the gauge sends none, and the gauge then stays hidden; older
     // firmware has no status, and the remote then says nothing by itself.
-    //
-    // Neither characteristic is in `characteristics`: they are looked up
-    // here, after all of those, and each is subscribed before the next one is
-    // looked up. NimBLE-Arduino 2.4.0 searches for a
-    // characteristic's subscription descriptor (CCCD) up to the handle of
-    // the characteristic it discovered next, and `characteristics` is
-    // discovered in hash order, not handle order. Discovered in the middle,
-    // the search can end before it starts, and subscribe() then reports
-    // success without subscribing. Discovered last, the search runs to the
-    // end of the service.
     void subscribeStatus() {
         forceLoad->store(-1);
         if (connectionAborted() || pService == nullptr) return;
@@ -1439,45 +1427,54 @@ class OSSM : public Device {
                 if (auto client = weakRadBle.lock()) {
                     client->onStatus(json, length);
                 }
-                noteStatus(*known, json, length);
+                noteSettings(*known, ossm_reports::inStatus(json, length));
                 int value = 0;
                 if (force_gauge::readInt(json, length, "forceLoad", value)) {
                     reading->store(force_gauge::clampPercent(value));
                 }
             });
+        subscribeSettings();
         if (status == nullptr) return;
         // The OSSM notifies only when something changes. Read the value it
         // holds now, so its state is known and the gauge is there before the
         // OSSM next moves.
-        const NimBLEAttValue held = status->readValue();
-        const auto *json = reinterpret_cast<const char *>(held.data());
-        radBle->onStatus(json, held.size(), true);
-        noteStatus(*reports, json, held.size(), true);
+        const std::string held = readRemoteValue(*status);
+        radBle->onStatus(held.data(), held.size(), true);
+        noteState(*reports, held.data(), held.size(), true);
+        noteSettings(*reports, ossm_reports::inStatus(held.data(), held.size()));
         int value = 0;
-        if (force_gauge::readInt(json, held.size(), "forceLoad", value) &&
+        if (force_gauge::readInt(held.data(), held.size(), "forceLoad", value) &&
             forceLoad->load() < 0) {
             forceLoad->store(force_gauge::clampPercent(value));
         }
+    }
 
-        // The settings, for the knobs to go along with (ossm_reports.h). An
-        // OSSM without these reports leaves the knobs as they are.
-        subscribeTo(OSSM_CHARACTERISTIC_UUID_MOTION,
+    // The state notification: the whole state with every setting when one of
+    // them changed, and about once a second only the state's name. The knobs go
+    // along with it (ossm_reports.h). At the smallest MTU nothing whole arrives,
+    // and the knobs stay as they are.
+    void subscribeSettings() {
+        std::shared_ptr<SharedOssmReports> known = reports;
+        subscribeTo(OSSM_CHARACTERISTIC_UUID_STATE,
                     [known](const char *json, size_t length) {
-                        const auto named = ossm_reports::inMotion(json, length);
-                        known->use([&](ossm_reports::Reports &reports,
-                                       uint32_t now) {
-                            reports.onSettings(named, now);
-                        });
+                        noteState(*known, json, length);
+                        noteSettings(*known,
+                                     ossm_reports::inState(json, length));
                     });
     }
 
-    static void noteStatus(SharedOssmReports &known, const char *json,
-                           size_t length, bool held = false) {
+    static void noteState(SharedOssmReports &known, const char *json,
+                          size_t length, bool held = false) {
         char state[ossm_wait::kStateSize];
-        const bool hasState = ossm_wait::readState(json, length, state);
-        const auto named = ossm_reports::inStatus(json, length);
+        if (!ossm_wait::readState(json, length, state)) return;
         known.use([&](ossm_reports::Reports &reports, uint32_t now) {
-            if (hasState) reports.onState(state, now, held);
+            reports.onState(state, now, held);
+        });
+    }
+
+    static void noteSettings(SharedOssmReports &known,
+                             const ossm_reports::Named &named) {
+        known.use([&](ossm_reports::Reports &reports, uint32_t now) {
             reports.onSettings(named, now);
         });
     }

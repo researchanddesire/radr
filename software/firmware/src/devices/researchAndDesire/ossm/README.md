@@ -390,14 +390,24 @@ page and its knobs then go along, so the next click goes on from what the OSSM
 has. Before, one click after Depth was turned down from 80 to 20 at the OSSM
 sent 81 (rad-app#3825). Nothing is ever sent because of a report.
 
-The settings come with the OSSM's RAD BLE motion notification (characteristic
-`...3140...`), the force limit of an OSSM HAT with the status notification
-(`subscribeStatus`). The OSSM sends them when something changes, four times a
-second at most. The state characteristic (`...2000...`) is no help here: its
-notification names only the state. The callback on the BLE task only reads the
+The settings come with the notification of the OSSM's state characteristic
+(`...2000...`, `subscribeSettings`), the force limit of an OSSM HAT with the
+status notification (`subscribeStatus`). The OSSM sends its whole state within
+about 20 ms of a change to its state or a setting, and nothing while it only
+moves. In between, about once a second, it sends the state's name alone. A
+notification ends where the link's packet does; at the 247 bytes that the remote
+asks for, all the settings are in it. The callback on the BLE task only reads the
 numbers (`ossm_reports::readWhole`). The knobs take them on the tasks that read
 them, right before they do (`followRightKnob` in `pages/controller.cpp`,
 `followLeftKnob` in `services/leftEncoderMonitor.cpp`).
+
+The remote also reads this characteristic (`Device::readString`), and it does so
+with `readRemoteValue` (`src/devices/bleRead.h`). NimBLE's own `readValue` stores
+the value in the same place as the BLE task stores each notification, with
+nothing that keeps the two apart.
+
+Don't take the settings from the motion characteristic (`...3140...`): the OSSM
+builds without it.
 
 `ossm_reports.h` decides whether a report counts (native test
 `test/test_ossm_reports`, against a simulated OSSM with slow, lost and mixed up
@@ -407,10 +417,14 @@ reports):
   reports 48 for a moment. The remote knows which values the setting went
   through since the last answer. A report with one of them may be an old one and
   does not count, until the OSSM has reported the value sent last. A value that
-  the setting did not go through can only come from somebody else. When the
-  answer is lost, or the knob turned round and so passed values twice, the
-  newest report counts 3.3 s after the last message: no older one can come in
-  after that.
+  the setting did not go through can only come from somebody else.
+- **No answer.** A message that changes nothing is not answered, and a knob that
+  turned round passed values twice. So 3.3 s after the last message, when no
+  older report can come in any more, the last one counts: if it has the value
+  that was sent, or if it came 0.6 s after the message or later. One from right
+  after the message may name a value the knob passed. The knob then stays where
+  it is until the OSSM reports again. Each report names all the settings, so any
+  change brings it.
 - **A hand on the knob.** A knob that moved in the last second stays where it
   is, and what it sent last is what the OSSM gets.
 - **The speed.** The OSSM can hold it back, with its own knob or its force
@@ -423,8 +437,9 @@ reports):
 - **On the way into a mode** the OSSM sets its settings anew, and names the mode
   a moment before that. So reports count only in a mode, 0.75 s after it began.
 
-An OSSM that does not send the motion notification, or leaves a setting out,
-changes nothing: the remote goes by its own copy then.
+An OSSM that does not send its settings, or leaves one out, changes nothing: the
+remote goes by its own copy then. The same goes for a report that gets lost, until
+the next one.
 
 ### When the OSSM's own knob limits the speed
 

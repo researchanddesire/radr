@@ -4,6 +4,7 @@
 
 #include <services/buzzer.h>
 
+#include "bleRead.h"
 #include "linkEnd.h"
 #include "pages/genericPages.h"
 #include "pages/menus.h"
@@ -554,7 +555,7 @@ std::string Device::readString(const std::string &characteristicName) {
 
     ESP_LOGD(TAG, "Reading value from characteristic '%s' on device '%s'",
              characteristicName.c_str(), getName());
-    NimBLEAttValue rawValue = pChr->readValue();
+    const std::string rawValue = readRemoteValue(*pChr);
 
     ESP_LOGI(TAG, "Read value from characteristic '%s' on device '%s': %s",
              characteristicName.c_str(), getName(), rawValue.c_str());

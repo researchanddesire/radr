@@ -16,9 +16,9 @@
 // the copy. Nothing here sends anything.
 //
 // Three things can speak against a report:
-//  - It may be older than what the remote has just sent. The OSSM reports a few
-//    times a second, so for a moment it still names the old value, or one the
-//    dial passed on its way.
+//  - It may be older than what the remote has just sent: the old value, or one
+//    the dial passed on its way. The OSSM reports a change within a moment, but
+//    nothing when a message changes nothing, so an answer may never come.
 //  - Somebody turns the dial at this moment. The hand has the last word.
 //  - The OSSM is on its way into a mode, where it sets its settings anew.
 //
@@ -32,16 +32,15 @@ constexpr int kSettings = static_cast<int>(Setting::Force) + 1;
 
 // The dial rests this long before a report moves it.
 constexpr uint32_t kHandMs = 1000;
-// By then the OSSM has reported once more since it got the last message: it
-// looks every 250 ms.
+// A report from before the last message has come in by then, unless the link
+// stutters.
 constexpr uint32_t kReportMs = 600;
 // A link that holds a message back for longer than 1.5 s is lost
-// (Device::supervisionTimeout). That long for the message, the OSSM's next look
-// and that long again for its report: nothing from before the last message
+// (Device::supervisionTimeout). That long for the message, a moment for the
+// OSSM and that long again for its report: nothing from before the last message
 // comes in after this.
 constexpr uint32_t kAnswerMs = 3300;
 // The OSSM names its new mode a moment before it has set the settings for it.
-// Three of its looks.
 constexpr uint32_t kEntryMs = 750;
 
 /// Reads the number behind `key` in a flat JSON object as a whole percent, as
@@ -93,8 +92,9 @@ struct Named {
     }
 };
 
-/// The OSSM's motion notification names them all but the force limit.
-inline Named inMotion(const char *json, size_t length) {
+/// The OSSM's state notification names them all when one of them changed. (The
+/// force limit of an OSSM HAT stands at its end, where the MTU may cut it off.)
+inline Named inState(const char *json, size_t length) {
     Named named;
     named.read(json, length, "speed", Setting::Speed);
     named.read(json, length, "stroke", Setting::Stroke);
@@ -196,9 +196,8 @@ class Reports {
 
   private:
     // The speed is what somebody asked for: the OSSM may stay below it, while
-    // its own knob or its force limit holds it back. So a report counts only
-    // once the OSSM has reported the speed that the remote sent, or a higher
-    // one that the remote never sent.
+    // its own knob or its force limit holds it back. So a lower one counts only
+    // once the OSSM has reported the speed that the remote sent.
     static bool asked(int setting) {
         return setting == static_cast<int>(Setting::Speed);
     }
@@ -212,6 +211,7 @@ class Reports {
         int sent = -1;
         uint32_t sentAt = 0;
         bool answered = false;  // a report came kReportMs after it, or later
+        bool confirmed = false;  // a report before the last one had that value
         // The values that a report from before can have: from the first one to
         // the last, wherever the dial went between them.
         int low = 0;
@@ -247,24 +247,32 @@ class Reports {
             sent = value;
             sentAt = now;
             answered = false;
+            confirmed = false;
             waits = true;
         }
 
         void report(int value, uint32_t now, bool asked) {
             settle(now, asked);
+            if (reported == sent) confirmed = true;
             reported = value;
             if (!waits) return;
             answered = now - sentAt >= kReportMs;
             const bool agrees = value == sent && !turnedRound;
-            const bool fromElsewhere = value > high || (value < low && !asked);
+            const bool fromElsewhere =
+                value > high || (value < low && (!asked || confirmed));
             if (agrees || fromElsewhere) waits = false;
         }
 
-        // The last report is the answer, whatever it says, once none from
-        // before the message can follow it.
+        // Once no report from before the message can follow, the last one is
+        // the answer. With the value that was sent it always is. With another
+        // one only when it came well after the message: one from right after
+        // it may name a value the dial passed, and the next may be lost. The
+        // dial then stays where it is until the OSSM reports again.
         void settle(uint32_t now, bool asked) {
-            if (!waits || !answered || now - sentAt < kAnswerMs) return;
-            if (reported == sent || !asked) waits = false;
+            if (!waits || now - sentAt < kAnswerMs) return;
+            if (reported == sent || (answered && (!asked || confirmed))) {
+                waits = false;
+            }
         }
     };
 
