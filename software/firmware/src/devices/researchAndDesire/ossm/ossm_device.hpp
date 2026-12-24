@@ -53,6 +53,27 @@
 #define OSSM_CHARACTERISTIC_UUID_PATTERN_DESCRIPTION \
     "522b443a-4f53-534d-3010-420badbabe69"
 
+// The reports come in on the BLE task, and the knobs' tasks ask for them.
+class SharedOssmReports {
+  public:
+    // The time is taken under the lock, so it never runs backwards.
+    template <typename Step>
+    auto use(Step step) {
+        struct Hold {
+            portMUX_TYPE &lock;
+            explicit Hold(portMUX_TYPE &mux) : lock(mux) {
+                portENTER_CRITICAL(&lock);
+            }
+            ~Hold() { portEXIT_CRITICAL(&lock); }
+        } hold(lock);
+        return step(reports, static_cast<uint32_t>(millis()));
+    }
+
+  private:
+    portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+    ossm_reports::Reports reports;
+};
+
 class OSSM : public Device {
   public:
     SettingPercents settings;
@@ -958,27 +979,8 @@ class OSSM : public Device {
         }
     };
 
-    // The reports come in on the BLE task, and the knobs' tasks ask for them.
-    class SharedReports {
-      public:
-        // The time is taken under the lock, so it never runs backwards.
-        template <typename Step>
-        auto use(Step step) {
-            struct Hold {
-                portMUX_TYPE &lock;
-                explicit Hold(portMUX_TYPE &mux) : lock(mux) {
-                    portENTER_CRITICAL(&lock);
-                }
-                ~Hold() { portEXIT_CRITICAL(&lock); }
-            } hold(lock);
-            return step(reports, static_cast<uint32_t>(millis()));
-        }
-
-      private:
-        portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
-        ossm_reports::Reports reports;
-    };
-    std::shared_ptr<SharedReports> reports = std::make_shared<SharedReports>();
+    std::shared_ptr<SharedOssmReports> reports =
+        std::make_shared<SharedOssmReports>();
 
     void noteTurn(ossm_command::Setting setting) {
         reports->use([=](ossm_reports::Reports &known, uint32_t now) {
@@ -1358,7 +1360,7 @@ class OSSM : public Device {
         if (connectionAborted() || pService == nullptr) return;
         std::shared_ptr<std::atomic<int>> reading = forceLoad;
         std::weak_ptr<OssmRadBle> weakRadBle = radBle;
-        std::shared_ptr<SharedReports> known = reports;
+        std::shared_ptr<SharedOssmReports> known = reports;
         NimBLERemoteCharacteristic *status = subscribeTo(
             OSSM_CHARACTERISTIC_UUID_STATUS,
             [reading, weakRadBle, known](const char *json, size_t length) {
@@ -1397,7 +1399,7 @@ class OSSM : public Device {
                     });
     }
 
-    static void noteStatus(SharedReports &known, const char *json,
+    static void noteStatus(SharedOssmReports &known, const char *json,
                            size_t length, bool held = false) {
         char state[ossm_wait::kStateSize];
         const bool hasState = ossm_wait::readState(json, length, state);
