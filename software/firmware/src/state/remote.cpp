@@ -72,6 +72,12 @@ void fireStateMachineOssmStateEvent() {
     }
 }
 
+void fireStateMachineOssmSettingsEvent() {
+    if (stateMachine) {
+        stateMachine->process_event(ossm_settings_event{});
+    }
+}
+
 bool isOssmPairingCodeShown() {
     using namespace sml;
     return stateMachine != nullptr && stateMachine->is("ossm_pairing_code"_s);

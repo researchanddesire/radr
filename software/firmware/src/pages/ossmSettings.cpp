@@ -26,7 +26,7 @@
 #include "utils/stopDrawTask.h"
 
 // Defined in remote.cpp
-extern void fireStateMachineDoneEvent();
+extern void fireStateMachineOssmSettingsEvent();
 
 using namespace sml;
 using namespace ossm_rad_ble;
@@ -279,7 +279,8 @@ namespace ossmSettings {
                     if (!client->readSetting(kFields[index].path, read,
                                              failure)) {
                         // An OSSM without them leaves the list for the main
-                        // menu (the `done` transitions in state/machine.h).
+                        // menu (the ossm_settings_event rows in
+                        // state/machine.h).
                         const MachineSettings known =
                             machineSettingsFrom(failure);
                         client->noteMachineSettings(known);
@@ -309,7 +310,7 @@ namespace ossmSettings {
 
         void loadTask(void *param) {
             load(static_cast<std::shared_ptr<OssmRadBle> *>(param));
-            fireStateMachineDoneEvent();
+            fireStateMachineOssmSettingsEvent();
             vTaskDelete(nullptr);
         }
 
@@ -368,7 +369,7 @@ namespace ossmSettings {
 
         void saveTask(void *param) {
             save(static_cast<std::shared_ptr<OssmRadBle> *>(param));
-            fireStateMachineDoneEvent();
+            fireStateMachineOssmSettingsEvent();
             vTaskDelete(nullptr);
         }
 
@@ -413,7 +414,7 @@ namespace ossmSettings {
                     }
                     break;
                 case LoadStatus::Unsupported:
-                    // Shown only until the `done` transition leaves for the
+                    // Shown only until ossm_settings_event leaves for the
                     // menu.
                     addInfoItem("Settings not available",
                                 "This OSSM's machine settings cannot be "
@@ -537,10 +538,10 @@ namespace ossmSettings {
                                nullptr, 1) != pdPASS) {
             delete holder;
             saveError = "Could not start saving";
-            // Leave the state machine's on_entry before sending `done`.
+            // Leave the state machine's on_entry before sending the event.
             xTimerPendFunctionCall(
-                [](void *, uint32_t) { fireStateMachineDoneEvent(); }, nullptr,
-                0, pdMS_TO_TICKS(10));
+                [](void *, uint32_t) { fireStateMachineOssmSettingsEvent(); },
+                nullptr, 0, pdMS_TO_TICKS(10));
         }
     }
 

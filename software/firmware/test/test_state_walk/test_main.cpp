@@ -403,7 +403,7 @@ static void addSettingsRead(Steps &steps, const std::string &state) {
         steps.push_back({what,
                          [settings] {
                              remote.settings = settings;
-                             send(done{});
+                             send(ossm_settings_event{});
                          },
                          kind});
     };
@@ -435,7 +435,7 @@ static void addRemote(Steps &steps) {
                                  remote.saving = false;
                                  remote.saved = saved;
                                  if (saved) remote.settingPending = false;
-                                 send(done{});
+                                 send(ossm_settings_event{});
                              }});
         }
     }
