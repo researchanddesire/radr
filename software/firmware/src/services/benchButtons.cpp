@@ -9,6 +9,7 @@
 #include <ArduinoJson.h>
 #include <NimBLEDevice.h>
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <strings.h>
@@ -18,9 +19,16 @@
 #include "services/encoder.h"
 #include "services/lastInteraction.h"
 #include "state/remote.h"
+#include "utils/psramTask.h"
+
+String benchAppSpeed(int value);  // rad_ble.cpp
 
 namespace benchButtons {
 namespace {
+
+// bench-refuse
+std::atomic<int> refusals{0};
+char refusedText[24] = "set:speed:";
 
 // The address picked last, for the bond check in bench-link.
 NimBLEAddress picked;
@@ -95,6 +103,35 @@ void link() {
                   share, bonded, NimBLEDevice::getNumBonds());
 }
 
+void turn(const char* steps) {
+    const long from = leftEncoder.readEncoder();
+    const long to = constrain(from + strtol(steps, nullptr, 10), 0L, 100L);
+    leftEncoder.setEncoderValue(to);
+    Serial.printf("RADR_BENCH turn %ld to %ld\n", from, to);
+}
+
+// The right dial from where it is, as a hand turns it.
+void click(const char* steps) {
+    const long from = rightEncoder.readEncoder();
+    const long to = constrain(from + strtol(steps, nullptr, 10), 0L, 100L);
+    rightEncoder.setEncoderValue(to);
+    Serial.printf("RADR_BENCH click %ld to %ld\n", from, to);
+}
+
+void refuse(const char* count) {
+    char* rest = nullptr;
+    const long wanted = strtol(count, &rest, 10);
+    strlcpy(refusedText, *rest == ' ' ? rest + 1 : "set:speed:", sizeof(refusedText));
+    refusals = static_cast<int>(wanted);
+    Serial.printf("RADR_BENCH refuse %ld %s\n", wanted, refusedText);
+}
+
+// On a task of its own, with room for the handler of an app's request.
+void askAsApp(void* value) {
+    Serial.printf("RADR_BENCH app %s\n", benchAppSpeed(static_cast<int>(reinterpret_cast<intptr_t>(value))).c_str());
+    exitPsramTask();
+}
+
 // Of the OSSM's report only its state and its settings are printed, not the
 // pairing code or the session that come with them.
 void lookAt(Device& current, JsonDocument& seen) {
@@ -103,6 +140,8 @@ void lookAt(Device& current, JsonDocument& seen) {
     seen["paused"] = shown.paused;
     seen["still"] = current.isStill();
     seen["homing"] = current.isHoming();
+    seen["why"]["says"] = waitReasonName(current.waits.saying());
+    seen["why"]["is"] = waitReasonName(current.waitReason());
     for (int i = 0; i < shown.settingCount; ++i) {
         const ui::PlaySetting& setting = shown.settings[i];
         seen["settings"][setting.name] = setting.value;
@@ -149,6 +188,16 @@ void disconnectDevice() {
 
 }  // namespace
 
+bool refuses(const std::string& value) {
+    if (refusals <= 0 || strncmp(value.c_str(), refusedText, strlen(refusedText)) != 0) return false;
+    if (refusals.fetch_sub(1) <= 0) {
+        refusals = 0;
+        return false;
+    }
+    Serial.printf("RADR_BENCH refused %s\n", value.c_str());
+    return true;
+}
+
 bool command(const char* text) {
     if (const char* value = argument(text, "bench-dial")) {
         const long position = strtol(value, nullptr, 10);
@@ -158,6 +207,14 @@ bool command(const char* text) {
         const long position = strtol(value, nullptr, 10);
         leftEncoder.setEncoderValue(position);
         Serial.printf("RADR_BENCH knob %ld\n", position);
+    } else if (const char* steps = argument(text, "bench-turn")) {
+        turn(steps);
+    } else if (const char* steps = argument(text, "bench-click")) {
+        click(steps);
+    } else if (const char* count = argument(text, "bench-refuse")) {
+        refuse(count);
+    } else if (const char* speed = argument(text, "bench-app")) {
+        createPsramTask(askAsApp, "bench-app", 8192, reinterpret_cast<void*>(strtol(speed, nullptr, 10)), 1, nullptr, 0);
     } else if (const char* which = argument(text, "bench-press")) {
         press(which);
     } else if (const char* address = argument(text, "bench-pick")) {
