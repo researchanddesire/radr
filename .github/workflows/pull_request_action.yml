@@ -1,172 +1,58 @@
 name: PlatformIO CI
 
+# Bench branch only, never part of a pull request: builds the images of one
+# bench session, each from the exact commit it is named after.
 on:
-  pull_request:
-    branches:
-      - main
-      - staging
-  # By hand on a branch, before its pull request takes a turn on the Test Rig.
   workflow_dispatch:
 
-# Native tests, both release builds with their web installers, the publisher
-# tests and pio check, which pr-firmware.yml does not all run. Not a required
-# check.
 permissions:
   contents: read
 
 jobs:
-  check_changes:
+  remote:
+    name: Remote ${{ matrix.name }}
     runs-on: ubuntu-latest
-    outputs:
-      changes_detected: ${{ steps.check_changes.outputs.changes_detected }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: before
+            sha: "cf619b8b8c6234482e418e23438e574153fbeed9"
+          - name: branch
+            sha: "76216d66d80375f992167fba06639756d93f8ecd"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ matrix.sha }}
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Check for firmware or release workflow changes
-        id: check_changes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install platformio==6.2.0
+      # The staging profile with the bench commands on top, which no profile has.
+      - name: Build firmware
+        working-directory: software/firmware
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RELEASE_BUILD_SHA: ${{ matrix.sha }}
+          PLATFORMIO_BUILD_FLAGS: -D VERSIONDEV -D RADR_BENCH_BUTTON_HOOK -D RADR_BLE_PAIRING_BENCH_HOOK
+        run: pio run -e staging -t buildprog -j 2
+      - name: Package the image and its checksums
+        env:
+          SHA: ${{ matrix.sha }}
         run: |
-          # Started by hand there is no base to compare with: run everything.
-          if [[ -z "$BASE_SHA" ]] || git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq "^(software/firmware|\.github/scripts|\.github/workflows)/|^software/scripts/[^/]+\.sh$"; then
-            echo "Firmware-affecting changes detected"
-            echo "changes_detected=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No firmware-affecting changes detected, skipping build"
-            echo "changes_detected=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  build:
-    needs: check_changes
-    if: needs.check_changes.outputs.changes_detected == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: software/firmware
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          build=software/firmware/.pio/build/staging
+          test "$(git rev-parse HEAD)" = "$SHA"
+          grep -aFq "$SHA" "$build/firmware.bin"
+          grep -aFq "RADR_BENCH refuse" "$build/firmware.bin"
+          mkdir -p image
+          cp "$build/firmware.bin" "$build/bootloader.bin" "$build/partitions.bin" image/
+          echo "$SHA staging+bench" > image/commit.txt
+          (cd image && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS . && cat SHA256SUMS && ls -l)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/pip
-            ~/.platformio/.cache
-          key: ${{ runner.os }}-pio
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Install PlatformIO Core
-        # The same release as pr-firmware.yml.
-        run: pip install platformio==6.2.0
-
-      - name: Run native unit tests
-        run: pio test -e test_native
-
-      - name: Test signed update verification
-        run: |
-          python test/security_firmware_provenance/test_response.py
-          python ../../.github/scripts/test_firmware_provenance.py
-
-      - name: Build PlatformIO Project
-        run: |
-          pio run -e staging
-          pio run -e production
-
-      - name: Verify that no release takes the bench commands
-        run: |
-          python -m unittest discover -s ../scripts -p 'test_check_bench_build.py'
-          python ../scripts/check_bench_build.py --build-dir .pio/build/staging
-          python ../scripts/check_bench_build.py --build-dir .pio/build/production
-
-      - name: Build LittleFS filesystem image
-        run: |
-          pio run --target buildfs -e staging
-          pio run --target buildfs -e production
-
-      - name: Install pinned esptool runtime
-        run: python -m pip install "$HOME/.platformio/packages/tool-esptoolpy"
-
-      - name: Build merged web installers
-        run: |
-          for PIO_ENV in staging production; do
-            python ../../.github/scripts/build_web_installer.py \
-              --profile esp32s3-16mb \
-              --build-dir ".pio/build/$PIO_ENV" \
-              --filesystem ".pio/build/$PIO_ENV/littlefs.bin" \
-              --partition-table config/partition.csv \
-              --filesystem-partition spiffs \
-              --output ".pio/build/$PIO_ENV/web-installer.bin"
-          done
-
-      - name: Test immutable publisher
-        run: |
-          python ../../.github/scripts/test_build_web_installer.py
-          python ../../.github/scripts/test_publish_immutable_firmware.py
-          python ../../.github/scripts/test_release_workflow.py
-
-      - name: Upload firmware artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: firmware-bin
-          path: |
-            software/firmware/.pio/build/production/firmware.bin
-            software/firmware/.pio/build/production/partitions.bin
-            software/firmware/.pio/build/production/bootloader.bin
-            software/firmware/.pio/build/production/littlefs.bin
-            software/firmware/.pio/build/production/web-installer.bin
-          retention-days: 14
-
-  check:
-    needs: check_changes
-    if: needs.check_changes.outputs.changes_detected == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: software/firmware
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/pip
-            ~/.platformio/.cache
-          key: ${{ runner.os }}-pio
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Install PlatformIO Core
-        # The same release as pr-firmware.yml.
-        run: pip install platformio==6.2.0
-
-      - name: Check PlatformIO Project
-        run: |
-          pio pkg install -e production
-          pio check --skip-packages --fail-on-defect high -e production -f src
-
-  check_docs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Verify legacy documentation remains retired
-        run: |
-          if [[ -d Documentation ]]; then
-            echo "The retired in-repository documentation workspace was restored"
-            exit 1
-          fi
+          name: remote-${{ matrix.name }}
+          path: image/
+          if-no-files-found: error
+          retention-days: 3
