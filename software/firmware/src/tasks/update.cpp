@@ -247,7 +247,7 @@ void updateTask(void *pvParameters) {
 
 void updateFilesystemTask(void *pvParameters) {
     const firmware::Artifact *artifact = artifactForRole("filesystem");
-    if (WiFi.status() != WL_CONNECTED || artifact == nullptr) {
+    if (artifact == nullptr) {
         ESP_LOGE(UPDATE_TAG, "Filesystem update is no longer available");
         updateFailureReason = "The filesystem update is no longer available.";
         isFilesystemUpdateAvailable = false;
@@ -256,6 +256,8 @@ void updateFilesystemTask(void *pvParameters) {
         return;
     }
 
+    // Loads all of it first and writes it then, so a download that fails
+    // leaves the files as they are.
     LittleFS.end();
     String error;
     const bool installed = firmware::installSignedArtifact(
@@ -277,7 +279,7 @@ void updateFilesystemTask(void *pvParameters) {
 
 void updateSoftwareTask(void *pvParameters) {
     const firmware::Artifact *artifact = artifactForRole("application");
-    if (WiFi.status() != WL_CONNECTED || artifact == nullptr) {
+    if (artifact == nullptr) {
         ESP_LOGE(UPDATE_TAG, "Application update is no longer available");
         updateFailureReason = "The application update is no longer available.";
         isSoftwareUpdateAvailable = false;
