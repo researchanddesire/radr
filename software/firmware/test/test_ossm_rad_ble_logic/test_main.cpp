@@ -3,7 +3,6 @@
 #include <cstring>
 #include <string>
 
-#include "control_footer_layout.h"
 #include "ossm_rad_ble_logic.h"
 #include "text_fit_logic.h"
 
@@ -146,11 +145,11 @@ void test_no_answer_keeps_what_is_known() {
 // or has no RAD BLE replies; then it goes to the main menu.
 void test_menu_opens_machine_settings_only_when_they_may_exist() {
     using M = MachineSettings;
-    TEST_ASSERT_TRUE(menuOpensMachineSettings(true, M::Served));
-    TEST_ASSERT_TRUE(menuOpensMachineSettings(true, M::Unknown));
-    TEST_ASSERT_FALSE(menuOpensMachineSettings(true, M::Missing));
-    TEST_ASSERT_FALSE(menuOpensMachineSettings(false, M::Served));
-    TEST_ASSERT_FALSE(menuOpensMachineSettings(false, M::Unknown));
+    TEST_ASSERT_TRUE(mayHaveMachineSettings(true, M::Served));
+    TEST_ASSERT_TRUE(mayHaveMachineSettings(true, M::Unknown));
+    TEST_ASSERT_FALSE(mayHaveMachineSettings(true, M::Missing));
+    TEST_ASSERT_FALSE(mayHaveMachineSettings(false, M::Served));
+    TEST_ASSERT_FALSE(mayHaveMachineSettings(false, M::Unknown));
 }
 
 void test_parses_lease_token() {
@@ -202,6 +201,8 @@ void test_formats_labels_with_units() {
     TEST_ASSERT_EQUAL_STRING("Belt pitch: 2.5 mm",
                              formatField(2, 2.5f).c_str());
     TEST_ASSERT_EQUAL_STRING("Steps/rev: 800", formatField(0, 800.0f).c_str());
+    TEST_ASSERT_EQUAL_STRING("Max stroke: 500 mm > 400 mm",
+                             formatChange(4, 500.0f, 400.0f).c_str());
 }
 
 void test_plan_writes_skips_unchanged_fields() {
@@ -235,33 +236,6 @@ void test_plan_writes_rejects_invalid_target() {
     target.maxStrokeMm = 40;
     std::array<int, kFieldCount> order{};
     TEST_ASSERT_EQUAL(-1, planWrites(stored, target, order));
-}
-
-// "Pause First" in FreeSans9pt7b: 90 px of ink that starts 1 px right of the
-// cursor (getTextBounds).
-constexpr int kPauseFirstWidth = 90;
-constexpr int kPauseFirstInk = 1;
-
-void test_pause_first_fits_the_menu_button() {
-    // rad-app#3550: on a 90 px button it fell back to the tiny built-in font.
-    TEST_ASSERT_FALSE(text_fit::fitsButton(kPauseFirstWidth, 90));
-    TEST_ASSERT_TRUE(
-        text_fit::fitsButton(kPauseFirstWidth, control_footer::kSideWidth));
-    // Part of the button is off the screen, but none of the label is.
-    const int textX = control_footer::kLeftX +
-                      (control_footer::kSideWidth - kPauseFirstWidth) / 2;
-    TEST_ASSERT_GREATER_OR_EQUAL(2, textX + kPauseFirstInk);
-}
-
-void test_control_footer_buttons_keep_apart() {
-    const int leftEnd = control_footer::kLeftX + control_footer::kSideWidth;
-    const int middleEnd =
-        control_footer::kMiddleX + control_footer::kMiddleWidth;
-    TEST_ASSERT_GREATER_OR_EQUAL(6, control_footer::kMiddleX - leftEnd);
-    TEST_ASSERT_EQUAL(control_footer::kMiddleX - leftEnd,
-                      control_footer::kRightX - middleEnd);
-    // "Resume" is the middle button's longest label.
-    TEST_ASSERT_TRUE(text_fit::fitsButton(65, control_footer::kMiddleWidth));
 }
 
 void test_a_label_too_wide_falls_back_to_builtin_font() {
@@ -488,6 +462,39 @@ void test_lease_and_setting_reads_reject_wrong_types() {
     TEST_ASSERT_FALSE(parseSettingRead(R"({"value":)", read));
 }
 
+// "Homed" only when the OSSM says so in as many words; anything else leaves
+// the answer as it was.
+void test_reads_whether_the_ossm_is_homed() {
+    bool homed = false;
+    TEST_ASSERT_TRUE(
+        parseHomed(R"({"path":"motion.homed","value":true})", homed));
+    TEST_ASSERT_TRUE(homed);
+    TEST_ASSERT_TRUE(
+        parseHomed(R"({"path":"motion.homed","value":false})", homed));
+    TEST_ASSERT_FALSE(homed);
+    for (const char *json : {"", "null", "{}", R"({"value":null})",
+                             R"({"value":1})", R"({"value":"true"})",
+                             R"({"value":tru)"}) {
+        TEST_ASSERT_FALSE_MESSAGE(parseHomed(json, homed), json);
+        TEST_ASSERT_FALSE_MESSAGE(homed, json);
+    }
+}
+
+// The emergency stop as every OSSM release takes it. Without a lease the
+// request goes out as well, and the OSSM decides.
+void test_builds_the_emergency_stop() {
+    TEST_ASSERT_EQUAL_STRING(
+        R"({"v":1,"id":8,"op":"target.set","path":"target.emergencyStop","lease":99})",
+        buildRequest(8, "target.set", "target.emergencyStop", "", 99).c_str());
+    TEST_ASSERT_EQUAL_STRING(
+        R"({"v":1,"id":9,"op":"target.set","path":"target.emergencyStop"})",
+        buildRequest(9, "target.set", "target.emergencyStop", "", 0).c_str());
+    TEST_ASSERT_EQUAL_STRING(
+        R"({"v":1,"id":7,"op":"control.acquire","args":{"ttl":2}})",
+        buildRequest(7, "control.acquire", "", ttlArgs(kStopLeaseTtlSeconds), 0)
+            .c_str());
+}
+
 void test_request_escapes_hostile_paths() {
     const std::string request =
         buildRequest(11, "setting.read", "a\"b\\c\n", "", 0);
@@ -522,8 +529,6 @@ int main(int, char **) {
     RUN_TEST(test_plan_writes_skips_unchanged_fields);
     RUN_TEST(test_plan_writes_orders_dependent_fields);
     RUN_TEST(test_plan_writes_rejects_invalid_target);
-    RUN_TEST(test_pause_first_fits_the_menu_button);
-    RUN_TEST(test_control_footer_buttons_keep_apart);
     RUN_TEST(test_a_label_too_wide_falls_back_to_builtin_font);
     RUN_TEST(test_short_labels_keep_button_font);
     RUN_TEST(test_builtin_text_is_vertically_centred);
@@ -543,6 +548,8 @@ int main(int, char **) {
     RUN_TEST(test_deeply_nested_reply_is_ignored);
     RUN_TEST(test_binary_garbage_is_ignored);
     RUN_TEST(test_lease_and_setting_reads_reject_wrong_types);
+    RUN_TEST(test_reads_whether_the_ossm_is_homed);
+    RUN_TEST(test_builds_the_emergency_stop);
     RUN_TEST(test_request_escapes_hostile_paths);
     return UNITY_END();
 }

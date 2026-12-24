@@ -112,14 +112,18 @@ radble::Resource RESOURCES[] = {
     {"sleep_timeout", "setting.sleepTimeoutMs", "setting", "uint32", "ms", R,
      ""},
     {"ossm_speed", "peripheral.ossm.speed", "setting", "int", "percent", RW,
-     "{\"min\":0,\"max\":100,\"validStates\":[\"device_draw_control\",\"simple_penetration_control\"]}"},
+     "{\"min\":0,\"max\":100,\"validStates\":[\"device_draw_control\","
+     "\"simple_penetration_control\",\"device_menu\",\"play_menu\"]}"},
     {"ossm_stroke", "peripheral.ossm.stroke", "setting", "int", "percent", RW,
-     "{\"min\":0,\"max\":100,\"validStates\":[\"device_draw_control\",\"simple_penetration_control\"]}"},
+     "{\"min\":0,\"max\":100,\"validStates\":[\"device_draw_control\","
+     "\"simple_penetration_control\",\"device_menu\",\"play_menu\"]}"},
     {"ossm_depth", "peripheral.ossm.depth", "setting", "int", "percent", RW,
-     "{\"min\":0,\"max\":100,\"validStates\":[\"device_draw_control\"]}"},
+     "{\"min\":0,\"max\":100,\"validStates\":[\"device_draw_control\","
+     "\"device_menu\",\"play_menu\"]}"},
     {"ossm_sensation", "peripheral.ossm.sensation", "setting", "int",
      "percent", RW,
-     "{\"min\":0,\"max\":100,\"validStates\":[\"device_draw_control\"]}"},
+     "{\"min\":0,\"max\":100,\"validStates\":[\"device_draw_control\","
+     "\"device_menu\",\"play_menu\"]}"},
     {"ossm_pattern", "peripheral.ossm.pattern", "setting", "int", "index", RW,
      "{\"min\":0}"},
     {"led", "indicator.status", "indicator", "object", "hsv", RW, ""},
@@ -178,30 +182,26 @@ String stateName() {
     return state;
 }
 
-bool selectActiveMenuItem(MenuItemE item) {
-    if (activeMenu == nullptr || stateMachine == nullptr) return false;
-    for (int index = 0; index < activeMenuCount; ++index) {
-        if (activeMenu->at(index).id != item) continue;
-        currentOption = index;
-        rightEncoder.setEncoderValue(index);
-        return stateMachine->process_event(right_button_pressed{});
-    }
-    return false;
+// Selects an item of the menu that shows, as the knob and Select do.
+bool selectMenuItem(MenuItemE item) {
+    return stateMachine != nullptr && moveToItem(item) &&
+           stateMachine->process_event(right_button_pressed{});
 }
 
-void selectRadrMenuSurface() {
-    activeTab = 1;
-    activeMenu = &mainMenu;
-    activeMenuCount = numMainMenu;
-    currentOption = 0;
+// The remote drives a device on this page: its settings can change, and the
+// middle button pauses it.
+bool drivesDevice(const String& state) {
+    if (device == nullptr || !device->isConnected || device->isStreaming())
+        return false;
+    return state == "device_draw_control" ||
+           state == "simple_penetration_control" || state == "device_menu" ||
+           state == "play_menu";
 }
 
-bool selectOssmMenuItem(MenuItemE item) {
-    if (device == nullptr || !device->isConnected) return false;
-    activeTab = 0;
-    selectOssmMenu();
-    currentOption = 0;
-    return selectActiveMenuItem(item);
+// The page after a stop, whatever became of it (lastStop).
+bool isStopPage(const String& state) {
+    return state == "device_stop" || state == "simple_penetration_stop" ||
+           state == "streaming_stop";
 }
 
 bool returnToMainMenu() {
@@ -212,7 +212,6 @@ bool returnToMainMenu() {
         bool accepted = false;
         if (state == "settings_menu" || state == "device_search" ||
             state == "device_list" || state == "device_connecting" ||
-            state == "streaming_screen" || state == "streaming_stop" ||
             state == "ossm_help" ||
             state == "ossm_restart_confirm" ||
             state == "ossm_restarting" || state == "ossm_pairing" ||
@@ -224,26 +223,18 @@ bool returnToMainMenu() {
             state == "ossm_update_updating" ||
             state == "ossm_update_none" || state == "ossm_update_failed" ||
             state == "ossm_update_wifi" || state == "ossm_wifi_on_ossm" ||
+            state == "ossm_pairing_shared" || state == "ossm_update_shared" ||
+            state == "ossm_remote_offline" ||
             state == "ossm_link_pair" || state == "ossm_link_connecting" ||
-            state == "ossm_link_checking" || state == "update.uptodate" ||
-            state == "update.failed" ||
+            state == "ossm_link_checking" ||
             state == "wmConfig" || state == "update.wifi") {
             accepted = stateMachine->process_event(left_button_pressed{});
-        } else if (state == "device_menu" || state == "ossm_setting_edit" ||
-                   state == "ossm_settings_confirm") {
-            accepted = stateMachine->process_event(left_button_pressed{});
-        } else if (state == "ossm_settings") {
-            accepted = selectActiveMenuItem(MenuItemE::OSSM_SETTINGS_MAIN_MENU);
-        } else if (state == "device_draw_control" ||
-                   state == "simple_penetration_control") {
-            if (device != nullptr && !device->isPaused)
-                accepted =
-                    stateMachine->process_event(middle_button_pressed{});
-            else
-                accepted = stateMachine->process_event(left_button_pressed{});
         } else if (state == "device_stop" ||
                    state == "simple_penetration_stop") {
             accepted = stateMachine->process_event(right_button_pressed{});
+        } else {
+            // The pages over a device: one step, and it stops.
+            accepted = stateMachine->process_event(main_menu_requested{});
         }
         if (!accepted) return false;
     }
@@ -259,6 +250,46 @@ radble::Result targetResult(const String& target, bool accepted) {
                                    "\"}");
 }
 
+// An OSSM that is not homed homes before it plays again. Only a press of the
+// remote's own button starts that after a stop (mayGoOn in state/guards.hpp).
+radble::Result homesByHandOnly() {
+    return radble::Result::failure(
+        "guard_rejected",
+        "The OSSM has to home first: press Start Homing on the remote");
+}
+
+// Stop, wherever the middle button stops something: over every page of a
+// running device, over any page while the OSSM homes, and again on the page
+// after a stop that did not work. It succeeds only when nothing moves.
+radble::Result requestStop(const String& path) {
+    const String state = stateName();
+    if (!isStopPage(state) && !drivesDevice(state) && state != "play_menu" &&
+        state != "streaming_screen" && !Device::currentHomes())
+        return radble::Result::failure("invalid_state",
+                                       "Device controls must be active");
+    // The page after a stop takes it only when there is something left to stop,
+    // also when somebody else stopped the device a moment ago.
+    stateMachine->process_event(middle_button_long_pressed{});
+    if (!isStopPage(stateName())) return targetResult(path, false);
+    switch (lastStop.result) {
+        case StopResult::Stopped:
+        case StopResult::Unhomed:
+            break;
+        case StopResult::Moves:
+            return radble::Result::failure("hardware_fault",
+                                           "The device did not stop");
+        case StopResult::NoAnswer:
+            return radble::Result::failure(
+                "hardware_unavailable",
+                "The device did not answer and may still be moving");
+        case StopResult::Lost:
+            return radble::Result::failure(
+                "hardware_unavailable",
+                "The connection broke before the device said it stopped");
+    }
+    return targetResult(path, true);
+}
+
 radble::Result requestTarget(const String& path, JsonObjectConst args) {
     if (stateMachine == nullptr)
         return radble::Result::failure("not_ready", "RADR is still starting");
@@ -266,8 +297,7 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
         return targetResult(path, returnToMainMenu());
     if (path == "state.deviceSearch") {
         if (!returnToMainMenu()) return targetResult(path, false);
-        selectRadrMenuSurface();
-        return targetResult(path, selectActiveMenuItem(MenuItemE::DEVICE_SEARCH));
+        return targetResult(path, selectMenuItem(MenuItemE::DEVICE_SEARCH));
     }
     if (path == "state.connectSelected") {
         if (stateName() != "device_list")
@@ -280,7 +310,6 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
         if (index < 0 || index >= static_cast<int>(getDiscoveredDeviceCount()))
             return radble::Result::failure("invalid_value",
                                            "Device-list index is out of range");
-        currentOption = index;
         rightEncoder.setEncoderValue(index);
         return targetResult(
             path, stateMachine->process_event(right_button_pressed{}));
@@ -295,8 +324,7 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
     }
     if (path == "state.settings") {
         if (!returnToMainMenu()) return targetResult(path, false);
-        selectRadrMenuSurface();
-        return targetResult(path, selectActiveMenuItem(MenuItemE::SETTINGS));
+        return targetResult(path, selectMenuItem(MenuItemE::SETTINGS));
     }
     if (path == "state.deviceMenu") {
         if (stateName() != "device_draw_control")
@@ -313,17 +341,18 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
         if (device == nullptr || !device->isConnected)
             return radble::Result::failure("invalid_state",
                                            "No peripheral is connected");
+        if (isStopPage(state) && lastStop.result == StopResult::Unhomed)
+            return homesByHandOnly();
         if (state == "device_menu" || state == "device_stop" ||
-            state == "simple_penetration_stop")
-            return targetResult(
-                path, stateMachine->process_event(left_button_pressed{}));
-        if (state == "main_menu")
+            state == "simple_penetration_stop" || state == "play_menu" ||
+            state == "main_menu")
             return targetResult(
                 path, stateMachine->process_event(left_button_pressed{}));
         if (state.startsWith("ossm_setting") && state != "ossm_settings_saving") {
             // Left backs out of edit/confirm (dropping pending edits) to
-            // the list, then the list returns to the controls.
-            for (uint8_t attempt = 0; attempt < 4; ++attempt) {
+            // the list, then to the menu, which returns to the controls: at
+            // most edit, list, confirm, list, menu.
+            for (uint8_t attempt = 0; attempt < 6; ++attempt) {
                 const String current = stateName();
                 if (current == "device_draw_control" ||
                     current == "simple_penetration_control")
@@ -338,9 +367,7 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
         return targetResult(path, false);
     }
     if (path == "state.pause") {
-        const String state = stateName();
-        if ((state != "device_draw_control" &&
-             state != "simple_penetration_control") || device == nullptr)
+        if (!drivesDevice(stateName()))
             return radble::Result::failure("invalid_state",
                                            "Device controls must be active");
         if (device->isPaused) return targetResult(path, true);
@@ -349,35 +376,29 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
     }
     if (path == "state.resume") {
         const String state = stateName();
+        if (isStopPage(state) && lastStop.result == StopResult::Unhomed)
+            return homesByHandOnly();
         if (state == "device_stop" || state == "simple_penetration_stop")
             return targetResult(
                 path, stateMachine->process_event(left_button_pressed{}));
-        if ((state != "device_draw_control" &&
-             state != "simple_penetration_control") || device == nullptr)
+        if (!drivesDevice(state))
             return radble::Result::failure("invalid_state",
                                            "Device controls must be active");
         if (!device->isPaused) return targetResult(path, true);
         return targetResult(
             path, stateMachine->process_event(middle_button_pressed{}));
     }
-    if (path == "state.stop") {
-        if (stateName() != "device_draw_control")
-            return radble::Result::failure(
-                "invalid_state", "Stroke Engine controls must be active");
-        return targetResult(
-            path, stateMachine->process_event(middle_button_long_pressed{}));
-    }
+    if (path == "state.stop") return requestStop(path);
 
     MenuItemE item;
     bool settingsItem = false;
-    bool ossmItem = false;
     if (path == "state.wifiSetup") {
         // The Wi-Fi setup portal opens only on the remote's own button; the
         // state machine refuses it here too (pressedByHand).
         return radble::Result::failure(
-            "guard_rejected", "Open WiFi Settings with the remote's buttons");
+            "guard_rejected", "Open Wi-Fi Settings with the remote's buttons");
     } else if (path == "state.localUpdate") {
-        // Offline, Update Device opens the Wi-Fi setup portal first.
+        // Offline, Update Remote opens the Wi-Fi setup portal first.
         if (WiFi.status() != WL_CONNECTED)
             return radble::Result::failure(
                 "network_failed", "Wi-Fi is disconnected");
@@ -390,25 +411,18 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
         item = MenuItemE::DEEP_SLEEP;
     } else if (path == "state.ossm.strokeEngine") {
         item = MenuItemE::OSSM_STROKE_ENGINE;
-        ossmItem = true;
     } else if (path == "state.ossm.simplePenetration") {
         item = MenuItemE::OSSM_SIMPLE_PENETRATION;
-        ossmItem = true;
     } else if (path == "state.ossm.streaming") {
         item = MenuItemE::OSSM_STREAMING;
-        ossmItem = true;
     } else if (path == "state.ossm.pairing") {
         item = MenuItemE::OSSM_PAIRING;
-        ossmItem = true;
     } else if (path == "state.ossm.update") {
         item = MenuItemE::OSSM_UPDATE;
-        ossmItem = true;
     } else if (path == "state.ossm.help") {
         item = MenuItemE::OSSM_HELP;
-        ossmItem = true;
     } else if (path == "state.ossm.restart") {
         item = MenuItemE::OSSM_RESTART;
-        ossmItem = true;
     } else {
         return radble::Result::failure("unknown_path", "Unknown state target");
     }
@@ -416,16 +430,14 @@ radble::Result requestTarget(const String& path, JsonObjectConst args) {
     if (settingsItem) {
         if (stateName() != "settings_menu") {
             if (!returnToMainMenu()) return targetResult(path, false);
-            selectRadrMenuSurface();
-            if (!selectActiveMenuItem(MenuItemE::SETTINGS))
+            if (!selectMenuItem(MenuItemE::SETTINGS))
                 return targetResult(path, false);
         }
-        return targetResult(path, selectActiveMenuItem(item));
+        return targetResult(path, selectMenuItem(item));
     }
+    // An OSSM's items are in the main menu only while one is connected.
     if (!returnToMainMenu()) return targetResult(path, false);
-    if (ossmItem) return targetResult(path, selectOssmMenuItem(item));
-    selectRadrMenuSurface();
-    return targetResult(path, selectActiveMenuItem(item));
+    return targetResult(path, selectMenuItem(item));
 }
 
 // vTaskDelete(nullptr) never returns, so the String lives in here.
@@ -433,13 +445,12 @@ void openUpdateMenu() {
     if (stateMachine == nullptr) return;
     String state = stateName();
     if (state == "main_menu") {
-        selectRadrMenuSurface();
-        selectActiveMenuItem(MenuItemE::SETTINGS);
+        selectMenuItem(MenuItemE::SETTINGS);
         vTaskDelay(pdMS_TO_TICKS(20));
         state = stateName();
     }
     if (state == "settings_menu") {
-        selectActiveMenuItem(MenuItemE::UPDATE);
+        selectMenuItem(MenuItemE::UPDATE);
     }
 }
 
@@ -457,48 +468,40 @@ void requestLocalPowerTargetTask(void* parameter) {
         reinterpret_cast<uintptr_t>(parameter));
     if (target == DeferredLocalTarget::Restart) {
         if (stateName() == "main_menu") {
-            selectRadrMenuSurface();
-            selectActiveMenuItem(MenuItemE::SETTINGS);
+            selectMenuItem(MenuItemE::SETTINGS);
             vTaskDelay(pdMS_TO_TICKS(20));
         }
         if (stateName() == "settings_menu")
-            selectActiveMenuItem(MenuItemE::RESTART);
+            selectMenuItem(MenuItemE::RESTART);
     } else if (stateName() == "main_menu") {
-        selectRadrMenuSurface();
-        selectActiveMenuItem(MenuItemE::DEEP_SLEEP);
+        selectMenuItem(MenuItemE::DEEP_SLEEP);
     }
     vTaskDelete(nullptr);
 }
 
-bool emitButton(const String& path, const String& event) {
-    if (path == "button.leftShoulder" && event == "click") {
-        if (stateName() == "main_menu") {
-            if (device == nullptr || !device->isConnected) return false;
-            activeTab = 0;
-            selectOssmMenu();
-            currentOption = 0;
-            return true;
-        }
-        const String state = stateName();
-        if ((state != "device_draw_control" &&
-             state != "simple_penetration_control") ||
-            device == nullptr || !device->isConnected)
-            return false;
+// The shoulder buttons jump between the sections of the main menu and step
+// through the settings of a control screen, as when pressed by hand.
+bool emitShoulder(bool left) {
+    const String state = stateName();
+    if (state == "main_menu" || state == "play_menu")
+        return jumpToSection(left ? main_menu::Section::Ossm
+                                  : main_menu::Section::Remote);
+    if ((state != "device_draw_control" &&
+         state != "simple_penetration_control") ||
+        device == nullptr || !device->isConnected)
+        return false;
+    if (left)
         device->onLeftBumperClick();
-        return true;
-    } else if (path == "button.rightShoulder" && event == "click") {
-        if (stateName() == "main_menu") {
-            selectRadrMenuSurface();
-            return true;
-        }
-        const String state = stateName();
-        if ((state != "device_draw_control" &&
-             state != "simple_penetration_control") ||
-            device == nullptr || !device->isConnected)
-            return false;
+    else
         device->onRightBumperClick();
-        return true;
-    }
+    return true;
+}
+
+bool emitButton(const String& path, const String& event) {
+    if (path == "button.leftShoulder" && event == "click")
+        return emitShoulder(true);
+    else if (path == "button.rightShoulder" && event == "click")
+        return emitShoulder(false);
     else if (path == "button.left" && event == "click")
         return stateMachine->process_event(left_button_pressed{});
     else if (path == "button.middle" && event == "click")
@@ -761,16 +764,17 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
         // device is connected (the left-encoder monitor forwards it in the
         // device's menus too), the right one on the control screens.
         const bool connected = device != nullptr && device->isConnected;
-        const bool drivesDevice =
+        const bool isControl =
             path == "encoder.left" ? connected : connected && controlsActive;
         bool limited = false;
-        const int value =
-            drivesDevice
-                ? limitBleRaise(path == "encoder.left"
-                                    ? BleRaiseControl::Speed
-                                    : BleRaiseControl::RightDial,
-                                current, requested, limited)
-                : requested;
+        int value = requested;
+        if (isControl && path == "encoder.left") {
+            value = limitBleRaise(BleRaiseControl::Speed, current, requested,
+                                  limited, device->getLeftEncoderSteps());
+        } else if (isControl) {
+            value = limitBleRaise(BleRaiseControl::RightDial, current,
+                                  requested, limited);
+        }
         if (path == "encoder.left") {
             leftEncoder.setEncoderValue(value);
             if (controlsActive && device != nullptr)
@@ -796,10 +800,7 @@ radble::Result handleCommand(JsonObjectConst request, void*) {
         if (device == nullptr || !device->isConnected)
             return radble::Result::failure("invalid_state",
                                            "No peripheral is connected");
-        const String state = stateName();
-        if (state != "device_draw_control" &&
-            state != "simple_penetration_control" &&
-            !(path == "peripheral.ossm.pattern" && state == "device_menu"))
+        if (!drivesDevice(stateName()))
             return radble::Result::failure(
                 "invalid_state", "OSSM controls are not active");
         const String name = path.substring(strlen("peripheral.ossm."));

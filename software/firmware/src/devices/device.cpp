@@ -4,7 +4,9 @@
 
 #include <services/buzzer.h>
 
+#include "linkEnd.h"
 #include "pages/genericPages.h"
+#include "pages/menus.h"
 #include "services/leds.h"
 #include "services/linkPairing.h"
 #include "state/remote.h"
@@ -19,6 +21,10 @@ namespace {
 // device's onConnect() and the state machine work it triggers.
 constexpr uint32_t kConnectionStackBytes = 10 * configMINIMAL_STACK_SIZE;
 constexpr uint32_t kInternalStackWaitMs = 4000;
+
+// How often reconnect() tries. The first time takes up to eleven seconds, each
+// further one six.
+constexpr int kReconnectTries = 5;
 }  // namespace
 
 Device::Device(const NimBLEAdvertisedDevice *advertisedDevice)
@@ -31,7 +37,6 @@ Device::~Device() {
     // device is gone; the gate makes them no-ops from here on.
     notifyGate->close();
 
-    displayObjects.clear();
     characteristics.clear();
     menu.clear();
 
@@ -116,25 +121,34 @@ void Device::destroy(Device *target) {
     deleteLater(target);
 }
 
-namespace {
-// Other tasks (RAD BLE requests, input handlers) read the global `device`
-// and may be inside one of its methods when it is cleared. They finish
-// within this; the link is already down, so their BLE calls fail fast.
-constexpr uint32_t kDeleteGraceMs = 1500;
-
-void deleteDeviceTask(void *param) {
-    vTaskDelay(pdMS_TO_TICKS(kDeleteGraceMs));
-    delete static_cast<Device *>(param);
+// Other tasks (RAD BLE requests, input handlers) read the global `device` and
+// may be inside one of its methods when it is cleared. They finish within
+// longestCallMs().
+void Device::deleteTask(void *pvParameter) {
+    Device *target = static_cast<Device *>(pvParameter);
+    vTaskDelay(pdMS_TO_TICKS(target->longestCallMs()));
+    delete target;
     exitPsramTask();
 }
-}  // namespace
 
 void Device::deleteLater(Device *target) {
     // No flash access in a device destructor, so a PSRAM stack is fine.
-    if (createPsramTask(deleteDeviceTask, "deviceDelete", 4096, target, 1,
+    if (createPsramTask(Device::deleteTask, "deviceDelete", 4096, target, 1,
                         nullptr, tskNO_AFFINITY) != pdPASS) {
         delete target;
     }
+}
+
+void Device::serviceCurrent() {
+    // One that is replaced meanwhile lives on for a while (deleteTask).
+    Device *const current = device;
+    if (current != nullptr) current->sendDue();
+}
+
+bool Device::currentHomes() {
+    Device *const current = device;
+    return current != nullptr && current->isConnected && current->isHoming() &&
+           current->connectionTaskEnded(0);
 }
 
 bool Device::waitForConnectionTasks(uint32_t timeoutMs) {
@@ -151,7 +165,18 @@ void Device::connectionTask(void *pvParameter) {
     Device *self = static_cast<Device *>(pvParameter);
     const bool usesPsramStack = self->connectionUsesPsramStack;
 
-    const bool ready = self->connectSteps();
+    bool ready = self->connectSteps();
+    for (int tries = 1; tries < kReconnectTries && !ready &&
+                        self->reconnecting && !self->aborted;
+         ++tries) {
+        self->forgetLink();
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        ready = self->connectSteps();
+    }
+    // From here on a lost link ends the attempt (isReconnecting in the state
+    // machine). One that broke off before that is found here.
+    self->reconnecting = false;
+    if (self->contactLost) ready = false;
     if (!self->aborted && stateMachine) {
         // The guard on connected_event drops it if this device is no longer
         // the current one by the time the state machine sees it.
@@ -195,7 +220,13 @@ bool Device::connectSteps() {
     const NimBLEAddress address = advDevice->getAddress();
 
     linkCheck = LinkCheck::Ready;
-    updateStatusText("Initializing connection...");
+    contactLost = false;
+    // The page after a lost link says what to do until the link is back.
+    // One that was cancelled says nothing on the page that came after it.
+    const auto report = [this](const String &text) {
+        if (!reconnecting && !aborted) updateStatusText(text);
+    };
+    report("Initializing connection...");
     // The radio does not connect while it searches; the search that found
     // this device may still be ending.
     NimBLEScan *scan = NimBLEDevice::getScan();
@@ -208,7 +239,7 @@ bool Device::connectSteps() {
         if (aborted) return false;
         /** Check if we have a client we should reuse first **/
         if (NimBLEDevice::getCreatedClientCount()) {
-            updateStatusText("Checking existing connections...");
+            report("Checking existing connections...");
             /**
              *  Special case when we already know this device, we send false as
              * the second argument in connect() to prevent refreshing the
@@ -219,12 +250,12 @@ bool Device::connectSteps() {
                 // Re-register callbacks — the previous device cleared them.
                 known->setClientCallbacks(device, false);
                 pClient = known;
-                updateStatusText("Attempting fast reconnect...");
+                report("Attempting fast reconnect...");
                 if (!known->connect(address, false)) {
                     pClient = nullptr;
                     known->setClientCallbacks(nullptr, false);
                     if (aborted) return false;
-                    updateStatusText("Reconnection failed, retrying...");
+                    report("Reconnection failed, retrying...");
                     ESP_LOGE(TAG,
                              "Reconnect failed, deleting client and trying again.");
                     NimBLEDevice::deleteClient(known);
@@ -245,33 +276,31 @@ bool Device::connectSteps() {
         }
 
         /** No client to reuse? Create a new one. */
-        updateStatusText("Creating new connection...");
+        report("Creating new connection...");
         if (NimBLEDevice::getCreatedClientCount() >= NIMBLE_MAX_CONNECTIONS) {
-            updateStatusText("Connection limit reached!");
+            report("Connection limit reached!");
             ESP_LOGE(TAG, "Max clients reached - no more connections available");
             return false;
         }
 
         NimBLEClient *created = NimBLEDevice::createClient();
         if (created == nullptr) {
-            updateStatusText("Out of memory: cannot connect.");
+            report("Out of memory: cannot connect.");
             return false;
         }
         created->setClientCallbacks(device, false);
         /**
          *  Initial connection parameters: safe for 3 clients. Min/max
-         * interval 12 * 1.25 ms = 15 ms, 0 latency, 150 * 10 ms = 1500 ms
-         * supervision timeout.
+         * interval 12 * 1.25 ms = 15 ms, 0 latency.
          */
-        created->setConnectionParams(12, 12, 0, 150);
+        created->setConnectionParams(12, 12, 0, supervisionTimeout());
         /** How long we are willing to wait for the connection (ms). */
         created->setConnectTimeout(5 * 1000);
         pClient = created;
 
         ESP_LOGI(TAG, "Connecting to peer (new client): %s",
                  address.toString().c_str());
-        updateStatusText(String("Connecting to ") + address.toString().c_str() +
-                         "...");
+        report(String("Connecting to ") + address.toString().c_str() + "...");
         // exchangeMTU stays false on purpose. NimBLE-Arduino 2.4.0's
         // client read callback copies OS_MBUF_PKTLEN bytes from the first
         // mbuf block only (NimBLERemoteValueAttribute.cpp onReadCB), so
@@ -288,7 +317,7 @@ bool Device::connectSteps() {
             /** Created a client but failed to connect, don't need to keep
              * it as it has no data */
             NimBLEDevice::deleteClient(created);
-            if (!aborted) updateStatusText("Connection failed, please try again.");
+            report("Connection failed, please try again.");
             ESP_LOGE(TAG, "Failed to connect, deleted client");
             return false;
         }
@@ -297,18 +326,18 @@ bool Device::connectSteps() {
     if (client == nullptr || aborted) return false;
 
     if (!client->isConnected()) {
-        updateStatusText("Connection failed, please try again.");
+        report("Connection failed, please try again.");
         ESP_LOGE(TAG, "Client reports connected but has no link");
         return false;
     }
 
     ESP_LOGI(TAG, "Connected to: %s RSSI: %d",
              client->getPeerAddress().toString().c_str(), client->getRssi());
-    updateStatusText("Connected! Setting up device...");
+    report("Connected! Setting up device...");
 
-    pService = client->getService(getServiceUUID());
+    pService = findService(client);
     if (pService == nullptr) {
-        updateStatusText("Device service not found!");
+        report("Device service not found!");
         ESP_LOGE(TAG, "Service not found");
         return false;
     }
@@ -331,7 +360,7 @@ bool Device::connectSteps() {
 
     // for each characteristic in the device characteristics vector, get the
     // characteristic and save it.
-    updateStatusText("Discovering device capabilities...");
+    report("Discovering device capabilities...");
     for (auto &characteristic : characteristics) {
         if (aborted) return false;
         vTaskDelay(1);
@@ -359,34 +388,52 @@ bool Device::connectSteps() {
     }
     if (aborted) return false;
 
-    updateStatusText("Initializing device settings...");
+    report("Initializing device settings...");
     // run the user defined "on connect" method.
     onConnect();
 
     // The peer can drop the link while onConnect() runs (an OSSM reboot);
     // a device that lost it must not open the control screen.
     if (aborted || !client->isConnected()) {
-        if (!aborted) updateStatusText("Connection lost, please try again.");
+        report("Connection lost, please try again.");
         return false;
     }
 
     ESP_LOGI(TAG, "Done with this device!");
-    updateStatusText("Device ready! Loading interface...");
+    report("Device ready! Loading interface...");
     return true;
 }
 
-bool Device::reconnectToPair() {
-    if (aborted) return false;
-    // The connection task that asked for pairing may still be finishing.
+bool Device::connectionTaskEnded(uint32_t timeoutMs) {
     const TickType_t start = xTaskGetTickCount();
     for (;;) {
         portENTER_CRITICAL(&lifecycleLock);
         const bool running = connectionTaskRunning;
         portEXIT_CRITICAL(&lifecycleLock);
-        if (!running) break;
-        if ((xTaskGetTickCount() - start) >= pdMS_TO_TICKS(1000)) return false;
+        if (!running) return true;
+        if ((xTaskGetTickCount() - start) >= pdMS_TO_TICKS(timeoutMs))
+            return false;
         vTaskDelay(pdMS_TO_TICKS(10));
     }
+}
+
+void Device::forgetLink() {
+    isConnected = false;  // nothing is sent until the link is back
+    for (auto &entry : characteristics) entry.second.pCharacteristic = nullptr;
+}
+
+bool Device::reconnect() {
+    forgetLink();
+    if (aborted || !connectionTaskEnded(1000)) return false;
+    reconnecting = true;
+    if (startConnection()) return true;
+    reconnecting = false;
+    return false;
+}
+
+bool Device::reconnectToPair() {
+    // The connection task that asked for pairing may still be finishing.
+    if (aborted || !connectionTaskEnded(1000)) return false;
     pairOnConnect = true;
     linkCheck = LinkCheck::Ready;
     if (startConnection()) return true;
@@ -425,8 +472,9 @@ void Device::onDisconnect(NimBLEClient *pClient, int reason) {
                  getName(), reason);
         return;
     }
+    contactLost = !link_end::onPurpose(reason);
     playBuzzerPattern(BuzzerPattern::DEVICE_DISCONNECTED);
-    ESP_LOGD(TAG, "Disconnected from %s (reason %d)", getName(), reason);
+    ESP_LOGI(TAG, "Disconnected from %s (reason %d)", getName(), reason);
 
     // Defer state machine event to the FreeRTOS timer task to avoid
     // use-after-free: the disconnect action deletes this device, so we
@@ -521,8 +569,9 @@ std::string Device::readJsonString(const std::string &command) {
 }
 
 void Device::drawDeviceMenu() {
-    activeMenu = &menu;
-    activeMenuCount = menu.size();
-
-    drawMenu();
+    int playing = 0;
+    for (size_t row = 0; row < menu.size(); ++row) {
+        if (isPlaying(menu[row])) playing = row;
+    }
+    openMenu(main_menu::Page::Patterns, menu, playing);
 }

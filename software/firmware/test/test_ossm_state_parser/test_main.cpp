@@ -5,6 +5,7 @@
 
 #include "ossm_peripheral_text.h"
 #include "devices/researchAndDesire/ossm/ossm_state_parser.hpp"
+#include "devices/researchAndDesire/ossm/ossm_update_wait.h"
 
 static bool parse(const char *json, OssmStateInfo &out) {
     return parseOssmState(json, std::strlen(json), out);
@@ -608,8 +609,65 @@ void test_pairing_info_handles_odd_input() {
     TEST_ASSERT_FALSE(pairingInfoHasWifi("a;b; 1;d"));
 }
 
+using ossm_update_wait::Next;
+
+// Installs an update that began at `began`: the OSSM says so every second until
+// `quietAfterMs`. What the remote does, and when.
+struct Update {
+    uint32_t slowAtMs = 0;    // the page says that it takes longer, 0 for never
+    uint32_t gaveUpAtMs = 0;  // 0 for never
+    int slowPages = 0;
+};
+static Update install(uint32_t began, uint32_t quietAfterMs) {
+    Update seen;
+    ossm_update_wait::Wait wait(began);
+    for (uint32_t ms = 1000; ms <= 20 * 60 * 1000; ms += 1000) {
+        if (ms <= quietAfterMs) wait.heard(began + ms - 300);
+        const Next next = wait.next(began + ms);
+        if (next == Next::SaySlow) {
+            seen.slowAtMs = ms;
+            ++seen.slowPages;
+        }
+        if (next == Next::GiveUp) {
+            seen.gaveUpAtMs = ms;
+            break;
+        }
+    }
+    return seen;
+}
+
+// It used to go back to its search after three minutes, without a word, and the
+// OSSM homed by itself later.
+void test_the_remote_waits_as_long_as_the_ossm_updates() {
+    // The clock wraps around in the second one.
+    for (const uint32_t began : {5000u, 0u - 200000u}) {
+        const Update quick = install(began, 60 * 1000);
+        TEST_ASSERT_EQUAL(0, quick.slowPages);
+        TEST_ASSERT_UINT32_WITHIN(1000, 120 * 1000, quick.gaveUpAtMs);
+
+        const Update slow = install(began, 10 * 60 * 1000);
+        TEST_ASSERT_EQUAL(1, slow.slowPages);
+        TEST_ASSERT_EQUAL(3 * 60 * 1000, slow.slowAtMs);
+        TEST_ASSERT_UINT32_WITHIN(1000, 11 * 60 * 1000, slow.gaveUpAtMs);
+
+        const Update endless = install(began, UINT32_MAX);
+        TEST_ASSERT_EQUAL(16 * 60 * 1000, endless.gaveUpAtMs);
+    }
+}
+
+// The remote keeps the last thing that the OSSM said. From before the install
+// it says nothing about it.
+void test_a_report_from_before_the_update_does_not_count() {
+    ossm_update_wait::Wait wait(100000);
+    wait.heard(99000);
+    TEST_ASSERT_TRUE(wait.next(159000) == Next::Wait);
+    TEST_ASSERT_TRUE(wait.next(160000) == Next::GiveUp);
+}
+
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(test_the_remote_waits_as_long_as_the_ossm_updates);
+    RUN_TEST(test_a_report_from_before_the_update_does_not_count);
     RUN_TEST(test_parses_base_state_without_optional_fields);
     RUN_TEST(test_parses_update_failure);
     RUN_TEST(test_parses_pairing_fields);

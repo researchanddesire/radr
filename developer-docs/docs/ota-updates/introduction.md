@@ -57,36 +57,46 @@ Updates are managed by the RADR state machine. The update flow is triggered from
 
 ```mermaid
 flowchart TD
-    SettingsMenu[settings_menu] -->|"User selects Update Device"| UpdateCheck{WiFi Connected?}
+    SettingsMenu[settings_menu] -->|"User selects Update Remote"| UpdateCheck{Wi-Fi Connected?}
     UpdateCheck -->|No| UpdateWifi[update.wifi]
-    UpdateWifi -->|"WiFi connects"| Update
+    UpdateWifi -->|"Wi-Fi connects"| Update
     UpdateCheck -->|Yes| Update[update]
 
     Update -->|hasFilesystemUpdate| UpdateFS[update.filesystem]
     Update -->|hasSoftwareUpdate| UpdateSW[update.software]
-    Update -->|"No updates"| UpdateDone[update.done]
+    Update -->|"No updates"| UpToDate[update.uptodate]
+    Update -->|"Failed"| Failed[update.failed]
+    Update -->|"Cancel"| Restart[restart]
 
     UpdateFS -->|"Has software update"| UpdateSW
-    UpdateFS -->|"No software update"| Restart[restart]
+    UpdateFS -->|"Failed"| Failed
 
-    UpdateSW --> Restart
-    UpdateDone --> Restart
+    UpdateSW -->|"Installed"| Restart
+    UpdateSW -->|"Failed"| Failed
+    UpToDate -->|"Restart, or 10 seconds"| Restart
+    Failed -->|"Restart, or 10 seconds"| Restart
 ```
 
 ### State Transitions
 
 | From | To | Condition |
 |------|-----|-----------|
-| `settings_menu` | `update` | User selects "Update Device" + WiFi connected |
-| `settings_menu` | `update.wifi` | User selects "Update Device" + WiFi not connected |
-| `update.wifi` | `update` | WiFi connection established |
+| `settings_menu` | `update` | User selects "Update Remote" + Wi-Fi connected |
+| `settings_menu` | `update.wifi` | User selects "Update Remote" + Wi-Fi not connected |
+| `update.wifi` | `update` | Wi-Fi connection established |
 | `update` | `update.filesystem` | `hasFilesystemUpdate` guard returns true |
 | `update` | `update.software` | `hasSoftwareUpdate` guard returns true (no filesystem update) |
-| `update` | `update.done` | No updates available |
+| `update` | `update.uptodate` | No updates available |
+| `update` | `restart` | Left button (Cancel) |
+| `update`, `update.filesystem`, `update.software` | `update.failed` | The step stopped for a reason (`UpdateFailure` in `src/pages/TextPages.h`) |
 | `update.filesystem` | `update.software` | Filesystem update complete + software update available |
-| `update.filesystem` | `restart` | Filesystem update complete, no software update |
 | `update.software` | `restart` | Software update complete (always restarts) |
-| `update.done` | `restart` | User acknowledges |
+| `update.uptodate`, `update.failed` | `restart` | Right button (Restart), or 10 seconds |
+
+Bluetooth is switched off for the check (`shutdownBleForNetwork`), so every way
+out of an update is a restart. The two install pages have no button: nothing may
+stop an install. The Update Failed page says what happened, what to do next and
+that the remote restarts in 10 seconds.
 
 ## What Gets Updated
 

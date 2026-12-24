@@ -4,8 +4,8 @@
 #include <cstdint>
 
 // Where a QR symbol goes on a page and how it is drawn: dark modules on a
-// light square that leaves a quiet zone of QUIET_ZONE_MODULES light modules
-// on every side of the symbol, as the QR code specification asks. The page
+// light square that leaves a quiet zone of light modules on every side of the
+// symbol, QUIET_ZONE_MODULES as the QR code specification asks. The page
 // itself is black, so without the light square a code reads inverted and
 // has no quiet zone. Pure: covered natively by test/test_qr_code.
 namespace qr_layout {
@@ -22,15 +22,17 @@ struct Placement {
 };
 
 // Modules across the light square: the symbol and a quiet zone on each side.
-constexpr int16_t fieldModules(int16_t modules) {
-    return static_cast<int16_t>(modules + 2 * QUIET_ZONE_MODULES);
+constexpr int16_t fieldModules(int16_t modules,
+                              int16_t quietZone = QUIET_ZONE_MODULES) {
+    return static_cast<int16_t>(modules + 2 * quietZone);
 }
 
 // The largest whole number of pixels per module at which the light square
 // fits `width` by `height`. At least 1, so a box that is too small still
 // gets a symbol rather than none.
-constexpr int16_t scaleFor(int16_t modules, int16_t width, int16_t height) {
-    const int16_t across = fieldModules(modules);
+constexpr int16_t scaleFor(int16_t modules, int16_t width, int16_t height,
+                           int16_t quietZone = QUIET_ZONE_MODULES) {
+    const int16_t across = fieldModules(modules, quietZone);
     const int16_t byWidth = width > 0 ? static_cast<int16_t>(width / across) : 0;
     const int16_t byHeight =
         height > 0 ? static_cast<int16_t>(height / across) : 0;
@@ -42,11 +44,13 @@ constexpr int16_t scaleFor(int16_t modules, int16_t width, int16_t height) {
 // column) and its top row at `top`, as large as fits `maxWidth` by
 // `maxHeight`.
 constexpr Placement place(int16_t modules, int16_t right, int16_t top,
-                          int16_t maxWidth, int16_t maxHeight) {
-    const int16_t scale = scaleFor(modules, maxWidth, maxHeight);
-    const int16_t fieldSize = static_cast<int16_t>(fieldModules(modules) * scale);
+                          int16_t maxWidth, int16_t maxHeight,
+                          int16_t quietZone = QUIET_ZONE_MODULES) {
+    const int16_t scale = scaleFor(modules, maxWidth, maxHeight, quietZone);
+    const int16_t fieldSize =
+        static_cast<int16_t>(fieldModules(modules, quietZone) * scale);
     const int16_t fieldX = static_cast<int16_t>(right - fieldSize);
-    const int16_t quiet = static_cast<int16_t>(QUIET_ZONE_MODULES * scale);
+    const int16_t quiet = static_cast<int16_t>(quietZone * scale);
     return Placement{scale,
                      fieldX,
                      top,

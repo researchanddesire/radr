@@ -1,15 +1,11 @@
 #include "ossmSettings.h"
 
 #include <Arduino.h>
-#include <Fonts/FreeSans9pt7b.h>
-#include <Fonts/FreeSansBold12pt7b.h>
-#include <components/TextButton.h>
 #include <constants/Colors.h>
-#include <constants/Sizes.h>
 #include <devices/researchAndDesire/ossm/ossm_device.hpp>
-#include <pins.h>
 #include <services/display.h>
 #include <services/encoder.h>
+#include <services/lastInteraction.h>
 #include <state/remote.h>
 
 #include <atomic>
@@ -20,18 +16,17 @@
 
 #include "controller.h"
 #include "displayUtils.h"
+#include "formFooters.h"
+#include "heldButtons.h"
 #include "menus.h"
 #include "pages/TextPages.h"
+#include "ui/footer.h"
+#include "ui/settingPages.h"
 #include "utils/psramTask.h"
 #include "utils/stopDrawTask.h"
 
 // Defined in remote.cpp
-extern void fireStateMachineDoneEvent();
-
-const TextPage ossmSettingsSavingPage = {
-    .title = "Saving Settings",
-    .description = "Writing machine settings to the OSSM...",
-};
+extern void fireStateMachineOssmSettingsEvent();
 
 using namespace sml;
 using namespace ossm_rad_ble;
@@ -63,7 +58,6 @@ namespace ossmSettings {
         TaskHandle_t pageTaskHandle = nullptr;
         volatile bool pageTaskExitRequested = false;
 
-        const int16_t buttonY = Display::HEIGHT - 30;
 
         OSSM *currentOssm() {
             if (device == nullptr || !device->hasMachineSettings())
@@ -107,60 +101,29 @@ namespace ossmSettings {
             exitPsramTask();
         }
 
-        void drawTitle(const char *title) {
-            tft.setFont(&FreeSansBold12pt7b);
-            tft.setTextColor(Colors::white);
-            int16_t x1, y1;
-            uint16_t w, h;
-            tft.getTextBounds(title, 0, 0, &x1, &y1, &w, &h);
-            tft.setCursor((Display::WIDTH - w) / 2,
-                          Display::PageY + Display::Padding::P3 - y1);
-            tft.print(title);
-        }
+        static_assert(kFieldCount <= ui::kMaxChanges);
 
-        void drawCentered(const String &text, int16_t baseline) {
-            int16_t x1, y1;
-            uint16_t w, h;
-            tft.getTextBounds(text.c_str(), 0, 0, &x1, &y1, &w, &h);
-            tft.setCursor((Display::WIDTH - w) / 2, baseline);
-            tft.print(text);
+        // Takes the display for one drawing step. The first one of a page
+        // waits as long as it takes: without it the page would stay empty.
+        bool takeDisplay(bool pageShown) {
+            return xSemaphoreTake(displayMutex, pageShown
+                                                    ? pdMS_TO_TICKS(50)
+                                                    : portMAX_DELAY) == pdTRUE;
         }
 
         // ------------------------------------------------------------------
         // Edit page
         // ------------------------------------------------------------------
 
-        const int16_t editValueY = Display::PageY + 60;
-        const int16_t editAreaHeight = buttonY - editValueY - 4;
-
         void drawEditValue(int index, float value) {
             MachineConfig candidate = pendingValid ? pending : stored;
             *field(candidate, index) = value;
             const GeometryError error = validateGeometry(candidate);
-
-            if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE)
-                return;
-            tft.fillRect(0, editValueY, Display::WIDTH, editAreaHeight,
-                         Colors::black);
-
-            tft.setFont(&FreeSansBold12pt7b);
-            tft.setTextColor(Colors::white);
-            drawCentered(formatValue(index, value).c_str(), editValueY + 30);
-
-            tft.setFont(&FreeSans9pt7b);
-            tft.setTextColor(Colors::lightGray);
-            drawCentered(("Was " + formatValue(index, editingOriginal)).c_str(),
-                         editValueY + 60);
-
-            if (error != GeometryError::None) {
-                tft.setFont();
-                tft.setTextColor(Colors::red);
-                wrapText(tft, geometryErrorMessage(error),
-                         {.x = Display::Padding::P2,
-                          .y = editValueY + 80,
-                          .rightPadding = Display::Padding::P2});
-            }
-            xSemaphoreGive(displayMutex);
+            ui::settingValue(
+                tft, formatValue(index, value).c_str(),
+                ("Was " + formatValue(index, editingOriginal)).c_str(),
+                error == GeometryError::None ? ""
+                                             : geometryErrorMessage(error));
         }
 
         void editTask(void *) {
@@ -173,25 +136,24 @@ namespace ossmSettings {
             rightEncoder.setEncoderValue(toEncoder(index, editingOriginal));
 
             clearPage();
-            if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-                drawTitle(spec.label);
-                xSemaphoreGive(displayMutex);
-            }
-            TextButton cancelButton(CANCEL_STRING, pins::BTN_UNDER_L, 20,
-                                    buttonY);
-            cancelButton.tick();
-            TextButton keepButton("Keep", pins::BTN_UNDER_R,
-                                  Display::WIDTH - 90, buttonY);
-            keepButton.tick();
+            ui::FooterBar footer;
             bool shown = false;
-
             long lastCounts = LONG_MIN;
             while (stateMachine->is("ossm_setting_edit"_s) &&
                    !pageTaskExitRequested) {
                 const long counts = rightEncoder.readEncoder();
-                if (counts != lastCounts) {
+                const ui::Pressed pressed = heldButtons();
+                if ((counts != lastCounts ||
+                     !footer.shows(form::kSettingFooter, pressed)) &&
+                    takeDisplay(shown)) {
+                    if (!shown) ui::settingPage(tft, spec.label);
+                    if (counts != lastCounts)
+                        drawEditValue(index, fromEncoder(index, counts));
+                    footer.paint(tft, form::kSettingFooter, pressed);
+                    xSemaphoreGive(displayMutex);
+                    if (shown && counts != lastCounts)
+                        setNotIdle("right_encoder");
                     lastCounts = counts;
-                    drawEditValue(index, fromEncoder(index, counts));
                 }
                 if (!shown) tft.endPage();
                 shown = true;
@@ -204,97 +166,85 @@ namespace ossmSettings {
         // Confirm page
         // ------------------------------------------------------------------
 
+        // What the restart does, or why it cannot be done yet. The texts are
+        // fixed or, like saveError, stay as they are while the page shows.
         struct ConfirmStatus {
             bool canRestart;
-            String text;
+            const char *text;
+
+            bool operator==(const ConfirmStatus &other) const {
+                return canRestart == other.canRestart &&
+                       strcmp(text, other.text) == 0;
+            }
         };
 
         ConfirmStatus confirmStatus() {
             if (!pendingValid || !differsFromStored(pending))
-                return {false, "No changes to save."};
+                return {false, form::kNoChanges};
             const GeometryError error = validateGeometry(pending);
             if (error != GeometryError::None)
                 return {false, geometryErrorMessage(error)};
             std::array<int, kFieldCount> order{};
             if (planWrites(stored, pending, order) < 0)
-                return {false, "Change fewer settings at a time."};
-            if (device == nullptr || !device->canOpenSettings())
-                return {false, "Turn the speed to 0 to restart."};
+                return {false, form::kTooManyChanges};
+            if (device == nullptr || !device->isStill())
+                return {false, form::kStandStillFirst};
             if (!saveError.empty()) return {true, saveError.c_str()};
-            return {true,
-                    "Geometry changes apply only after the OSSM restarts."};
+            return {true, form::kRestartsAndHomes};
         }
 
-        const int16_t confirmStatusY = Display::PageY + 152;
-
-        void drawConfirmStatus(const ConfirmStatus &status) {
-            if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(50)) != pdTRUE)
-                return;
-            tft.fillRect(0, confirmStatusY, Display::WIDTH,
-                         buttonY - confirmStatusY - 2, Colors::black);
-            tft.setFont();
-            const bool isProblem = !status.canRestart || !saveError.empty();
-            tft.setTextColor(isProblem ? Colors::red : Colors::lightGray);
-            wrapText(tft, status.text,
-                     {.x = Display::Padding::P2,
-                      .y = confirmStatusY,
-                      .rightPadding = Display::Padding::P2});
-            xSemaphoreGive(displayMutex);
-        }
-
-        void confirmTask(void *) {
-            clearPage();
-            if (xSemaphoreTake(displayMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-                drawTitle("Restart OSSM?");
-                tft.setFont(&FreeSans9pt7b);
-                tft.setTextColor(Colors::textForeground);
-                int16_t rowY = Display::PageY + 62;
-                for (int index = 0; index < kFieldCount; ++index) {
-                    const float from = fieldValue(stored, index);
-                    const float to = fieldValue(pending, index);
-                    if (!pendingValid || sameValue(from, to)) continue;
-                    tft.setCursor(Display::Padding::P2, rowY);
-                    tft.print((std::string(kFields[index].label) + ": " +
-                               formatValue(index, from) + " > " +
-                               formatValue(index, to))
-                                  .c_str());
-                    rowY += 18;
-                }
-                xSemaphoreGive(displayMutex);
+        // One line for each setting that changes.
+        std::vector<std::string> changedFields() {
+            std::vector<std::string> changes;
+            for (int index = 0; pendingValid && index < kFieldCount; ++index) {
+                const float from = fieldValue(stored, index);
+                const float to = fieldValue(pending, index);
+                if (sameValue(from, to)) continue;
+                changes.push_back(formatChange(index, from, to));
             }
+            return changes;
+        }
 
-            TextButton cancelButton(CANCEL_STRING, pins::BTN_UNDER_L, 20,
-                                    buttonY);
-            cancelButton.tick();
-            TextButton editButton("Edit", pins::BTN_UNDER_C,
-                                  (Display::WIDTH - 70) / 2, buttonY);
-            editButton.tick();
-            TextButton restartButton("Restart", pins::BTN_UNDER_R,
-                                     Display::WIDTH - 90, buttonY);
+        void drawChanges(const std::vector<std::string> &changes) {
+            const char *lines[ui::kMaxChanges] = {};
+            for (size_t row = 0; row < changes.size(); ++row) {
+                lines[row] = changes[row].c_str();
+            }
+            ui::changesPage(tft, lines, changes.size());
+        }
 
-            bool first = true;
+        void showChanges() {
+            const std::vector<std::string> changes = changedFields();
+            ui::FooterBar footer;
             bool shown = false;
             ConfirmStatus last{false, ""};
             while (stateMachine->is("ossm_settings_confirm"_s) &&
                    !pageTaskExitRequested) {
                 const ConfirmStatus status = confirmStatus();
-                if (first || status.canRestart != last.canRestart ||
-                    status.text != last.text) {
-                    first = false;
+                const ui::Footer labels =
+                    form::changesFooter(status.canRestart);
+                const ui::Pressed pressed = heldButtons();
+                const bool newStatus = !shown || !(status == last);
+                if ((newStatus || !footer.shows(labels, pressed)) &&
+                    takeDisplay(shown)) {
+                    if (!shown) drawChanges(changes);
+                    if (newStatus)
+                        ui::changesStatus(
+                            tft, changes.size(), status.text,
+                            !status.canRestart || !saveError.empty());
+                    footer.paint(tft, labels, pressed);
+                    xSemaphoreGive(displayMutex);
                     last = status;
-                    restartButton.setColors(status.canRestart
-                                                ? Colors::textBackground
-                                                : Colors::disabled,
-                                            status.canRestart
-                                                ? Colors::buttonLabel
-                                                : Colors::textUnfocused);
-                    drawConfirmStatus(status);
                 }
-                restartButton.tick();
                 if (!shown) tft.endPage();
                 shown = true;
                 vTaskDelay(50 / portTICK_PERIOD_MS);
             }
+        }
+
+        void confirmTask(void *) {
+            clearPage();
+            showChanges();  // its strings are released when it returns
             finishPageTask();
         }
 
@@ -329,7 +279,8 @@ namespace ossmSettings {
                     if (!client->readSetting(kFields[index].path, read,
                                              failure)) {
                         // An OSSM without them leaves the list for the main
-                        // menu (the `done` transitions in state/machine.h).
+                        // menu (the ossm_settings_event rows in
+                        // state/machine.h).
                         const MachineSettings known =
                             machineSettingsFrom(failure);
                         client->noteMachineSettings(known);
@@ -359,7 +310,7 @@ namespace ossmSettings {
 
         void loadTask(void *param) {
             load(static_cast<std::shared_ptr<OssmRadBle> *>(param));
-            fireStateMachineDoneEvent();
+            fireStateMachineOssmSettingsEvent();
             vTaskDelete(nullptr);
         }
 
@@ -418,7 +369,7 @@ namespace ossmSettings {
 
         void saveTask(void *param) {
             save(static_cast<std::shared_ptr<OssmRadBle> *>(param));
-            fireStateMachineDoneEvent();
+            fireStateMachineOssmSettingsEvent();
             vTaskDelete(nullptr);
         }
 
@@ -442,44 +393,53 @@ namespace ossmSettings {
             return std::nullopt;
         }
 
-        void addInfoItem(const char *name, const uint8_t *bitmap,
+        void addInfoItem(const char *name,
                          std::optional<std::string> description) {
-            MenuItem item{MenuItemE::OSSM_SETTINGS_INFO, name, bitmap,
-                          std::move(description)};
-            item.color = Colors::textForegroundSecondary;
-            listMenu.push_back(item);
+            listMenu.push_back({.id = MenuItemE::OSSM_SETTINGS_INFO,
+                                .name = name,
+                                .description = std::move(description),
+                                .color = Colors::textForegroundSecondary});
         }
 
         void buildListMenu() {
             listMenu.clear();
-            listMenu.push_back(
-                {MenuItemE::OSSM_SETTINGS_MAIN_MENU, "Main Menu", bitmap_back});
-
             switch (loadStatus.load()) {
                 case LoadStatus::Loaded:
                     for (int index = 0; index < kFieldCount; ++index) {
-                        MenuItem item{MenuItemE::OSSM_SETTING_FIELD,
-                                      formatField(index, shownValue(index)),
-                                      bitmap_settings, fieldDescription(index)};
-                        item.metaIndex = index;
-                        listMenu.push_back(item);
+                        listMenu.push_back(
+                            {.id = MenuItemE::OSSM_SETTING_FIELD,
+                             .name = formatField(index, shownValue(index)),
+                             .description = fieldDescription(index),
+                             .metaIndex = index});
                     }
                     break;
                 case LoadStatus::Unsupported:
-                    // Shown only until the `done` transition leaves for the
-                    // main menu.
-                    addInfoItem("Settings not available", bitmap_settings,
+                    // Shown only until ossm_settings_event leaves for the
+                    // menu.
+                    addInfoItem("Settings not available",
                                 "This OSSM's machine settings cannot be "
                                 "changed from the remote.");
                     break;
                 case LoadStatus::Failed:
-                    addInfoItem("Could not read settings", bitmap_restart,
-                                loadError + ". Select to try again.");
+                    addInfoItem("Could not read settings",
+                                loadError + ". Press Retry to try again.");
                     break;
                 case LoadStatus::NotLoaded:
                 case LoadStatus::Loading:
-                    addInfoItem("Loading...", bitmap_update, std::nullopt);
+                    addInfoItem("Loading...", std::nullopt);
                     break;
+            }
+        }
+
+        // What the right button does on the list.
+        const char *listAction() {
+            switch (loadStatus.load()) {
+                case LoadStatus::Loaded:
+                    return SELECT_STRING;
+                case LoadStatus::Failed:
+                    return RETRY_STRING;
+                default:
+                    return EMPTY_STRING;
             }
         }
 
@@ -502,17 +462,10 @@ namespace ossmSettings {
 
     void drawList() {
         stopPageTask();
-        stopMenuTask();
-        stopControllerTask();
-        // The menu task adds a fresh speed readout each time it starts.
-        if (device != nullptr) device->clearDisplayObjects();
-
+        closeMenu();  // before the list changes under it
         buildListMenu();
-        tabBarHeight = 0;
-        activeMenu = &listMenu;
-        activeMenuCount = listMenu.size();
-        currentOption = constrain(listSelection, 0, activeMenuCount - 1);
-        drawMenu();
+        openMenu(main_menu::Page::MachineSetup, listMenu, listSelection,
+                 listAction());
     }
 
     void retryLoad() {
@@ -585,10 +538,10 @@ namespace ossmSettings {
                                nullptr, 1) != pdPASS) {
             delete holder;
             saveError = "Could not start saving";
-            // Leave the state machine's on_entry before sending `done`.
+            // Leave the state machine's on_entry before sending the event.
             xTimerPendFunctionCall(
-                [](void *, uint32_t) { fireStateMachineDoneEvent(); }, nullptr,
-                0, pdMS_TO_TICKS(10));
+                [](void *, uint32_t) { fireStateMachineOssmSettingsEvent(); },
+                nullptr, 0, pdMS_TO_TICKS(10));
         }
     }
 
