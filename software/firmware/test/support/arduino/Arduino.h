@@ -28,6 +28,7 @@ inline void yield() {}
 class String {
   public:
     String(const char *text = "") : text_(text == nullptr ? "" : text) {}
+    explicit String(unsigned number) : text_(std::to_string(number)) {}
     const char *c_str() const { return text_.c_str(); }
     unsigned length() const { return static_cast<unsigned>(text_.size()); }
 

@@ -156,6 +156,7 @@ It puts current through a person. `software/firmware/src/devices/dglab/README.md
 - Every task that a person needs to stop the output reports to `Safety`, and the output stops 1.5 seconds after one of them went silent. `showFrame` has nothing to do while the page stays as it is, so the page asks it for a sign of life (`FrameDisplay::lastPassMs`). `askToStop` never waits, from any task.
 - The warning, Start and the maximums take the remote's own buttons and knobs. An app can only stop the output. Whatever leaves `estim_control` ends it.
 - Maximums begin at 0, and what cannot be read back exactly is 0.
+- `test_coyote_battery_sleep` runs the remote's whole program (`main.cpp`, its tasks, the state table and the page) against the stand-in for a Coyote, on a clock of its own. An empty battery ends the output for good, a warning about the battery never takes Stop, Menu or the knobs away, and the remote sleeps only once the output has ended. What the output does over time, or together with another part of the remote, belongs there. A new part that the program calls needs a line in its `remote.cpp`.
 
 ## Factory Reset
 

@@ -51,12 +51,14 @@ Two rules are the remote's own:
 - The buttons, the knobs and the screen have to be alive. When one of them has not
   reported for 1.5 seconds, the output stops: without it the person could not stop, or
   would not see what plays.
-- After 10 minutes without a touch the output stops.
+- After 10 minutes without a touch the output stops. The remote itself sleeps half an hour
+  after the output has ended, and stays awake while the Coyote plays.
 
 **What else ends the output:** the middle button, from the moment it goes down; leaving
-the page in any way; a lost connection; sleep, a restart or an update. A Coyote plays a
-command for 0.1 seconds and is silent without the next one, so it also falls silent when
-the remote crashes or its battery runs out.
+the page in any way; a lost connection; an empty battery in the remote; sleep, a restart
+or an update. The warnings about a low battery leave the output and its page alone. A
+Coyote plays a command for 0.1 seconds and is silent without the next one, so it also
+falls silent when the remote crashes or loses its power.
 
 **The maximums** are set on the remote, for each channel, while nothing plays, and Save
 has to be held for 3 seconds. They begin at 0. They are kept in flash with a checksum.
@@ -98,4 +100,6 @@ the control screen, with nothing playing.
 The pages are `pages/estim.cpp`, `pages/estimTexts.cpp` and `ui/estimPage.cpp`. The native
 tests are `test_coyote` (rules, protocol, link and a hanging task), `test_coyote_menu`,
 `test_button_labels` (Start and the warning take a press on the remote, Stop works for
-everybody) and `test_screens`.
+everybody), `test_screens`, and `test_coyote_battery_sleep`: the remote's whole program,
+from switching it on, with an empty battery, the warnings before it and the automatic
+sleep.
