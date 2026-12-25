@@ -43,7 +43,7 @@ typedef Device *(*DeviceFactory)(const NimBLEAdvertisedDevice *advertisedDevice,
                                  const NimBLEUUID &service);
 ```
 
-`service` is the advertised service UUID the device was listed by, which need not be the first one it advertises.
+`service` is the advertised service UUID the device was listed by, which need not be the first one it advertises. It is empty for a toy that was listed by its name.
 
 ### Key Functions
 
@@ -51,7 +51,8 @@ typedef Device *(*DeviceFactory)(const NimBLEAdvertisedDevice *advertisedDevice,
 |----------|---------|
 | `initRegistry()` | Populates the registry with hardcoded and dynamic devices |
 | `findDeviceFactory(uuid, name)` | The factory for a device that advertises `uuid` under `name`, or `nullptr` |
-| `getDeviceProtocolFile(uuid)` | The protocol file of a Buttplug service |
+| `findDeviceFactoryByName(name)` | The factory for a toy that a Buttplug protocol knows by its name, whatever else it advertises, or `nullptr` |
+| `getDeviceProtocolFile(uuid, name)` | The protocol file of a device that one of the two functions above found |
 
 ## Hardcoded Devices
 
@@ -104,11 +105,11 @@ Every Buttplug device is driven by `LovenseDevice`, which speaks only Lovense's 
 
 ### Factory Flow
 
-When a device advertises a registered Buttplug service UUID:
+1. During the scan, `findDeviceFactory(uuid, name)` lists a device that advertises a registered Buttplug service UUID, but only if its name matches one of the protocol's `communication[0].btle.names` patterns. Many of these services (Nordic UART, `0xFFF0`) are generic and used by products of every kind. A toy that advertises none of them is listed when its name matches (`findDeviceFactoryByName(name)`).
+2. When the device is chosen, `ButtplugIODeviceFactory` creates a `LovenseDevice` with the service it was listed by and the path of its protocol file.
+3. Once connected, the device reads that file from LittleFS and finds its service with the `tx` and `rx` characteristics: the service it was listed by, or else the first of its services that the file knows or that follows Lovense's numbering. A device without one is not a toy, and the connection ends.
 
-1. During the scan, `findDeviceFactory(uuid, name)` lists the device only if its advertised name matches one of the protocol's `communication[0].btle.names` patterns. Many of these services (Nordic UART, `0xFFF0`) are generic and used by products of every kind.
-2. When the device is chosen, `ButtplugIODeviceFactory` reads that protocol file from LittleFS, checks the name again, and extracts the `tx` and `rx` characteristics for the service UUID the device was listed by
-3. Creates a `LovenseDevice` instance with that service and configuration
+The file is read on the connection task, so the buttons keep working meanwhile, and only with the first connection to a toy.
 
 Name patterns use `*` for any run of characters; every other character, `+`, `.` and brackets included, matches only itself (`src/devices/buttplugio/nameMatch.h`).
 
@@ -162,7 +163,7 @@ Spec files follow the Buttplug.io v4 format:
 
 1. **Scan**: RADR scans for BLE devices
 2. **Extract UUID**: Gets each advertised service UUID in turn
-3. **Registry Lookup**: `findDeviceFactory(serviceUUID, name)` finds the factory; the first service that has one is the one the device is listed by
+3. **Registry Lookup**: `findDeviceFactory(serviceUUID, name)` finds the factory; the first service that has one is the one the device is listed by. Without such a service, `findDeviceFactoryByName(name)` looks for a toy of that name
 4. **Create Device**: Factory instantiates the appropriate device class for that service
 
 ## Adding New Device Support
@@ -205,7 +206,7 @@ Create a new device class in `src/devices/` that extends the `Device` base class
 
 ### Step 6: Implement required methods
 
-Implement `getServiceUUID()`, `getName()`, and any device-specific control logic.
+Implement `findService(client)`, which returns the service the remote drives the device by, `getName()`, and any device-specific control logic.
 
 ### Step 7: Register in initRegistry
 
@@ -246,7 +247,7 @@ When developing locally, use PlatformIO's "Upload Filesystem" feature to flash t
 
 The planned workflow for production devices:
 
-1. Navigate to **Settings > Look for updates** on the device
+1. Open **Settings**, **Update Remote** on the device
 2. RADR checks for registry updates from the server
 3. Updated `registry.json` and protocol files are downloaded OTA
 4. New device support is available without a full firmware update
