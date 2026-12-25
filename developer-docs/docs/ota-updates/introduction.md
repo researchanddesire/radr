@@ -71,7 +71,7 @@ flowchart TD
 | `update.wifi` | `update` | Wi-Fi connection established |
 | `update` | `update.filesystem` | `hasFilesystemUpdate` guard returns true |
 | `update` | `update.software` | `hasSoftwareUpdate` guard returns true (no filesystem update) |
-| `update` | `update.uptodate` | No updates available |
+| `update` | `update.uptodate` | Nothing to install. The page says "Up to Date" for the reason `already-current`, and "No Update" for any other |
 | `update` | `restart` | Left button (Cancel) |
 | `update`, `update.filesystem`, `update.software` | `update.failed` | The step stopped for a reason (`UpdateFailure` in `src/pages/TextPages.h`) |
 | `update.filesystem` | `update.software` | Filesystem update complete + software update available |
@@ -165,12 +165,13 @@ The new application starts on trial. `setup()` calls `confirmRunningFirmware()` 
 | `UpdateFailure` | When |
 |-----------------|------|
 | `NoWifi` | Wi-Fi was gone when RADR wanted to ask |
-| `NoServer` | The dashboard did not answer, or its answer could not be used |
-| `BadPlan` | The first check above failed |
+| `NoServer` | The dashboard did not answer |
+| `BadPlan` | The dashboard answered with an error or with something that RADR cannot use, or the first check above failed |
 | `NotVerified` | The offer was refused |
 | `NoMemory` | Too little free memory after Bluetooth was switched off, or a task could not start |
 | `ConnectionLost` | Wi-Fi was gone before an install began |
-| `NotInstalled` | A download broke off, or the image was not the signed one |
+| `LibraryNotInstalled` | The filesystem was not installed: its download broke off, or the image was not the signed one. Toys may be missing until an update succeeds, and the page says so |
+| `NotInstalled` | The application was not installed, for the same reasons |
 
 RADR runs the firmware it had before in every one of these cases. The device files can be newer than that firmware: when the filesystem was installed and the application then failed, the new files stay.
 

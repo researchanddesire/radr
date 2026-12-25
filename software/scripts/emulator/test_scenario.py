@@ -126,6 +126,9 @@ class Validation(unittest.TestCase):
             dict(simple([{"at": 0, "end": True}]), router={"name": "Home"}),
             dict(simple([{"at": 0, "end": True}]), router={"name": "Home", "password": ""}),
             simple([{"at": 0, "end": True}], after=scenario.STORED),
+            dict(simple([]), boot={"used": "yes"}),
+            dict(simple([]), boot={"used": True, "primed": True}),
+            dict(simple([]), expect={"flash_left": "core dump"}),
         ]
         for sc in bad:
             with self.assertRaises(scenario.ScenarioError, msg=json.dumps(sc)):

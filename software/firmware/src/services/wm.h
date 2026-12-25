@@ -33,6 +33,8 @@ bool joinWifi(const char *name, const char *password);
 // the outcome.
 const char *joiningWifi();
 WifiJoin::Outcome wifiJoinOutcome();
+// Switches Wi-Fi off until the remote restarts. False when it is still on.
+bool endWifiForGood();
 
 // Somebody may want the Wi-Fi now: a remote that is off its saved network
 // tries again at once (services/wifiKeeper.h).

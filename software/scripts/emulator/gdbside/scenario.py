@@ -119,6 +119,12 @@ def validate(sc):
                 raise ScenarioError(f"{here}: save is [name, password], in a scenario with a router")
             if "measure" in act and (not isinstance(act["measure"], str) or not act["measure"].strip()):
                 raise ScenarioError(f"{here}: measure names the point being measured")
+    boot = sc.get("boot", {})
+    if boot not in ({}, {"primed": True}, {"used": True}):
+        raise ScenarioError("boot is {\"primed\": true} or {\"used\": true}")
+    flash_left = sc.get("expect", {}).get("flash_left", [])
+    if not isinstance(flash_left, list) or not all(isinstance(name, str) for name in flash_left):
+        raise ScenarioError("expect.flash_left lists what may still be in the flash")
     limits = sc.get("limits", {})
     for key in ("firmware_ms", "wall_s"):
         if key in limits and (not isinstance(limits[key], (int, float)) or limits[key] <= 0):

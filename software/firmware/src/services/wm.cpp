@@ -298,6 +298,19 @@ WifiJoin::Outcome wifiJoinOutcome() { return wifiJoin.outcome(); }
 
 void lookForWifi() { networkWanted = true; }
 
+// Nothing switches it on again: without the driver there is no saved network
+// for the keeper to look for.
+bool endWifiForGood() {
+    if (wmMutex == nullptr ||
+        xSemaphoreTake(wmMutex, pdMS_TO_TICKS(5000)) != pdTRUE) {
+        return false;
+    }
+    closePortalLocked();
+    const bool off = WiFi.mode(WIFI_OFF);
+    xSemaphoreGive(wmMutex);
+    return off;
+}
+
 void serviceSetupPortal() {
     if (wmMutex != nullptr &&
         xSemaphoreTake(wmMutex, pdMS_TO_TICKS(100)) == pdTRUE) {

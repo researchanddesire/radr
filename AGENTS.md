@@ -146,6 +146,13 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - Never send more than three Bluetooth messages to the OSSM without a wait in between, and start no long read right before a mode change: released OSSM firmware drops the link when its Bluetooth gets too much at once (researchanddesire/OSSM#134). `test_ossm_stop` counts the packets.
 - `test_state_walk` takes every way through the pages with the real table, actions and guards (`src/state`) and checks in each situation that a button stops what moves, that "stopped" is true, that a lost link is noticed, that nothing starts by itself, and that an app does nothing that needs a hand. A new page, event or menu row needs its step there; the test names a page that it does not reach. Its `devices/device.cpp` follows the device classes: change them together.
 
+## Factory Reset
+
+- Settings, Factory Reset takes everything its owner put there off the remote before it is sold or sent in (`tasks/factoryReset.h`, `test_factory_reset`, emulator scenario `factory-reset`). It erases the settings partition (NVS) and the core dump partition whole and reads both back. Never replace that by removing entries: NVS only marks them, and their bytes stay in the flash.
+- Keep anything new that says something about a person or their network in the default NVS partition, or erase its place in `factoryReset.cpp` as well.
+- Only the signed proof of the firmware (`fw-prov`) is written back. It says nothing about a person, and the dashboard reads it with the next update check.
+- It opens and erases only on the remote's own Right button (`pressedByHand`). Never give it a Bluetooth operation, a serial command or a timer.
+
 ## OSSM Pairing and Wi-Fi Sharing
 
 - The RADR sends its Wi-Fi name and password to an OSSM only from Share Wi-Fi pressed on the remote's own Right button (`pressedByHand`), and only to an OSSM that reports `"security":"paired"` over a link encrypted with a key from code pairing (`Device::canShareWiFi`, `ossm_link::maySendWifiPassword`). An OSSM on older, open firmware never gets it; it sets up Wi-Fi itself. Never share on connect or on joining a network, and never log the value.
@@ -157,7 +164,7 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - The battery gauge and the motion sensor share one I2C bus, and two tasks read them. Hold `sensorBus()` (`services/sensorBus.h`) around a whole reading, from its first message to its last byte. `test_sensor_bus` fails when another file uses `Wire` or a sensor.
 - The BLE scan logs only supported devices, by service and RSSI, never an advertised name; other people's devices are not logged at all.
 - `device.firmwareProvenance` over Bluetooth is a summary (origin, key id, provenance id, image hash, empty `compactJws`). The signed token goes to the dashboard with the update check only.
-- The staging observer (`services/radHil.cpp`) recognises the bench network by the SHA-256 of its name (`services/radHilReport.h`, `test_rad_hil_report`) and reports `192.0.2.1` for any usable station address. Keep the bench network's name and the unit's address out of source and logs.
+- The staging observer (`services/radHil.cpp`) recognises the bench network by the SHA-256 of its name (`services/radHilReport.h`, `test_rad_hil_report`) and reports `192.0.2.1` for any usable station address, as the `RADR_HEALTH` line of every build does. Keep the bench network's name and the unit's address out of source and logs.
 - The state machine lock (`utils/RecusiveMutex.h`, `utils/waitingLock.h`, `test_state_machine_lock`) never lets an event through without it: it waits for as long as another task holds it and logs the holder every five seconds. So the NimBLE host task never calls `process_event` (hand the event to the timer task with `xTimerPendFunctionCall`), and no action waits without a limit for a task that processes events.
 
 ## Development Safety
