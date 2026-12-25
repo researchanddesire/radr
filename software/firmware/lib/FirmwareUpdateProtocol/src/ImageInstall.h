@@ -104,7 +104,9 @@ const char *loadVerified(Connection &connection, Hash &hash, const Image &image,
         });
     if (!isHashed) return "artifact SHA-256 could not be computed";
     if (error != nullptr) return error;
-    return hash.end() == image.sha256 ? nullptr : "artifact SHA-256 mismatch";
+    const std::string digest = hash.end();
+    if (digest.empty()) return "artifact SHA-256 could not be computed";
+    return digest == image.sha256 ? nullptr : "artifact SHA-256 mismatch";
 }
 
 // Writes the image to the flash while it arrives. For the firmware: it goes
