@@ -174,6 +174,17 @@ int installChecks() {
     CHECK(run.installed && Update.command == U_SPIFFS);
     ++checks;
 
+    // Device files that are there already are not loaded again. Others are.
+    deviceFiles = image;
+    run = install(artifact, signedSha256, signedSize, U_SPIFFS);
+    CHECK(run.installed && httpServer.initCalls == 0 && Update.beginCalls == 0);
+    run = install(artifact, signedSha256, signedSize);
+    CHECK(run.installed && httpServer.initCalls == 1 && Update.endCalls == 1);
+    deviceFiles[5000] ^= 0x01;
+    run = install(artifact, signedSha256, signedSize, U_SPIFFS);
+    CHECK(run.installed && httpServer.initCalls == 1 && Update.endCalls == 1);
+    checks += 3;
+
     // An offered image that is not the signed one is refused before any
     // connection is made.
     auto otherImage = artifact;

@@ -7,6 +7,8 @@
 // Nothing is logged or waited for on the host.
 template <typename... Values>
 void ESP_LOGW(const char *, const char *, Values...) {}
+template <typename... Values>
+void ESP_LOGI(const char *, const char *, Values...) {}
 inline void delay(std::uint32_t) {}
 
 class String {
