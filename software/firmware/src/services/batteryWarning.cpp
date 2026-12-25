@@ -16,6 +16,9 @@ static const char *BATTERY_TAG = "Battery";
 static constexpr uint32_t kGaugeStartsMs = 2000;
 
 void watchBattery() {
+    static ChargerWatch charger;
+    if (charger.changed(isCharging())) setNotIdle("charger");
+
     static uint32_t nextLook = millis() + kGaugeStartsMs;
     if (static_cast<int32_t>(millis() - nextLook) < 0) return;
     nextLook = millis() + BatteryWatch::kLookEveryMs;

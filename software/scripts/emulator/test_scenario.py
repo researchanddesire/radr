@@ -62,8 +62,8 @@ class FakeWorld:
         self.enc[name] += detents
         self.log.append((self.now, "n", (name, self.enc[name])))
 
-    def set_battery(self, percent, volts=None):
-        self.battery = (percent, volts)
+    def set_battery(self, percent, volts=None, charging=False):
+        self.battery = (percent, volts, charging)
 
     def leave_untouched(self, seconds):
         self.untouched = (self.now, seconds)
@@ -119,6 +119,8 @@ class Validation(unittest.TestCase):
             simple([{"at": 0, "button": "left"}]),
             simple([{"at": 0, "battery": 140}]),
             simple([{"at": 0, "battery": 1, "volts": 330}]),
+            simple([{"at": 0, "battery": 1, "charging": 1}]),
+            simple([{"at": 0, "charging": True}]),
             simple([{"at": 0, "volts": 3.2}]),
             simple([{"at": 0, "untouched": 0}]),
             simple([{"at": 0, "untouched": "long"}]),
@@ -167,12 +169,17 @@ class Playing(unittest.TestCase):
                      {"at": 1000, "battery": 12}, {"at": 1500, "end": True}]), w, {0: "device list"})
         self.assertEqual([(t, what) for t, kind, what in w.log if kind == "b"],
                          [(100, ("left_shoulder", 1)), (900, ("left_shoulder", 0))])
-        self.assertEqual(w.battery, (12, None))
+        self.assertEqual(w.battery, (12, None, False))
 
     def test_a_battery_about_to_give_out(self):
         w = FakeWorld()
         play(simple([{"at": 100, "battery": 2, "volts": 3.2}, {"at": 200, "end": True}]), w, {0: "device list"})
-        self.assertEqual(w.battery, (2, 3.2))
+        self.assertEqual(w.battery, (2, 3.2, False))
+
+    def test_a_battery_that_charges(self):
+        w = FakeWorld()
+        play(simple([{"at": 100, "battery": 9, "charging": True}, {"at": 200, "end": True}]), w, {0: "device list"})
+        self.assertEqual(w.battery, (9, None, True))
 
     def test_a_long_wait_is_not_played(self):
         w = FakeWorld()

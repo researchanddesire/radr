@@ -62,5 +62,7 @@ int main(int, char **) {
     RUN_TEST(test_footer_labels_fit_and_keep_apart);
     RUN_TEST(test_footer_middle_label_is_centred);
     RUN_TEST(test_a_low_battery_stays_in_its_place);
+    RUN_TEST(test_the_battery_sign_follows_the_charge);
+    RUN_TEST(test_the_cable_shows_without_the_gauge);
     return UNITY_END();
 }

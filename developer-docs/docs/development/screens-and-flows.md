@@ -38,7 +38,9 @@ connected to it and while its Wi-Fi setup is open, but not for a computer on its
 
 When the battery falls below 20 %, and again below 10 %, the remote beeps, vibrates and
 turns the screen on. As long as it is that low, its percentage stands in the status bar in
-the place of the Wi-Fi icon.
+the place of the Wi-Fi icon. While the battery charges, the battery icon is green with a
+bolt in it, and the remote does not warn. Plugging the cable in or pulling it out turns
+the screen on.
 
 ## Screens
 

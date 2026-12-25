@@ -2,13 +2,14 @@
   "schema": "rad-scenario/1",
   "id": "battery-low",
   "name": "The battery runs down",
-  "description": "On the main menu the battery falls to 18 %: the remote beeps and shows the percentage in the place of the Wi-Fi icon. Nobody touches it, and the screen dims. At 8 % it beeps again and the screen comes on. Then the voltage falls below 3.3 V: half a minute later the remote says that it is time to charge, and goes to sleep. The run ends with the sleep.",
-  "limits": {"firmware_ms": 150000, "wall_s": 1500},
+  "description": "On the main menu the battery falls to 18 %: the remote beeps and shows the percentage in the place of the Wi-Fi icon. Nobody touches it, and the screen dims. The cable goes in: the screen comes on, and the battery icon is green with a flash in it. The cable comes out, and the screen dims again. At 8 % the remote beeps again and the screen comes on. Then the voltage falls below 3.3 V: half a minute later the remote says that it is time to charge, and goes to sleep. The run ends with the sleep.",
+  "limits": {"firmware_ms": 200000, "wall_s": 1500},
   "milestones": [
     {"symbol": "playBuzzerPattern", "label": "sound"},
+    {"symbol": "restoreScreenBrightness", "label": "screen on"},
     {"symbol": "esp_light_sleep_start", "label": "sleep"}
   ],
-  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "sound", "sleep"], "ram_free_min_at_least": 124000, "ram_largest_min_at_least": 83000},
+  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "sound", "screen on", "sleep"], "ram_free_min_at_least": 124000, "ram_largest_min_at_least": 83000},
   "steps": [
     {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
       {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
@@ -17,7 +18,11 @@
       {"at": 4000, "battery": 18, "label": "battery at 18 %"}
     ]},
     {"after": "sound", "chapter": "Below 20 %", "timeout_ms": 50000, "do": [
-      {"at": 34000, "battery": 8, "label": "battery at 8 %"}
+      {"at": 34000, "battery": 18, "charging": true, "label": "on a charger"}
+    ]},
+    {"after": "screen on", "chapter": "Charging", "timeout_ms": 55000, "do": [
+      {"at": 5000, "battery": 18, "label": "unplugged"},
+      {"at": 40000, "battery": 8, "label": "battery at 8 %"}
     ]},
     {"after": "sound", "chapter": "Below 10 %", "timeout_ms": 60000, "do": [
       {"at": 4000, "battery": 2, "volts": 3.2, "label": "battery at 3.2 V"}

@@ -7,7 +7,7 @@
 // whatever the screen shows (services/battery.cpp).
 //
 // - Below 20 %, and again below 10 %, the remote says so once: not again before
-//   it has been charged.
+//   it has been charged, and not while it charges.
 // - Before the battery gives out, the remote stops the device and goes to sleep
 //   (battery_empty_event). An empty remote is gone from one moment to the next.
 //   An OSSM stops by itself then, but a toy runs on, and nothing is left to
@@ -19,6 +19,7 @@
 struct BatteryReading {
     float percent = NAN;
     float volts = NAN;
+    bool charging = false;
 
     // The gauge answered, with something that a battery can have. A gauge that
     // does not answer reads as NAN.
@@ -48,7 +49,7 @@ class BatteryWatch {
     // The gauge has not answered for as long: its last answer counts no more.
     static constexpr int kMissedLooks = 6;
 
-    // Call it every kLookEveryMs.
+    // Call it every kLookEveryMs. A battery that charges does not run empty.
     BatteryNotice look(const BatteryReading &reading) {
         if (!reading.plausible()) {
             lowVolts_ = 0;
@@ -58,7 +59,7 @@ class BatteryWatch {
         missed_ = 0;
         percent_ = static_cast<uint8_t>(fminf(reading.percent, 100));
 
-        const bool sinks = reading.volts < kEmptyVolts;
+        const bool sinks = reading.volts < kEmptyVolts && !reading.charging;
         lowVolts_ = sinks ? lowVolts_ + 1 : 0;
         if (lowVolts_ >= kEmptyLooks) empty_ = true;
 
@@ -73,7 +74,11 @@ class BatteryWatch {
                    told_ == BatteryNotice::VeryLow) {
             told_ = BatteryNotice::Low;
         }
-        return told_ > before ? told_ : BatteryNotice::None;
+        if (told_ <= before) return BatteryNotice::None;
+        if (!reading.charging) return told_;
+        // It charges already. Unplugged too early, it says so after all.
+        told_ = before;
+        return BatteryNotice::None;
     }
 
     // The gauge answers; before that, and without one, the charge is not known.
@@ -89,4 +94,29 @@ class BatteryWatch {
     uint8_t percent_ = 0;
     bool empty_ = false;
     BatteryNotice told_ = BatteryNotice::None;
+};
+
+// Tells when the charging begins or ends. The battery icon shows it, but icons
+// are drawn only while the screen is lit, and it is mostly dark when somebody
+// reaches for the cable.
+class ChargerWatch {
+  public:
+    // A plug bounces, so a change counts from the second look in a row.
+    static constexpr int kSteadyLooks = 2;
+
+    // Call it once a second. True once for each change.
+    bool changed(bool charging) {
+        if (charging == charging_) {
+            looks_ = 0;
+            return false;
+        }
+        if (++looks_ < kSteadyLooks) return false;
+        charging_ = charging;
+        looks_ = 0;
+        return true;
+    }
+
+  private:
+    bool charging_ = false;
+    int looks_ = 0;  // in a row that say something else
 };

@@ -153,6 +153,56 @@ void test_the_voltage_decides_that_it_is_empty() {
     TEST_ASSERT_FALSE(watch.empty());
 }
 
+void test_a_battery_that_charges_does_not_run_empty() {
+    BatteryWatch watch;
+    for (int look = 0; look < 1000; ++look) watch.look({0, 3.0f, true});
+    TEST_ASSERT_FALSE(watch.empty());
+    TEST_ASSERT_TRUE(isEmptyAfter(watch, BatteryWatch::kEmptyLooks, 3.0f));
+}
+
+// Nobody has to be told to charge it. Unplugged too early, it says so after
+// all.
+void test_a_low_battery_that_charges_is_not_told() {
+    BatteryWatch watch;
+    for (const float percent : {8.0f, 9.0f, 12.0f}) {
+        TEST_ASSERT_TRUE(watch.look({percent, 3.6f, true}) == kNone);
+        TEST_ASSERT_TRUE(watch.low());
+    }
+    TEST_ASSERT_TRUE(lookAt(watch, 12) == kLow);
+    TEST_ASSERT_TRUE(watch.look({9, 3.6f, true}) == kNone);
+    TEST_ASSERT_TRUE(lookAt(watch, 9) == kVeryLow);
+    // What was told before the cable went in is no news after it.
+    TEST_ASSERT_TRUE(watch.look({9, 3.6f, true}) == kNone);
+    TEST_ASSERT_TRUE(lookAt(watch, 9) == kNone);
+    // Charged on the cable, it is told again.
+    TEST_ASSERT_TRUE(watch.look({60, 3.9f, true}) == kNone);
+    TEST_ASSERT_TRUE(lookAt(watch, 19) == kLow);
+}
+
+// Looks at the cable once a second and counts how often the screen comes on.
+int lightsFor(ChargerWatch &charger, const std::vector<bool> &charging) {
+    int lights = 0;
+    for (const bool now : charging) lights += charger.changed(now);
+    return lights;
+}
+
+void test_the_cable_turns_the_screen_on_once_each_way() {
+    ChargerWatch charger;
+    TEST_ASSERT_EQUAL(0, lightsFor(charger, {false, false, true}));
+    TEST_ASSERT_EQUAL(1, lightsFor(charger, {true}));
+    TEST_ASSERT_EQUAL(0, lightsFor(charger, std::vector<bool>(1000, true)));
+    TEST_ASSERT_EQUAL(0, lightsFor(charger, {false}));
+    TEST_ASSERT_EQUAL(1, lightsFor(charger, {false}));
+    TEST_ASSERT_EQUAL(0, lightsFor(charger, std::vector<bool>(1000, false)));
+}
+
+void test_a_plug_that_bounces_leaves_the_screen_as_it_is() {
+    ChargerWatch charger;
+    for (int second = 0; second < 1000; ++second) {
+        TEST_ASSERT_EQUAL(0, lightsFor(charger, {true, false}));
+    }
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_a_battery_that_empties_is_told_twice);
@@ -165,5 +215,9 @@ int main(int, char **) {
     RUN_TEST(test_a_battery_is_empty_after_half_a_minute);
     RUN_TEST(test_a_dip_does_not_put_the_remote_to_sleep);
     RUN_TEST(test_the_voltage_decides_that_it_is_empty);
+    RUN_TEST(test_a_battery_that_charges_does_not_run_empty);
+    RUN_TEST(test_a_low_battery_that_charges_is_not_told);
+    RUN_TEST(test_the_cable_turns_the_screen_on_once_each_way);
+    RUN_TEST(test_a_plug_that_bounces_leaves_the_screen_as_it_is);
     return UNITY_END();
 }
