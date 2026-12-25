@@ -78,8 +78,11 @@ This adds a detached worktree of the commit, runs `pio run -e staging -j 2` and
 
 A run boots that image as it is: the first start of a new unit, with empty NVS, no Wi-Fi network and
 no paired OSSM. `build --prime` also boots it once and keeps the flash; `run --primed` (or
-`"boot": {"primed": true}` in a scenario) then starts from that. A run file says which start it
-recorded (`emulator.start`: `"first"` or `"normal"`): compare runs of the same kind.
+`"boot": {"primed": true}` in a scenario) then starts from that. `"boot": {"used": true}` starts a
+remote that somebody has used: `flashdata.py` puts a Wi-Fi network, a paired device, a name, the
+signed proof of the firmware and a core dump into the new image, all of them made up. A run file says
+which start it recorded (`emulator.start`: `"first"`, `"normal"` or `"used"`): compare runs of the
+same kind.
 
 `--source <checkout>` builds a checkout in place (CI does this). `--elf`, `--flash` and `--sha`
 register an image built elsewhere. A build is found again by its commit, so `run --ref` builds only
@@ -127,8 +130,9 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `shoulder-tab-dial` | on the main menu with no OSSM connected, each shoulder button and then one detent of the right dial; the remote must not restart | about 18 s |
 | `search-soak` | memory test: seven device searches in a row; free RAM measured after the second and after the seventh | about 55 s |
 | `menu-soak` | memory test: four round trips between the main menu and Settings; free RAM measured after the first and after the fourth | about 70 s |
+| `factory-reset` | a remote somebody has used, to Settings, Factory Reset, Erase; afterwards the flash may hold only the signed proof of the firmware | about 26 s |
 
-`boot-menu`, `menu-walk`, `device-scan`, `search-soak` and `menu-soak` also expect at least
+`boot-menu`, `menu-walk`, `device-scan`, `search-soak`, `menu-soak` and `factory-reset` also expect at least
 124,000 bytes of free internal RAM at their lowest and a largest block that never falls below
 83,000 (measured 140,832 and 99,860 in each of them with NimBLE's pools and tables in PSRAM).
 Before that the same five measured 117,192 and 76,552, on the build that built the page texts
@@ -156,6 +160,7 @@ the workflow; run one by its path. See "Findings kept as scenarios".
 | `ram_min_since_boot` | the internal heaps' low-water mark at the end of the run (the RADR's heartbeat has no `ram_min` of its own) |
 | `measures` | free internal RAM at each `measure` of the scenario: `[name, t, free, largest block, free blocks]` (free from the 4 Hz samples, the other two from the nearest 1 Hz heap walk) |
 | `ram_free_drift` | free RAM at the first measure minus the last: what the rounds in between cost and did not give back (none with fewer than two measures) |
+| `flash_left` | what can still be read from the flash at the end: every setting as `namespace/key`, `removed settings` when one was only marked as removed, `core dump`; only for a scenario that expects it, otherwise none |
 | `psram_free_min` | lowest free PSRAM |
 | `screen_last_change_ms` | when the last screen frame was recorded |
 | `boot_free`, `boot_largest_block` | the firmware's own `[MEM] boot after BLE init` line |
@@ -252,7 +257,9 @@ Buttons: `left`, `middle`, `right` (under the screen), `left_shoulder`, `right_s
 (`ram_free_min_at_least`, `ram_largest_min_at_least`, `boot_largest_block_at_least`,
 `stack_peak_pct_at_most`, `ram_free_drift_at_most`, ...). Set a floor only from measured emulator
 runs, with margin; never loosen one to let a failure pass. A scenario that expects a drift and
-finishes without two measures fails: it has not shown what it was written to show.
+finishes without two measures fails: it has not shown what it was written to show. `flash_left`
+lists all that may be left in the settings and the core dump partition when the scenario ends; more
+than that fails, and so does less.
 
 `python -m unittest discover -s software/scripts/emulator -p 'test_*.py'` validates every scenario
 file. To play a new one on every pull request, add its id to the default `scenarios` in
@@ -370,9 +377,10 @@ Fixed, and now built-in scenarios:
 | `radr_emu.py` | the command line |
 | `build.py`, `emulator.py` | builds and flash images; one QEMU + GDB session |
 | `debuginfo.py` | sets a block with a negative length in the build folder's ELF debug info to zero |
+| `flashdata.py` | the settings of a remote in use, put into a flash image; what is left in one after a run |
 | `pack.py`, `runfile.py` | raw records to run file; summary, verdict, check, compare |
 | `gdbside/driver.py` | runs inside GDB: installs the stand-ins, runs the firmware, writes `result.json` |
 | `gdbside/world.py`, `stubs.py`, `fake_hci.py` | the stand-ins |
 | `gdbside/scenario.py`, `taskrec.py` | the scenario engine; the task, stack and heap recorder |
 | `scenarios/`, `stubs-radr.json` | scenario files; the list of early returns |
-| `test_*.py` | unit tests of the scenario engine, packing, run files and the debug info repair (no QEMU needed) |
+| `test_*.py` | unit tests of the scenario engine, packing, run files, flash images and the debug info repair (no QEMU needed) |
