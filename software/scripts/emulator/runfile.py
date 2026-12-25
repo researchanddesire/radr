@@ -160,6 +160,9 @@ def summarize(d, facts, result, scenario=None, mode="recorded"):
     s["failed_allocs"] = (len(d["failures"]) if recorded else 0) + in_log
     s["restarts"] = max(facts.get("boots", 1) - 1, result.get("restarts", 0), 0)
     s["panics"] = 1 if result.get("panic") else min(flags.get("panic", 0), 1)
+    for key in ("flash", "downloaded"):                # of a scenario with a release
+        if key in result:
+            s[key] = result[key]
     s["milestones"] = list(result.get("milestones", []))
     peaks = {}
     for t in d["tasks"]:
@@ -179,8 +182,9 @@ def summarize(d, facts, result, scenario=None, mode="recorded"):
     if s["panics"]:
         frames = " <- ".join(result.get("panic_bt", [])[:6])
         findings.append(f"firmware panic{': ' + frames if frames else ''}")
-    if s["restarts"]:
-        findings.append(f"the firmware restarted {s['restarts']} time(s)")
+    unexpected = s["restarts"] - result.get("expected_restarts", 0)
+    if unexpected > 0:
+        findings.append(f"the firmware restarted {unexpected} time(s)")
     for name in ("watchdog", "brownout", "stack overflow"):
         if flags.get(name):
             findings.append(f"{name} reported in the log ({flags[name]} line(s))")
@@ -199,6 +203,10 @@ def summarize(d, facts, result, scenario=None, mode="recorded"):
             lacking = [m for m in want if m not in s["milestones"]]
             if lacking and (result.get("finished") or result.get("panic")):
                 findings.append("milestones not reached: " + ", ".join(lacking))
+            continue
+        if key == "flash":
+            if result.get("finished") and s.get("flash") != want:
+                findings.append(f"the flash after the run: {s.get('flash', 'not compared')}, expected {want}")
             continue
         if key == "flash_left":
             have = s["flash_left"]

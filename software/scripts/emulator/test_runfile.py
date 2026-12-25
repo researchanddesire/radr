@@ -118,6 +118,24 @@ class Summary(unittest.TestCase):
         self.assertEqual(s["verdict"], "fail")
         self.assertIn("milestones not reached: settings menu", s["notes"])
 
+    def test_a_restart_the_scenario_waits_for_is_no_finding(self):
+        update = {"id": "update", "name": "Update", "expect": {"flash": "installed", "downloaded_at_most": 7000}}
+        ended = {"finished": True, "outcome": "firmware restarted", "milestones": list(MILESTONES), "restarts": 1,
+                 "expected_restarts": 1, "flash": "installed", "downloaded": 5800}
+        s = run_of(scenario=update, result=ended)["summary"]
+        self.assertEqual((s["verdict"], s["restarts"], s["flash"], s["downloaded"]), ("pass", 1, "installed", 5800))
+        for change, note in (({"expected_restarts": 0}, "the firmware restarted 1 time(s)"),
+                             ({"restarts": 2}, "the firmware restarted 1 time(s)"),
+                             ({"flash": "unchanged"}, "the flash after the run: unchanged, expected installed"),
+                             ({"downloaded": 7001}, "downloaded is 7,001, expected at most 7,000")):
+            s = run_of(scenario=update, result=dict(ended, **change))["summary"]
+            self.assertEqual((s["verdict"], s["notes"]), ("fail", [note]))
+        without = {k: v for k, v in ended.items() if k != "flash"}
+        self.assertEqual(run_of(scenario=update, result=without)["summary"]["verdict"], "fail")
+        stuck = dict(ended, finished=False, outcome="firmware time limit", restarts=0, expected_restarts=0,
+                     flash="unchanged")
+        self.assertEqual(run_of(scenario=update, result=stuck)["summary"]["verdict"], "incomplete")
+
     def test_what_may_stay_in_the_flash_is_compared_exactly(self):
         reset = {"id": "x", "name": "X", "expect": {"flash_left": ["fw-prov/current"]}}
         for left, verdict in ((["fw-prov/current"], "pass"), ([], "fail"), (None, "fail"),

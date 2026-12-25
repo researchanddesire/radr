@@ -31,6 +31,7 @@ import zlib
 
 import gdb
 
+import release
 from scenario import MENU_PAGES, OLD_MENUS, OLD_MILESTONES
 from stubs import EarlyReturn, find_calls, find_returns
 
@@ -342,7 +343,7 @@ class World:
         flash image QEMU works on (it holds what the firmware has written)."""
         buf, addr, length = reg("a3"), reg("a4"), reg("a5")
         if not any(lo <= addr and addr + length <= hi for lo, hi in self.flash_data):
-            return None                       # not a data partition: left to QEMU
+            return None                       # the running firmware: left to QEMU
         with open(self.flash_path, "rb") as f:
             f.seek(addr)
             data = f.read(length)
@@ -438,6 +439,7 @@ class World:
     def on_restart(self):
         self.restarts += 1
         self.event("the firmware called esp_restart")
+        self.script.restarted()
         self.end("firmware restarted")
         return None
 
@@ -611,20 +613,14 @@ class World:
 W = None
 
 
-def data_partitions(flash, table=0x8000):
-    """[(start, end)] of the data partitions (NVS, OTA data, file system,
-    core dump) named in the image's partition table."""
-    spans = []
+def corrected_partitions(flash):
+    """[(start, end)] of the partitions whose reads are answered from the flash image: those that
+    hold data (NVS, OTA data, file system, core dump) and the second application slot, which an
+    update reads back after writing it. The running slot is not one of them (README, "Known limits")."""
     with open(flash, "rb") as f:
-        f.seek(table)
-        raw = f.read(0xC00)
-    for i in range(0, len(raw) - 31, 32):
-        magic, kind, _sub, offset, size = struct.unpack_from("<HBBII", raw, i)
-        if magic != 0x50AA:
-            break
-        if kind == 1:
-            spans.append((offset, offset + size))
-    return spans
+        image = f.read(release.TABLE + 0xC00)
+    return [(offset, offset + size) for kind, sub, offset, size in release.partitions(image)
+            if kind == release.DATA or sub == release.OTA_1]
 
 
 def _addr(spec):
@@ -687,7 +683,7 @@ def install(out_dir, script, end_tick, stub_specs, wall_s=0, log=print, flash=No
     # flash reads (QEMU returns them two bytes late in the firmware's QIO mode)
     if flash:
         W.flash_path = flash
-        W.flash_data = data_partitions(flash)
+        W.flash_data = corrected_partitions(flash)
         optional("esp_flash_read", W.on_flash_read)
     # pins read with digitalRead() directly (the shoulder buttons, the charger)
     try:

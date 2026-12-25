@@ -56,11 +56,29 @@ MEASURE = "measure: "
 ACTION_KEYS = {"at", "label", "chapter", "press", "ms", "times", "gap_ms", "button", "level", "turn", "by",
                "every_ms", "battery", "volts", "charging", "untouched", "end", "retry_until", "retry_ms", "retries",
                "measure", "save"}
-STEP_KEYS = {"after", "nth", "label", "chapter", "timeout_ms", "do"}
+STEP_KEYS = {"after", "nth", "label", "chapter", "timeout_ms", "do", "ends_with"}
+RELEASE_KEYS = {"version", "files", "breaks"}
 
 
 class ScenarioError(ValueError):
     pass
+
+
+def validate_release(release):
+    """The `release` of a scenario that updates the remote (release.py, fake_server.py)."""
+    if not isinstance(release, dict) or not isinstance(release.get("version"), str) or not release["version"]:
+        raise ScenarioError("release needs a 'version'")
+    unknown = set(release) - RELEASE_KEYS
+    if unknown:
+        raise ScenarioError(f"release: unknown keys {sorted(unknown)}")
+    if release.get("files", "changed") not in ("changed", "same"):
+        raise ScenarioError("release.files is 'changed' or 'same'")
+    for b in release.get("breaks", []):
+        if not (isinstance(b, list) and len(b) == 3 and b[0] in ("filesystem", "application")
+                and isinstance(b[1], int) and b[1] >= 0
+                and (b[2] is None or isinstance(b[2], int) and b[2] > 0)):
+            raise ScenarioError("each of release.breaks is [\"filesystem\" or \"application\", after this byte, "
+                                "ms without Wi-Fi or null for good]")
 
 
 def validate(sc):
@@ -93,6 +111,8 @@ def validate(sc):
         unknown = set(step) - STEP_KEYS
         if unknown:
             raise ScenarioError(f"{where}: unknown keys {sorted(unknown)}")
+        if "ends_with" in step and (step["ends_with"] != "restart" or i != len(steps) - 1):
+            raise ScenarioError(f"{where}: ends_with is 'restart', in the last step")
         for j, act in enumerate(step.get("do", [])):
             here = f"{where}.do[{j}]"
             if not isinstance(act, dict) or not isinstance(act.get("at"), (int, float)) or act["at"] < 0:
@@ -127,6 +147,8 @@ def validate(sc):
                 raise ScenarioError(f"{here}: save is [name, password], in a scenario with a router")
             if "measure" in act and (not isinstance(act["measure"], str) or not act["measure"].strip()):
                 raise ScenarioError(f"{here}: measure names the point being measured")
+    if "release" in sc:
+        validate_release(sc["release"])
     boot = sc.get("boot", {})
     if boot not in ({}, {"primed": True}, {"used": True}):
         raise ScenarioError("boot is {\"primed\": true} or {\"used\": true}")
@@ -159,7 +181,8 @@ class Player:
         self.timeout_ms = None                # of the last step fired
         self.actions = []                     # [due_ms, fn, label, chapter, keep]
         self.retry = None                     # {"until", "at", "left", "ms", ...}
-        self.finished = False                 # the scenario reached an "end" action
+        self.finished = False                 # the scenario reached an "end" action, or the restart it ends with
+        self.expected_restarts = 0
         self.reached = []                     # milestone labels, in the order first seen
 
     # -- helpers ---------------------------------------------------------------
@@ -217,6 +240,12 @@ class Player:
     def _finish(self, w):
         self.finished = True
         w.end("scenario finished")
+
+    def restarted(self):
+        """The firmware calls esp_restart(). That ends a scenario whose last step waits for it."""
+        if self.steps and self.cursor == len(self.steps) and self.steps[-1].get("ends_with") == "restart":
+            self.finished = True
+            self.expected_restarts = 1
 
     def _fire(self, w, now, step):
         """The awaited milestone arrived: start the step's actions. Button

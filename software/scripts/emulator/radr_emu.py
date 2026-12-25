@@ -28,6 +28,7 @@ import build as builder      # noqa: E402
 import emulator              # noqa: E402
 import flashdata             # noqa: E402
 import pack                  # noqa: E402
+import release as rel        # noqa: E402
 import runfile               # noqa: E402
 import scenario as scn       # noqa: E402
 
@@ -145,6 +146,8 @@ def print_summary(run):
     print(f"  milestones {', '.join(s['milestones']) or 'none'}")
     print(f"  panics {s['panics']}, restarts {s['restarts']}, failed allocations {fmt(s['failed_allocs'])}, "
           f"fullest stack {runfile.worst_stack(s)}{f' of {len(peaks)} tasks' if peaks else ''}")
+    if "flash" in s:
+        print(f"  update {s['flash']}, {fmt(s.get('downloaded'))} bytes loaded")
     if s.get("flash_left") is not None:
         print(f"  the flash holds {', '.join(s['flash_left']) or 'no settings and no core dump'}")
     for note in s["notes"]:
@@ -210,23 +213,38 @@ def cmd_run(args):
     read_flash = "flash_left" in scenario.get("expect", {})
     print(f"run {scenario['id']} on {info['sha'][:12]} ({start} start), "
           f"recording {'+'.join(recorder)}; raw files in {raw}", flush=True)
-    session = emulator.Session(tools, flash, info["elf"], raw, scenario=scenario,
+    played, kept = scenario, None
+    if "release" in scenario:
+        kept = os.path.join(raw, "flash.bin")
+        try:
+            played = dict(scenario, release=rel.prepare(scenario["release"], flash, raw))
+        except rel.ReleaseError as e:
+            raise SystemExit(f"{info['dir']}: {e}")
+    session = emulator.Session(tools, flash, info["elf"], raw, scenario=played,
                                end_tick=int(args.firmware_ms or limits.get("firmware_ms", 120000)),
                                wall_s=float(args.wall_s or limits.get("wall_s", 5400)),
                                stacks=stacks, heap=args.tasks, icount=not args.no_icount, seed=args.seed,
-                               gdb_port=args.gdb_port, keep_flash=after if read_flash else None)
+                               gdb_port=args.gdb_port, keep_flash=kept or (after if read_flash else None))
     try:
         result = session.start().wait()
     except emulator.EmulatorError as e:
         raise SystemExit(str(e))
+    if kept:
+        result["flash"] = rel.outcome(flash, kept, played["release"])
     if read_flash:
-        result["flash_left"] = flashdata.left(after)
-        with open(os.path.join(raw, "result.json"), "w") as f:      # for `pack`
-            json.dump(result, f)
+        result["flash_left"] = flashdata.left(kept or after)
+    if kept or read_flash:
+        with open(os.path.join(raw, "result.json"), "w") as f:      # for a later `pack`
+            json.dump(result, f, indent=1)
     for path in (before, after):
         if os.path.exists(path):
             os.remove(path)
     run = finish_run(raw, info, tools, args, scenario, text, recorder, result)
+    if kept:
+        for role in rel.ROLES:
+            os.remove(played["release"][role])
+        if run["summary"]["verdict"] == "pass":
+            os.remove(kept)
     name = f"{scenario['id']}.radrun.json" + (".gz" if args.gzip else "")
     size = runfile.write_run(run, os.path.join(args.out, name))
     runfile.write_index(args.out)

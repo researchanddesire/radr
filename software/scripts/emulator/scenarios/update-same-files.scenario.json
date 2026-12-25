@@ -1,0 +1,23 @@
+{
+  "schema": "rad-scenario/1",
+  "id": "update-same-files",
+  "name": "Update with the same toy files",
+  "description": "Settings, Update Remote, and a release with the toy files the remote already has. It loads only the firmware and restarts into it.",
+  "limits": {"firmware_ms": 120000, "wall_s": 1500},
+  "release": {"version": "9.9.9", "files": "same"},
+  "expect": {"milestones": ["main menu", "settings menu", "page"], "flash": "installed", "downloaded_at_most": 3000000, "ram_free_min_at_least": 115000, "ram_largest_min_at_least": 75000},
+  "steps": [
+    {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
+      {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Main menu", "do": [
+      {"at": 1500, "turn": "right", "by": 1, "label": "right dial: down to Settings"},
+      {"at": 2500, "press": "right", "label": "right button: open Settings", "retry_until": "settings menu"}
+    ]},
+    {"after": "settings menu", "chapter": "Settings", "do": [
+      {"at": 1500, "turn": "right", "by": 1, "label": "right dial: down to Update Remote"},
+      {"at": 3500, "press": "right", "label": "right button: Update Remote", "retry_until": "page"}
+    ]},
+    {"after": "page", "chapter": "Update", "ends_with": "restart"}
+  ]
+}
