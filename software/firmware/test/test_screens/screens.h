@@ -65,3 +65,7 @@ void test_footer_middle_label_is_centred();
 
 // test_battery_number.cpp
 void test_a_low_battery_stays_in_its_place();
+
+// test_battery_sign.cpp
+void test_the_battery_sign_follows_the_charge();
+void test_the_cable_shows_without_the_gauge();

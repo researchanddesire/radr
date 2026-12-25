@@ -22,6 +22,7 @@
 #include "services/encoder.h"
 #include "services/lastInteraction.h"
 #include "ui/batteryNumber.h"
+#include "ui/batterySign.h"
 
 class StateIcon {
   protected:
@@ -196,26 +197,10 @@ class BatteryStateIcon : public StateIcon {
         lastKnown = currentKnown;
         lastBatteryPercent = currentPercent;
 
-        if (currentCharging) {
-            color = Colors::green;
-            return bitmap_battery_charging;
-        }
-
-        color = Colors::white;
-        // The gauge does not answer. That is not an empty battery, so it is
-        // not red.
-        if (!currentKnown) return bitmap_battery_empty;
-
-        if (currentPercent >= 80) {
-            return bitmap_battery_full;
-        } else if (currentPercent >= 40) {
-            return bitmap_battery_mid;
-        } else if (currentPercent >= BatteryWatch::kLowPercent) {
-            return bitmap_battery_low;
-        } else {
-            color = Colors::red;
-            return bitmap_battery_empty;
-        }
+        const ui::BatterySign sign =
+            ui::batterySign(currentCharging, currentKnown, currentPercent);
+        color = sign.color;
+        return sign.picture;
     }
 };
 
