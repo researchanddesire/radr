@@ -9,6 +9,11 @@
 
 inline unsigned long millis() { return 1000; }
 
+// The charger's pin (battery.cpp).
+constexpr int LOW = 0, HIGH = 1, INPUT_PULLUP = 5;
+inline void pinMode(int, int) {}
+inline int digitalRead(int) { return HIGH; }
+
 // The two files that read a sensor, as the firmware has them, over a bus that
 // mixes up the answers of two readings at once (support/arduino).
 #include "services/battery.cpp"
@@ -17,13 +22,13 @@ inline unsigned long millis() { return 1000; }
 void setUp() {}
 void tearDown() {}
 
-// The battery icon and Bluetooth, each on its own task as in the firmware.
+// The battery's task and Bluetooth's, side by side as in the firmware.
 // Without the lock around each reading this finds wrong bytes within the first
 // few readings.
 void test_two_tasks_never_read_each_others_bytes() {
     TEST_ASSERT_TRUE(initIMUService());
     std::atomic<bool> stop{false};
-    std::thread icon([&] {
+    std::thread battery([&] {
         initBattery();
         while (!stop) updateBatteryStatus();
     });
@@ -32,7 +37,7 @@ void test_two_tasks_never_read_each_others_bytes() {
     });
     while (fake_sensor_bus::readings < 2000) std::this_thread::yield();
     stop = true;
-    icon.join();
+    battery.join();
     bluetooth.join();
     TEST_ASSERT_EQUAL(0, fake_sensor_bus::wrong.load());
 }
@@ -67,9 +72,18 @@ void test_nothing_else_reads_a_sensor() {
     TEST_ASSERT_TRUE(files > 100);
 }
 
+// Before the sleep (services/sleepStart.cpp).
+void test_the_motion_sensor_can_be_switched_off() {
+    TEST_ASSERT_TRUE(initIMUService());
+    stopIMU();
+    TEST_ASSERT_EQUAL(0, imuInstance.accelerometer);
+    TEST_ASSERT_EQUAL(0, imuInstance.gyroscope);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_two_tasks_never_read_each_others_bytes);
     RUN_TEST(test_nothing_else_reads_a_sensor);
+    RUN_TEST(test_the_motion_sensor_can_be_switched_off);
     return UNITY_END();
 }

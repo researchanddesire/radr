@@ -261,6 +261,8 @@ void lookForWifi() {}
 void prepareSetupPortal() {}
 const char *setupPortalPassword() { return ""; }
 String setupPortalQrValue() { return ""; }
+const char *joiningWifi() { return "Home"; }
+WifiJoin::Outcome wifiJoinOutcome() { return WifiJoin::Outcome::WrongPassword; }
 // WiFiManager waits in this one too, for half a second and only here, where the
 // person has just opened the page: no stop is on its way then.
 void startSetupPortal() {
@@ -309,7 +311,8 @@ BaseType_t createInternalTask(TaskFunction_t task, const char *, uint32_t,
 void setLed(uint8_t, uint8_t, uint16_t) {}
 void setLedOff() {}
 void releaseAllIndividualLeds() {}
-void playBuzzerPattern(BuzzerPattern) {}
+void playBuzzerPattern(BuzzerPattern) { remote.madeSound = true; }
+void sleepAfterRestart() {}
 
 // ---- Timers ----------------------------------------------------------------
 
@@ -388,7 +391,7 @@ std::string Remote::key() const {
     key += '|';
     for (const bool flag :
          {knob, searching, deviceFound, portal, closesPortal, consentAsked,
-          onLastDigit, codeSent, settingTurned, settingPending, saving,
+          joining, onLastDigit, codeSent, settingTurned, settingPending, saving,
           saved}) {
         add(flag);
     }

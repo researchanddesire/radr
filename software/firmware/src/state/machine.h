@@ -252,6 +252,8 @@ struct ossm_remote_state {
             
             "update.wifi"_s + on_entry<_> / (drawUpdateWifiPage, startWiFiPortal),
             "update.wifi"_s + event<left_button_pressed> = "settings_menu"_s,
+            "update.wifi"_s + event<wifi_join_started> / drawWifiJoiningPage,
+            "update.wifi"_s + event<wifi_join_failed> / drawWifiRetryPage,
             "update.wifi"_s + event<wifi_connected>  = "update"_s,
             "update.wifi"_s + event<wifi_portal_closed> = "settings_menu"_s,
             "update.wifi"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
@@ -260,6 +262,8 @@ struct ossm_remote_state {
 
             "wmConfig"_s + on_entry<_> / (drawWifiSetupPage, startWiFiPortal),
             "wmConfig"_s + event<left_button_pressed> = "settings_menu"_s,
+            "wmConfig"_s + event<wifi_join_started> / drawWifiJoiningPage,
+            "wmConfig"_s + event<wifi_join_failed> / drawWifiRetryPage,
             "wmConfig"_s + event<wifi_connected> / drawPage(wifiConnectedPage),
             "wmConfig"_s + event<wifi_portal_closed> = "settings_menu"_s,
             "wmConfig"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
@@ -535,6 +539,67 @@ struct ossm_remote_state {
             "restart"_s + on_entry<_> / espRestart,
             "restart"_s = X,
 
+            // The battery is about to give out (services/batteryWatch.h): from every
+            // page, a new one as well, except those listed below. The event comes
+            // again every few seconds (serviceBattery). That is how long the page
+            // shows, and how often the remote tries to stop a device that did not
+            // say it has stopped.
+            state<_> + event<battery_empty_event> = "battery_empty"_s,
+            "battery_empty"_s + on_entry<_> / stopForEmptyBattery,
+            "battery_empty"_s + event<battery_empty_event>[mayStillMove] / stopForEmptyBattery,
+            "battery_empty"_s + event<battery_empty_event> = "deep_sleep"_s,
+            "battery_empty"_s + event<middle_button_pressed>[mayStillMove] / stopForEmptyBattery,
+            "battery_empty"_s + event<middle_button_long_pressed>[mayStillMove] / stopForEmptyBattery,
+            "battery_empty"_s + event<right_button_pressed>[!hasStopped] / disconnect = "main_menu"_s,
+            "battery_empty"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
+            "battery_empty"_s + event<disconnected_event>[!hasStopped] / (disconnect, drawStopLost),
+            "battery_empty"_s + event<disconnected_event> / disconnect,
+            // A link that comes up is up or has failed within half a minute. The toy at
+            // its other end may still run, and stops as soon as it answers.
+            "device_connecting"_s + event<battery_empty_event> / ignore,
+            "ossm_link_connecting"_s + event<battery_empty_event> / ignore,
+            "ossm_link_code"_s + event<battery_empty_event> / ignore,
+            "ossm_link_checking"_s + event<battery_empty_event> / ignore,
+            // An update must not be cut off, and ends in a restart.
+            "update"_s + event<battery_empty_event> / ignore,
+            "update.filesystem"_s + event<battery_empty_event> / ignore,
+            "update.software"_s + event<battery_empty_event> / ignore,
+            "update.uptodate"_s + event<battery_empty_event> / ignore,
+            "update.failed"_s + event<battery_empty_event> / ignore,
+            // Nor must the erasing.
+            "factory_reset.erasing"_s + event<battery_empty_event> / ignore,
+            "factory_reset.erasing"_s + event<rest_event> / ignore,
+            "restart"_s + event<battery_empty_event> / ignore,
+            X + event<battery_empty_event> / ignore,
+
+            // Nobody uses the remote (services/sleepWatch.h): it sleeps, from every
+            // page, a new one as well, except where something goes on.
+            state<_> + event<rest_event>[mayRest] / sleepQuietly = "deep_sleep"_s,
+            // A stop that was not confirmed: the page still asks for help.
+            "device_stop"_s + event<rest_event>[hasStopped && mayRest] / sleepQuietly = "deep_sleep"_s,
+            "simple_penetration_stop"_s + event<rest_event>[hasStopped && mayRest] / sleepQuietly = "deep_sleep"_s,
+            "streaming_stop"_s + event<rest_event>[hasStopped && mayRest] / sleepQuietly = "deep_sleep"_s,
+            // The setup network and the pairing window close by themselves.
+            "wmConfig"_s + event<rest_event> / ignore,
+            "update.wifi"_s + event<rest_event> / ignore,
+            "ble_pairing"_s + event<rest_event>[isBlePairingClosed && mayRest] / sleepQuietly = "deep_sleep"_s,
+            // A link that comes up, an update, a restart and an empty battery have
+            // their own end.
+            "device_connecting"_s + event<rest_event> / ignore,
+            "ossm_link_connecting"_s + event<rest_event> / ignore,
+            "ossm_link_code"_s + event<rest_event> / ignore,
+            "ossm_link_checking"_s + event<rest_event> / ignore,
+            "update"_s + event<rest_event> / ignore,
+            "update.filesystem"_s + event<rest_event> / ignore,
+            "update.software"_s + event<rest_event> / ignore,
+            "update.uptodate"_s + event<rest_event> / ignore,
+            "update.failed"_s + event<rest_event> / ignore,
+            "restart"_s + event<rest_event> / ignore,
+            "battery_empty"_s + event<rest_event> / ignore,
+            X + event<rest_event> / ignore,
+
+            "deep_sleep"_s + event<rest_event> / ignore,
+            "deep_sleep"_s + event<battery_empty_event> / ignore,
             "deep_sleep"_s + on_entry<_> / enterDeepSleep),
 
             // The pages over an OSSM that may home. Not here: Streaming, where the
@@ -566,7 +631,8 @@ bool stopMayBeNeeded(const StateMachine &pages) {
     return Device::currentHomes() ||
            (!hasStopped() && (pages.is("device_stop"_s) ||
                               pages.is("simple_penetration_stop"_s) ||
-                              pages.is("streaming_stop"_s)));
+                              pages.is("streaming_stop"_s) ||
+                              pages.is("battery_empty"_s)));
 }
 
 #endif

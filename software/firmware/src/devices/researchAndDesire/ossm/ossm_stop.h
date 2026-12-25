@@ -262,6 +262,32 @@ StopResult stop(Link &link) {
     }
 }
 
+// Whether an OSSM in `state` may move although the remote, which asked for
+// `mode`, has it at speed 0: it homes, or somebody plays something else there.
+// The empty state is not known.
+inline bool mayMoveIn(const std::string &state, const std::string &mode) {
+    if (state.empty()) return false;
+    const Motion motion = motionIn(state);
+    if (motion != Motion::Strokes) return motion != Motion::Rest;
+    return !ossm_mode_follow::inMode(state, mode);
+}
+
+// Whether nothing moves and nobody plays, without stopping anything. An OSSM
+// that does not say so may move.
+//
+// The buttons wait for the answer. So one that mayMoveIn() is not asked, and
+// neither is older firmware, whose answer has no time limit.
+template <typename Link>
+bool isAtRest(Link &link) {
+    if (!link.answers()) return false;
+    const Look seen = link.look(kAnswerMs);
+    if (!seen.answered) return false;
+    const Motion motion = motionIn(seen.state);
+    if (motion != Motion::Strokes) return motion == Motion::Rest;
+    float percent = 0;
+    return link.readSpeed(percent, kAnswerMs) && percent <= 0;
+}
+
 // Sends the OSSM from the mode it plays to its menu, the only place where it
 // takes another one. Speed 0 goes out first and at once, so an OSSM that
 // misses the menu command does not run on behind the next screen. False when

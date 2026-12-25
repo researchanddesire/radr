@@ -63,6 +63,8 @@ class OssmRadBle {
     // read from the characteristic, on another task; a notification that came
     // meanwhile is newer. Keeps the name of the state.
     void onStatus(const char *json, size_t length, bool held = false);
+    // Whether it may move by that name (ossm_stop::mayMoveIn).
+    bool mayMove();
     // Why the OSSM does not play the wanted mode now. None while the mode
     // follower asks for it, and while nothing is known.
     WaitReason waitReason();

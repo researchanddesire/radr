@@ -557,6 +557,13 @@ class OSSM : public Device {
         return !streaming && !isHoming() && (isPaused || settings.speed <= 0);
     }
 
+    // Its own knob, the dashboard or another app may move it.
+    bool isAtRest() override {
+        if (!isStill() || radBle->mayMove()) return false;
+        StopLink link{*this};
+        return ossm_stop::isAtRest(link);
+    }
+
     bool isHoming() const override { return radBle->isHoming(); }
 
     bool hasMachineSettings() const override {
