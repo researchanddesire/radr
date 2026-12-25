@@ -17,6 +17,10 @@ bool waitTextPage(uint32_t waitMs);
 // The text page on the screen is about to be cleared (clearPage()).
 void leaveTextPage();
 
+// Called in every pass of the buttons' task: the labels of the page follow an
+// OSSM that starts to home under it, or has ended.
+void serviceTextPage();
+
 // Replaces the text under the title of the page on the screen, once that page
 // is drawn.
 void updateStatusText(const String &statusMessage);  // Future plans to expand

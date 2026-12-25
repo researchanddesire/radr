@@ -5,10 +5,12 @@ Run: python -m unittest discover -s software/scripts/emulator -p 'test_*.py'
 import glob
 import json
 import os
+import re
 import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+FIRMWARE = os.path.join(HERE, "..", "..", "firmware", "src")
 sys.path.insert(0, os.path.join(HERE, "gdbside"))
 
 import scenario  # noqa: E402
@@ -176,6 +178,12 @@ class Playing(unittest.TestCase):
         w.kind = "settings menu"
         p = play(sc, w, {500: "menu"})
         self.assertTrue(p.finished)
+
+    def test_the_menu_pages_are_the_firmwares(self):
+        with open(os.path.join(FIRMWARE, "pages", "mainMenuView.h"), encoding="utf-8") as f:
+            body = re.search(r"enum class Page : uint8_t \{(.*?)\};", f.read(), re.S).group(1)
+        names = re.findall(r"^\s*(\w+),", body, re.M)
+        self.assertEqual(names, [name for name, _ in scenario.MENU_PAGES])
 
     def test_nth_counts_from_when_the_step_is_armed(self):
         sc = {"schema": scenario.SCHEMA, "id": "t", "name": "T", "steps": [

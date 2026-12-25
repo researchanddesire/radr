@@ -12,8 +12,9 @@
 
 using qr_capacity::byteCapacity;
 using qr_capacity::DRAWN_ECC;
-using qr_capacity::DRAWN_VERSION;
+using qr_capacity::LARGEST_VERSION;
 using qr_capacity::fits;
+using qr_capacity::versionFor;
 
 void setUp() {}
 void tearDown() {}
@@ -71,33 +72,48 @@ void test_byte_capacity_matches_the_specification() {
     TEST_ASSERT_EQUAL_UINT32(0, byteCapacity(7, 4));
 }
 
-void test_the_drawn_symbol_holds_122_bytes() {
-    // drawQRCode draws version 7 at the library's level 1, which is medium.
-    TEST_ASSERT_EQUAL(7, DRAWN_VERSION);
+void test_the_largest_symbol_holds_122_bytes() {
+    // ui::qrCode draws up to version 7 at the library's level 1, medium.
+    TEST_ASSERT_EQUAL(7, LARGEST_VERSION);
     TEST_ASSERT_EQUAL(ECC_MEDIUM, DRAWN_ECC);
-    TEST_ASSERT_EQUAL_UINT32(122, byteCapacity(DRAWN_VERSION, DRAWN_ECC));
-    TEST_ASSERT_TRUE(fits(0, DRAWN_VERSION, DRAWN_ECC));
-    TEST_ASSERT_TRUE(fits(122, DRAWN_VERSION, DRAWN_ECC));
-    TEST_ASSERT_FALSE(fits(123, DRAWN_VERSION, DRAWN_ECC));
-    TEST_ASSERT_FALSE(fits(600, DRAWN_VERSION, DRAWN_ECC));
+    TEST_ASSERT_EQUAL_UINT32(122, byteCapacity(LARGEST_VERSION, DRAWN_ECC));
+    TEST_ASSERT_TRUE(fits(0, LARGEST_VERSION, DRAWN_ECC));
+    TEST_ASSERT_TRUE(fits(122, LARGEST_VERSION, DRAWN_ECC));
+    TEST_ASSERT_FALSE(fits(123, LARGEST_VERSION, DRAWN_ECC));
+    TEST_ASSERT_FALSE(fits(600, LARGEST_VERSION, DRAWN_ECC));
     TEST_ASSERT_FALSE(fits(1, 0, DRAWN_ECC));
-    TEST_ASSERT_FALSE(fits(1, DRAWN_VERSION, 4));
+    TEST_ASSERT_FALSE(fits(1, LARGEST_VERSION, 4));
+}
+
+// The fewer modules, the larger they are on the page.
+void test_the_smallest_symbol_that_holds_the_text_is_drawn() {
+    TEST_ASSERT_EQUAL(1, versionFor(0, DRAWN_ECC));
+    TEST_ASSERT_EQUAL(1, versionFor(14, DRAWN_ECC));
+    TEST_ASSERT_EQUAL(2, versionFor(15, DRAWN_ECC));
+    TEST_ASSERT_EQUAL(3, versionFor(42, DRAWN_ECC));
+    TEST_ASSERT_EQUAL(4, versionFor(43, DRAWN_ECC));
+    TEST_ASSERT_EQUAL(7, versionFor(122, DRAWN_ECC));
+    TEST_ASSERT_EQUAL(0, versionFor(123, DRAWN_ECC));
+    // The link of the pairing page, with the six characters a code has.
+    const std::string link =
+        pairingUrl("https://dashboard.researchanddesire.com", "A3F9XC");
+    TEST_ASSERT_EQUAL(3, versionFor(link.size(), ECC_LOW));
 }
 
 void test_the_remotes_qr_texts_fit() {
     // The help page link, the setup network and the pairing link with the
     // longest code an OSSM may report, on every server.
     TEST_ASSERT_TRUE(fits(std::strlen("HTTPS://DOCS.RESEARCHANDDESIRE.COM/OSSM"),
-                          DRAWN_VERSION, DRAWN_ECC));
+                          LARGEST_VERSION, DRAWN_ECC));
     char wifi[64];
     TEST_ASSERT_TRUE(setupPortal::wifiQrValue(wifi, sizeof(wifi), "abcdefghjk"));
-    TEST_ASSERT_TRUE(fits(std::strlen(wifi), DRAWN_VERSION, DRAWN_ECC));
+    TEST_ASSERT_TRUE(fits(std::strlen(wifi), LARGEST_VERSION, DRAWN_ECC));
     const std::string longestCode(12, 'X');
     for (const char *server :
          {"https://dashboard.researchanddesire.com",
           "https://staging.researchanddesire.com", "http://localhost:3000"}) {
         const std::string url = pairingUrl(server, longestCode);
-        TEST_ASSERT_TRUE_MESSAGE(fits(url.size(), DRAWN_VERSION, DRAWN_ECC),
+        TEST_ASSERT_TRUE_MESSAGE(fits(url.size(), LARGEST_VERSION, DRAWN_ECC),
                                  url.c_str());
     }
 }
@@ -105,36 +121,36 @@ void test_the_remotes_qr_texts_fit() {
 void test_library_encodes_text_that_fits() {
     bool guardIntact = false;
     for (uint8_t ecc = 0; ecc < 4; ++ecc) {
-        const std::size_t capacity = byteCapacity(DRAWN_VERSION, ecc);
+        const std::size_t capacity = byteCapacity(LARGEST_VERSION, ecc);
         for (std::size_t length = 0; length <= capacity; ++length) {
-            TEST_ASSERT_EQUAL(0, encode(text(length), DRAWN_VERSION, ecc, guardIntact));
+            TEST_ASSERT_EQUAL(0, encode(text(length), LARGEST_VERSION, ecc, guardIntact));
             TEST_ASSERT_TRUE(guardIntact);
         }
     }
     // Digits and capitals pack tighter than bytes.
-    TEST_ASSERT_EQUAL(0, encode(text(200, '7'), DRAWN_VERSION, ECC_MEDIUM, guardIntact));
-    TEST_ASSERT_EQUAL(0, encode(text(150, 'A'), DRAWN_VERSION, ECC_MEDIUM, guardIntact));
+    TEST_ASSERT_EQUAL(0, encode(text(200, '7'), LARGEST_VERSION, ECC_MEDIUM, guardIntact));
+    TEST_ASSERT_EQUAL(0, encode(text(150, 'A'), LARGEST_VERSION, ECC_MEDIUM, guardIntact));
 }
 
 void test_library_refuses_text_that_does_not_fit() {
     bool guardIntact = false;
     for (uint8_t ecc = 0; ecc < 4; ++ecc) {
-        const std::size_t capacity = byteCapacity(DRAWN_VERSION, ecc);
+        const std::size_t capacity = byteCapacity(LARGEST_VERSION, ecc);
         for (const std::size_t length :
              {capacity + 1, capacity + 2, std::size_t(155), std::size_t(195),
               std::size_t(300), std::size_t(512), std::size_t(2000)}) {
             if (length <= capacity) continue;
-            TEST_ASSERT_EQUAL(-1, encode(text(length), DRAWN_VERSION, ecc, guardIntact));
+            TEST_ASSERT_EQUAL(-1, encode(text(length), LARGEST_VERSION, ecc, guardIntact));
             TEST_ASSERT_TRUE(guardIntact);
         }
     }
     // The pairing link with a code of a few hundred characters.
     const std::string url =
         pairingUrl("https://dashboard.researchanddesire.com", text(400, 'A'));
-    TEST_ASSERT_EQUAL(-1, encode(url, DRAWN_VERSION, ECC_MEDIUM, guardIntact));
+    TEST_ASSERT_EQUAL(-1, encode(url, LARGEST_VERSION, ECC_MEDIUM, guardIntact));
     TEST_ASSERT_TRUE(guardIntact);
-    TEST_ASSERT_EQUAL(-1, encode(text(500, '7'), DRAWN_VERSION, ECC_MEDIUM, guardIntact));
-    TEST_ASSERT_EQUAL(-1, encode(text(300, 'A'), DRAWN_VERSION, ECC_MEDIUM, guardIntact));
+    TEST_ASSERT_EQUAL(-1, encode(text(500, '7'), LARGEST_VERSION, ECC_MEDIUM, guardIntact));
+    TEST_ASSERT_EQUAL(-1, encode(text(300, 'A'), LARGEST_VERSION, ECC_MEDIUM, guardIntact));
 }
 
 void test_library_refuses_unknown_versions_and_levels() {
@@ -154,7 +170,7 @@ void test_library_draws_finder_patterns() {
     QRCode qrcode;
     const std::string url =
         pairingUrl("https://dashboard.researchanddesire.com", "A3F9XC");
-    TEST_ASSERT_EQUAL(0, qrcode_initText(&qrcode, buffer, DRAWN_VERSION,
+    TEST_ASSERT_EQUAL(0, qrcode_initText(&qrcode, buffer, LARGEST_VERSION,
                                          DRAWN_ECC, url.c_str()));
     TEST_ASSERT_EQUAL(45, qrcode.size);
     // Top-left finder: dark ring, light ring, dark centre.
@@ -176,9 +192,9 @@ constexpr uint16_t kPageBlack = 0x0000;
 constexpr uint16_t kLight = 0xFFFF;
 constexpr uint16_t kDark = 0x0001;  // told apart from the untouched page
 
-// The box drawQRCode's callers (genericPages.cpp, pairing.cpp) give it: the
-// square's right edge 12 px in from the screen's, its top 12 px above the
-// first text baseline (descY), its bottom 6 px above the buttons at y 210.
+// A box beside the text of a page (ui/textPage.cpp): the square's right edge
+// 12 px in from the screen's, its top 12 px above the first text baseline
+// (descY), its bottom 6 px above the buttons at y 210.
 qr_layout::Placement pagePlacement(int16_t descY, int16_t modules = 45) {
     const int16_t right = kScreenWidth - 12;
     const int16_t top = descY - 12;
@@ -210,11 +226,11 @@ struct Screen {
     }
 };
 
-// Draws `value` as drawQRCode does, into `screen`.
+// Draws `value` as ui::qrCode does its largest symbol, into `screen`.
 qr_layout::Placement drawCode(Screen &screen, QRCode &qrcode,
                               uint8_t *buffer, const std::string &value,
                               int16_t descY) {
-    TEST_ASSERT_EQUAL(0, qrcode_initText(&qrcode, buffer, DRAWN_VERSION,
+    TEST_ASSERT_EQUAL(0, qrcode_initText(&qrcode, buffer, LARGEST_VERSION,
                                          DRAWN_ECC, value.c_str()));
     const qr_layout::Placement p = pagePlacement(descY, qrcode.size);
     qr_layout::draw(
@@ -248,13 +264,23 @@ void test_layout_leaves_a_quiet_zone_of_four_modules() {
     TEST_ASSERT_EQUAL(3, qr_layout::place(45, 308, 0, 308, 159).scale);
 }
 
+// The pairing page's box: 5 px per module, with a quiet zone of three.
+void test_a_page_can_ask_for_another_quiet_zone() {
+    TEST_ASSERT_EQUAL(35, qr_layout::fieldModules(29, 3));
+    const qr_layout::Placement p = qr_layout::place(29, 316, 33, 316, 175, 3);
+    TEST_ASSERT_EQUAL(5, p.scale);
+    TEST_ASSERT_EQUAL(175, p.fieldSize);
+    TEST_ASSERT_EQUAL(15, p.symbolX - p.fieldX);
+    TEST_ASSERT_EQUAL(4, qr_layout::place(29, 316, 33, 316, 175).scale);
+}
+
 void test_layout_never_drops_below_one_pixel_per_module() {
     TEST_ASSERT_EQUAL(1, qr_layout::scaleFor(45, 10, 10));
     TEST_ASSERT_EQUAL(1, qr_layout::scaleFor(45, 0, 200));
     TEST_ASSERT_EQUAL(1, qr_layout::scaleFor(45, 200, -5));
 }
 
-void test_pages_draw_the_code_at_two_pixels_inside_the_screen() {
+void test_pages_draw_the_largest_symbol_inside_the_screen() {
     // Titles with and without descenders put the first text baseline
     // between about y 100 and 106 (WiFi Settings: 106, measured on the
     // remote's framebuffer); a few pixels either way still fit.
@@ -311,15 +337,17 @@ void test_drawn_code_is_dark_on_light_with_a_quiet_zone() {
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_byte_capacity_matches_the_specification);
-    RUN_TEST(test_the_drawn_symbol_holds_122_bytes);
+    RUN_TEST(test_the_largest_symbol_holds_122_bytes);
+    RUN_TEST(test_the_smallest_symbol_that_holds_the_text_is_drawn);
     RUN_TEST(test_the_remotes_qr_texts_fit);
     RUN_TEST(test_library_encodes_text_that_fits);
     RUN_TEST(test_library_refuses_text_that_does_not_fit);
     RUN_TEST(test_library_refuses_unknown_versions_and_levels);
     RUN_TEST(test_library_draws_finder_patterns);
     RUN_TEST(test_layout_leaves_a_quiet_zone_of_four_modules);
+    RUN_TEST(test_a_page_can_ask_for_another_quiet_zone);
     RUN_TEST(test_layout_never_drops_below_one_pixel_per_module);
-    RUN_TEST(test_pages_draw_the_code_at_two_pixels_inside_the_screen);
+    RUN_TEST(test_pages_draw_the_largest_symbol_inside_the_screen);
     RUN_TEST(test_drawn_code_is_dark_on_light_with_a_quiet_zone);
     return UNITY_END();
 }

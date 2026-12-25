@@ -14,8 +14,12 @@ namespace benchMeasure {
 //                     bench-cpu for that time
 //   bench-page left|middle|right
 //                     presses the button; the time until the new page stands
-//   bench-draw        full screens, then the dials of the control screen with
-//                     no device: time to draw and to show each
+//   bench-button left|middle|right|left-shoulder|right-shoulder [ms]
+//                     holds the button's own contact closed for ms (100): the
+//                     time from there until the screen answers, and from the
+//                     release until the new page stands
+//   bench-draw        full screens, then the control screen while its speed goes
+//                     up, with no device: time to draw and to show each
 bool command(const char* text);
 }  // namespace benchMeasure
 #endif
