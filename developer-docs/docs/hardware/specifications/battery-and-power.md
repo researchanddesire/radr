@@ -73,7 +73,7 @@ A blue LED on the board shows it, whether RADR is on or off:
 
 It is separate from RADR's software-controlled RGB LEDs: the charging circuit switches it.
 
-While RADR is on, its battery icon shows the same. The charger's signal (`CHRG` of the TP4054, low while it charges) also goes to GPIO17 of the processor on board v0.4, and the firmware reads it there with a pull-up (`isCharging` in `software/firmware/src/services/battery.cpp`). A board without that connection never shows the charging icon. Apps read the same state over Bluetooth as `power.charging`.
+While RADR is on, its battery icon shows the same. Plugging the cable in or pulling it out turns the screen on, so the icon is there to see. The charger's signal (`CHRG` of the TP4054, low while it charges) also goes to GPIO17 of the processor on board v0.4, and the firmware reads it there with a pull-up (`isCharging` in `software/firmware/src/services/battery.cpp`). A board without that connection never shows the charging icon. Apps read the same state over Bluetooth as `power.charging`.
 
 ### Charging Tips
 

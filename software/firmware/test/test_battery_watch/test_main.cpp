@@ -179,6 +179,30 @@ void test_a_low_battery_that_charges_is_not_told() {
     TEST_ASSERT_TRUE(lookAt(watch, 19) == kLow);
 }
 
+// Looks at the cable once a second and counts how often the screen comes on.
+int lightsFor(ChargerWatch &charger, const std::vector<bool> &charging) {
+    int lights = 0;
+    for (const bool now : charging) lights += charger.changed(now);
+    return lights;
+}
+
+void test_the_cable_turns_the_screen_on_once_each_way() {
+    ChargerWatch charger;
+    TEST_ASSERT_EQUAL(0, lightsFor(charger, {false, false, true}));
+    TEST_ASSERT_EQUAL(1, lightsFor(charger, {true}));
+    TEST_ASSERT_EQUAL(0, lightsFor(charger, std::vector<bool>(1000, true)));
+    TEST_ASSERT_EQUAL(0, lightsFor(charger, {false}));
+    TEST_ASSERT_EQUAL(1, lightsFor(charger, {false}));
+    TEST_ASSERT_EQUAL(0, lightsFor(charger, std::vector<bool>(1000, false)));
+}
+
+void test_a_plug_that_bounces_leaves_the_screen_as_it_is() {
+    ChargerWatch charger;
+    for (int second = 0; second < 1000; ++second) {
+        TEST_ASSERT_EQUAL(0, lightsFor(charger, {true, false}));
+    }
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_a_battery_that_empties_is_told_twice);
@@ -193,5 +217,7 @@ int main(int, char **) {
     RUN_TEST(test_the_voltage_decides_that_it_is_empty);
     RUN_TEST(test_a_battery_that_charges_does_not_run_empty);
     RUN_TEST(test_a_low_battery_that_charges_is_not_told);
+    RUN_TEST(test_the_cable_turns_the_screen_on_once_each_way);
+    RUN_TEST(test_a_plug_that_bounces_leaves_the_screen_as_it_is);
     return UNITY_END();
 }

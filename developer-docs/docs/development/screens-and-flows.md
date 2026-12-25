@@ -37,7 +37,8 @@ item and an empty battery put the RADR to sleep.
 When the battery falls below 20 %, and again below 10 %, the remote beeps, vibrates and
 turns the screen on. As long as it is that low, its percentage stands in the status bar in
 the place of the Wi-Fi icon. While the battery charges, the battery icon is green with a
-bolt in it, and the remote does not warn.
+bolt in it, and the remote does not warn. Plugging the cable in or pulling it out turns
+the screen on.
 
 ## Screens
 

@@ -95,3 +95,28 @@ class BatteryWatch {
     bool empty_ = false;
     BatteryNotice told_ = BatteryNotice::None;
 };
+
+// Tells when the charging begins or ends. The battery icon shows it, but icons
+// are drawn only while the screen is lit, and it is mostly dark when somebody
+// reaches for the cable.
+class ChargerWatch {
+  public:
+    // A plug bounces, so a change counts from the second look in a row.
+    static constexpr int kSteadyLooks = 2;
+
+    // Call it once a second. True once for each change.
+    bool changed(bool charging) {
+        if (charging == charging_) {
+            looks_ = 0;
+            return false;
+        }
+        if (++looks_ < kSteadyLooks) return false;
+        charging_ = charging;
+        looks_ = 0;
+        return true;
+    }
+
+  private:
+    bool charging_ = false;
+    int looks_ = 0;  // in a row that say something else
+};

@@ -125,7 +125,7 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `device-scan` | three device searches: at power on, Retry on the empty list, and Device Search in the main menu | about 30 s |
 | `back-during-redraw` | Settings, the dial turned quickly, Back while the list is still being redrawn; the main menu and the low-battery icon must still be drawn | about 25 s |
 | `shoulder-tab-dial` | on the main menu with no OSSM connected, each shoulder button and then one detent of the right dial; the remote must not restart | about 18 s |
-| `battery-low` | the battery falls below 20 %, below 10 % while the screen is dimmed, charges for a moment, and falls below 3.3 V: two warnings, "Time to Charge" and the sleep, with which the run ends | about 110 s |
+| `battery-low` | the battery falls below 20 %, charges for a moment, falls below 10 % and then below 3.3 V. The screen is dimmed when the cable goes in and at the second warning, and comes on both times. At the end "Time to Charge" and the sleep, with which the run ends | about 145 s |
 | `search-soak` | memory test: seven device searches in a row; free RAM measured after the second and after the seventh | about 55 s |
 | `menu-soak` | memory test: four round trips between the main menu and Settings; free RAM measured after the first and after the fourth | about 70 s |
 
