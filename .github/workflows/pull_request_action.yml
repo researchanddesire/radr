@@ -78,9 +78,11 @@ jobs:
           python ../../.github/scripts/test_firmware_provenance.py
 
       - name: Build PlatformIO Project
+        # Two files at a time, as in pr-firmware.yml. Compiling one that hands
+        # events to the state machine takes 5 to 6 GB, and this machine has 16.
         run: |
-          pio run -e staging
-          pio run -e production
+          pio run -e staging -j 2
+          pio run -e production -j 2
 
       - name: Verify that no release takes the bench commands
         run: |

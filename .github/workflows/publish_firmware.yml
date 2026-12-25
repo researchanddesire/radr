@@ -212,8 +212,10 @@ jobs:
         run: python ../../.github/scripts/release_workflow.py configure --branch "$GITHUB_REF_NAME"
 
       - name: Build application and filesystem
+        # Two files at a time, as in pr-firmware.yml. Compiling one that hands
+        # events to the state machine takes 5 to 6 GB, and this machine has 16.
         run: |
-          pio run -e "$PIO_ENV"
+          pio run -e "$PIO_ENV" -j 2
           pio run -e "$PIO_ENV" --target buildfs
 
       - name: Verify that the release takes no bench commands
