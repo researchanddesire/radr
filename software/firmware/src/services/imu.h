@@ -22,5 +22,7 @@ struct IMUSnapshot {
 bool initIMUService();
 void updateIMUReadings();
 IMUSnapshot getIMUSnapshot();
+// Switches both sensors off. The next start switches them on again.
+void stopIMU();
 
 #endif // IMU_SERVICE_H

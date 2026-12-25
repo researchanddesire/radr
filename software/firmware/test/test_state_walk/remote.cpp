@@ -312,6 +312,7 @@ void setLed(uint8_t, uint8_t, uint16_t) {}
 void setLedOff() {}
 void releaseAllIndividualLeds() {}
 void playBuzzerPattern(BuzzerPattern) { remote.madeSound = true; }
+void sleepAfterRestart() {}
 
 // ---- Timers ----------------------------------------------------------------
 

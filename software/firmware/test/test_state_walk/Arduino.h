@@ -12,6 +12,4 @@ inline String operator+(const String &left, const char *right) {
 }
 
 inline uint32_t millis() { return 0; }
-inline void detachInterrupt(int) {}
-constexpr int digitalPinToInterrupt(int pin) { return pin; }
 inline void esp_restart() {}

@@ -72,9 +72,18 @@ void test_nothing_else_reads_a_sensor() {
     TEST_ASSERT_TRUE(files > 100);
 }
 
+// Before the sleep (services/sleepStart.cpp).
+void test_the_motion_sensor_can_be_switched_off() {
+    TEST_ASSERT_TRUE(initIMUService());
+    stopIMU();
+    TEST_ASSERT_EQUAL(0, imuInstance.accelerometer);
+    TEST_ASSERT_EQUAL(0, imuInstance.gyroscope);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_two_tasks_never_read_each_others_bytes);
     RUN_TEST(test_nothing_else_reads_a_sensor);
+    RUN_TEST(test_the_motion_sensor_can_be_switched_off);
     return UNITY_END();
 }

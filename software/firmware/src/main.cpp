@@ -25,6 +25,7 @@
 #include "services/leds.h"
 #include "services/memory.h"
 #include "services/pressPage.h"
+#include "services/sleepStart.h"
 #include "services/vibrator.h"
 #include "services/wm.h"
 #include "state/remote.h"
@@ -83,6 +84,7 @@ static void logBootMemoryBudget() {
 }
 
 void setup() {
+    sleepIfAsked();
     configureSerialIdentityUsb();
     Serial.begin(115200);
     startSerialIdentity();
