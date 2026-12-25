@@ -118,6 +118,17 @@ class Summary(unittest.TestCase):
         self.assertEqual(s["verdict"], "fail")
         self.assertIn("milestones not reached: settings menu", s["notes"])
 
+    def test_what_may_stay_in_the_flash_is_compared_exactly(self):
+        reset = {"id": "x", "name": "X", "expect": {"flash_left": ["fw-prov/current"]}}
+        for left, verdict in ((["fw-prov/current"], "pass"), ([], "fail"), (None, "fail"),
+                              (["fw-prov/current", "core dump"], "fail")):
+            with self.subTest(left=left):
+                s = run_of(scenario=reset, result={"finished": True, "flash_left": left})["summary"]
+                self.assertEqual((s["verdict"], s["flash_left"]), (verdict, left))
+        self.assertIn("the flash holds fw-prov/current, core dump, expected fw-prov/current", s["notes"])
+        s = run_of(scenario=reset, result={"finished": False, "flash_left": ["core dump"]})["summary"]
+        self.assertEqual(s["verdict"], "incomplete")
+
     def test_ram_lost_between_measures_is_the_drift(self):
         soak = {"id": "x", "name": "X", "expect": {"ram_free_drift_at_most": 256}}
         steady = packed(

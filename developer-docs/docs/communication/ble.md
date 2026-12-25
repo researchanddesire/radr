@@ -103,9 +103,13 @@ A command is a line of text:
 
 The OSSM starts a mode only from its own menu, and only once it knows its position. When it has to home first, RADR asks for the mode again after the homing.
 
+RADR makes the OSSM home only after a press: **Start Homing**, or a mode chosen in the menu. Before each request that RADR sends by itself, for example right after connecting, it reads `motion.homed`. An OSSM that says it has not homed gets no request, and the page **OSSM is not homed** offers **Start Homing**. OSSM firmware that does not know this value gets the request.
+
 ### State
 
 The state is JSON: `state` (`idle`, `menu`, `simplePenetration`, `strokeEngine`, `error`, ...), `speed`, `stroke`, `depth`, `sensation` and `pattern`. Newer OSSM firmware adds `hat` and `force`.
+
+RADR compares the state with the mode that it asked for. When the OSSM does not play that mode, a page says why and what helps: for example that it has not homed, that its motor is too hot, or that somebody ended the mode at the machine. The rules are in `src/devices/waitReason.h`.
 
 ### Patterns
 

@@ -28,6 +28,10 @@ inline constexpr unsigned long IDLE_TIMEOUT_S = 300;
 inline constexpr const char *MENU[] = {"wifi", "exit"};
 inline constexpr std::size_t MENU_SIZE = sizeof(MENU) / sizeof(MENU[0]);
 
+// The network form posts here. The remote answers it before WiFiManager would
+// (setupPortalRoutes.cpp), and joins the network itself.
+inline constexpr const char *SAVE_ROUTE = "/wifisave";
+
 // WiFiManager registers every route it has, whatever the menu shows. Setup
 // needs only the root page, the network form (`/wifi`, `/0wifi`), its save
 // and exit; these routes are answered with 404 before WiFiManager's own

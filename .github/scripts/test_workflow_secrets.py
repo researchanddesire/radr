@@ -3,8 +3,9 @@
 RAD_VERSION_CONTROL_PRIVATE_KEY mints tokens that push past branch rules, so
 only jobs that run from main and declare an environment holding it may read
 it, and every token they mint asks for named permissions only. Release and
-alias secrets reach only the steps that use them, never a PlatformIO build,
-and workflow inputs reach shell scripts only through environment variables.
+alias secrets reach only the steps that use them, no job that installs packages
+or runs a build holds a secret, and workflow inputs reach shell scripts only
+through environment variables.
 The jobs that hand their GitHub token to the dashboard queue stay read-only.
 """
 
@@ -20,8 +21,6 @@ APP_KEY_ENVIRONMENTS = {"version-control", "firmware-production"}
 MAIN_ONLY = "github.ref == 'refs/heads/main'"
 PINNED = re.compile(r"uses: [\w.-]+/[\w./-]+@[0-9a-f]{40}(\s|$)")
 VERSION_COMMENT = re.compile(r"@[0-9a-f]{40} # v\d+(\.\d+)*$")
-# RADR release builds embed no secret: PlatformIO steps see none.
-BUILD_SECRETS: set[str] = set()
 RELEASE_SECRETS = ("FIRMWARE_PUBLISH_TOKEN", "FIRMWARE_PROVENANCE_SIGNING_KEY_PEM")
 # The only steps that receive the value of a release secret.
 RELEASE_SECRET_STEPS = {
@@ -160,12 +159,29 @@ def run_blocks(text: str) -> list[tuple[int, str]]:
     return blocks
 
 
-# Installs the PlatformIO package itself (not a tool from ~/.platformio).
-PLATFORMIO_INSTALL = r"pip install[^\n]*?(?<![\w./-])platformio(?![\w/-])[^\n]*"
+# The list every workflow installs PlatformIO from: each package, PlatformIO's
+# own dependencies included, by exact version and hash.
+REQUIREMENTS = WORKFLOWS.parent / "requirements"
+PLATFORMIO_LIST = ".github/requirements/platformio.txt"
+HASHED_INSTALL = re.compile(
+    r"python -m pip install --require-hashes --only-binary :all: -r (\.\./\.\./)?" + re.escape(PLATFORMIO_LIST)
+)
+# Installs the PlatformIO package by name instead (not a tool from ~/.platformio).
+PLATFORMIO_BY_NAME = re.compile(r"pip install.*?(?<![\w./-])platformio(?![\w/-])")
+RUNS_PLATFORMIO = re.compile(r"\bpio (run|test|check|pkg)\b")
+# Fetches and runs code of others: package managers, and PlatformIO, which loads
+# toolchains and libraries and runs their build scripts.
+INSTALLS = re.compile(r"pip install|" + RUNS_PLATFORMIO.pattern + r"|\b(npm|pnpm|npx) |apt-get install")
+PLATFORM_CHECK = "python ../../.github/scripts/check_platform_archive.py"
 
 
-def runs_platformio(step: str) -> bool:
-    return bool(re.search(r"\bpio (run|test|check|pkg)\b|" + PLATFORMIO_INSTALL, step))
+def scripts(job: str) -> list[str]:
+    """The run: scripts of a job, each on one line."""
+    return [" ".join(block.lstrip(">|-").replace("\\\n", " ").split()) for _, block in run_blocks(job)]
+
+
+def installs_packages(job: str) -> bool:
+    return any(INSTALLS.search(script) for script in scripts(job))
 
 
 class VersionControlKeyTests(unittest.TestCase):
@@ -183,7 +199,7 @@ class VersionControlKeyTests(unittest.TestCase):
             sorted((workflow, name) for workflow, name, _, _ in self.app_key_jobs()),
             [
                 ("hotfix-sync.yml", "sync"),
-                ("publish_firmware.yml", "publish"),
+                ("publish_firmware.yml", "version"),
                 ("trigger-assembly-docs.yml", "notify"),
             ],
         )
@@ -220,7 +236,7 @@ class VersionControlKeyTests(unittest.TestCase):
     def test_each_app_token_asks_for_what_its_job_needs(self):
         expected = {
             ("trigger-assembly-docs.yml", "notify"): [("contents", "write")],
-            ("publish_firmware.yml", "publish"): [("contents", "write")],
+            ("publish_firmware.yml", "version"): [("contents", "write")],
             ("hotfix-sync.yml", "sync"): [
                 ("contents", "write"),
                 ("pull-requests", "write"),
@@ -234,7 +250,7 @@ class VersionControlKeyTests(unittest.TestCase):
                 self.assertEqual(re.findall(r"permission-([a-z-]+): (read|write)", step), permissions)
 
     def test_the_version_token_reaches_only_the_version_push(self):
-        job = jobs((WORKFLOWS / "publish_firmware.yml").read_text())["publish"]
+        job = jobs((WORKFLOWS / "publish_firmware.yml").read_text())["version"]
         users = [step for step in steps(job) if "steps.version_token.outputs.token" in step]
         self.assertEqual([step_name(step) for step in users], ["Allocate and commit next version"])
         self.assertIn("bash .github/scripts/allocate_version.sh", users[0])
@@ -246,14 +262,6 @@ class VersionControlKeyTests(unittest.TestCase):
         token = names.index("Generate version-control token")
         self.assertEqual(names[token + 1], "Allocate and commit next version")
         self.assertGreater(token, names.index("Resolve merged PR title"))
-
-    def test_publishing_runs_only_from_main_in_production(self):
-        text = (WORKFLOWS / "publish_firmware.yml").read_text()
-        job = jobs(text)["publish"]
-        self.assertEqual(environment(job), "firmware-production")
-        self.assertIn(MAIN_ONLY, job_condition(job))
-        self.assertEqual(workflow_permissions(text), {"contents": "read"})
-        self.assertNotIn("write", job_permissions(job).values())
 
     def test_fix_branches_count_only_from_this_repository(self):
         policy = (WORKFLOWS / "pr-target-policy.yml").read_text()
@@ -284,9 +292,6 @@ class PinningTests(unittest.TestCase):
         for workflow in workflows():
             text = workflow.read_text()
             with self.subTest(workflow=workflow.name):
-                for install in re.findall(PLATFORMIO_INSTALL, text):
-                    self.assertRegex(install, r"platformio==\d+(\.\d+)+")
-                self.assertNotRegex(text, r"--upgrade platformio")
                 for version in re.findall(
                     r"supabase/setup-cli@.*\n(?:\s+#.*\n)*\s+with:\n(?:\s+#.*\n)*\s+version:\s*(\S+)", text
                 ):
@@ -294,17 +299,47 @@ class PinningTests(unittest.TestCase):
                 if "supabase/setup-cli@" in text:
                     self.assertRegex(text, r"supabase/setup-cli@[^\n]*\n\s+with:\n(?:\s+#.*\n)*\s+version: \d")
 
-    def test_platformio_matches_the_pull_request_build(self):
-        versions = {
-            workflow.name: set(re.findall(r"platformio==(\S+)", workflow.read_text()))
-            for workflow in workflows()
-        }
-        expected = versions["pr-firmware.yml"]
-        self.assertEqual(len(expected), 1)
-        for workflow, found in versions.items():
-            if found:
-                with self.subTest(workflow=workflow):
-                    self.assertEqual(found, expected)
+    def test_every_platformio_package_has_an_exact_version_and_a_hash(self):
+        wanted = re.findall(r"^platformio==\S+$", (REQUIREMENTS / "platformio.in").read_text(), flags=re.MULTILINE)
+        self.assertEqual(len(wanted), 1)
+        packages = re.split(r"^(?=[A-Za-z0-9])", (REQUIREMENTS / "platformio.txt").read_text(), flags=re.MULTILINE)[1:]
+        self.assertIn(wanted[0], [package.split(" ", 1)[0] for package in packages])
+        for package in packages:
+            with self.subTest(package=package.split(" ", 1)[0]):
+                self.assertRegex(package, r"^[A-Za-z0-9_.-]+==[^\s;]+ ")
+                self.assertRegex(package, r"--hash=sha256:[0-9a-f]{64}")
+
+    def test_every_job_installs_platformio_from_the_one_list(self):
+        installing = 0
+        for workflow in workflows():
+            for name, job in jobs(workflow.read_text()).items():
+                lines = scripts(job)
+                installed = [n for n, line in enumerate(lines) if PLATFORMIO_LIST in line]
+                used = [n for n, line in enumerate(lines) if RUNS_PLATFORMIO.search(line)]
+                with self.subTest(workflow=workflow.name, job=name):
+                    self.assertFalse([line for line in lines if PLATFORMIO_BY_NAME.search(line)])
+                    for n in installed:
+                        self.assertRegex(lines[n], HASHED_INSTALL)
+                    if used:
+                        self.assertTrue(installed)
+                        self.assertLess(installed[0], used[0])
+                installing += len(installed)
+        self.assertGreaterEqual(installing, 6)
+
+    def test_a_changed_build_tool_is_built_and_run_on_the_rig(self):
+        text = (WORKFLOWS / "pr-firmware.yml").read_text()
+        paths = re.compile(re.search(r"^  VALIDATION_PATHS: '(.+)'$", text, flags=re.MULTILINE).group(1))
+        for name in ("platformio.txt", "platform.sha256"):
+            with self.subTest(file=name):
+                self.assertTrue((REQUIREMENTS / name).is_file())
+                self.assertRegex(f".github/requirements/{name}", paths)
+
+    def test_the_platform_archive_is_checked_before_a_release_or_a_validated_build(self):
+        for workflow, name in (("publish_firmware.yml", "build"), ("pr-firmware.yml", "firmware")):
+            lines = scripts(jobs((WORKFLOWS / workflow).read_text())[name])
+            with self.subTest(workflow=workflow, job=name):
+                first = next(n for n, line in enumerate(lines) if RUNS_PLATFORMIO.search(line))
+                self.assertLess(lines.index(PLATFORM_CHECK), first)
 
     def test_every_workflow_sets_its_token_permissions(self):
         for workflow in workflows():
@@ -327,16 +362,13 @@ class SecretScopeTests(unittest.TestCase):
                 with self.subTest(workflow=workflow.name, job=name):
                     self.assertFalse(reads_secret(job_header(job)))
 
-    def test_platformio_steps_see_only_the_build_credential(self):
+    def test_jobs_that_install_packages_hold_no_secret(self):
         for workflow in workflows():
             for name, job in jobs(workflow.read_text()).items():
-                for step in steps(job):
-                    if not runs_platformio(step):
-                        continue
-                    with self.subTest(workflow=workflow.name, job=name, step=step.splitlines()[0]):
-                        secrets = set(re.findall(r"secrets\.[A-Z0-9_]+", step))
-                        self.assertLessEqual(secrets, BUILD_SECRETS)
-                        self.assertNotIn("steps.version_token", step)
+                if installs_packages(job):
+                    with self.subTest(workflow=workflow.name, job=name):
+                        self.assertFalse(reads_secret(job))
+                        self.assertIsNone(environment(job))
 
     def test_release_secrets_reach_only_the_steps_that_use_them(self):
         seen = set()
@@ -350,7 +382,6 @@ class SecretScopeTests(unittest.TestCase):
                     with self.subTest(workflow=workflow.name, step=key[1]):
                         self.assertIn(key, RELEASE_SECRET_STEPS)
                         self.assertEqual(found, RELEASE_SECRET_STEPS[key])
-                        self.assertFalse(runs_platformio(step))
                     seen.add(key)
         self.assertEqual(seen, set(RELEASE_SECRET_STEPS))
 
@@ -369,7 +400,7 @@ class SecretScopeTests(unittest.TestCase):
                     seen.add(key)
         self.assertEqual(seen, ALIAS_SECRET_STEPS)
 
-    def test_signing_steps_do_not_build(self):
+    def test_the_signing_key_reaches_only_the_publisher(self):
         for workflow in workflows():
             for name, job in jobs(workflow.read_text()).items():
                 for step in steps(job):
@@ -377,7 +408,6 @@ class SecretScopeTests(unittest.TestCase):
                         continue
                     with self.subTest(workflow=workflow.name, job=name, step=step.splitlines()[0]):
                         self.assertIn("publish_immutable_firmware.py", step)
-                        self.assertFalse(runs_platformio(step))
 
     def test_checkouts_keep_no_credentials_unless_their_job_pushes(self):
         for workflow in workflows():
@@ -408,6 +438,69 @@ class SecretScopeTests(unittest.TestCase):
                 self.assertIn(check, text)
                 self.assertLess(text.index(check), text.index(first_use))
                 self.assertIn("RELEASE_ID: ${{ inputs.release_id }}", text)
+
+
+class ReleaseJobTests(unittest.TestCase):
+    """publish_firmware.yml builds without a secret and signs without a build."""
+
+    # Written by the build, checked and published by the last job.
+    FILES = ["bootloader.bin", "firmware.bin", "littlefs.bin", "partitions.bin", "web-installer.bin"]
+
+    def setUp(self):
+        self.text = (WORKFLOWS / "publish_firmware.yml").read_text()
+        self.jobs = jobs(self.text)
+
+    def step(self, job, name):
+        return next(step for step in steps(self.jobs[job]) if step_name(step) == name)
+
+    def test_the_version_the_build_and_the_publishing_are_separate_jobs(self):
+        self.assertEqual(list(self.jobs), ["detect_auto_version", "version", "build", "publish"])
+        self.assertIn("\n    needs: version\n", self.jobs["build"])
+        self.assertIn("\n    needs: [version, build]\n", self.jobs["publish"])
+        self.assertEqual(workflow_permissions(self.text), {"contents": "read"})
+        for name in ("version", "build", "publish"):
+            with self.subTest(job=name):
+                self.assertIn(MAIN_ONLY, job_condition(self.jobs[name]))
+                self.assertNotIn("write", job_permissions(self.jobs[name]).values())
+
+    def test_the_build_holds_no_secret(self):
+        build = self.jobs["build"]
+        self.assertTrue(installs_packages(build))
+        self.assertIsNone(environment(build))
+        self.assertNotIn("secrets.", build)
+        self.assertNotIn("version_token", build)
+
+    def test_the_jobs_with_secrets_install_nothing(self):
+        for name in ("version", "publish"):
+            with self.subTest(job=name):
+                self.assertEqual(environment(self.jobs[name]), "firmware-production")
+                self.assertFalse(installs_packages(self.jobs[name]))
+
+    def test_the_build_and_the_publisher_use_the_version_commit(self):
+        commit = "${{ needs.version.outputs.release_build_sha }}"
+        for name in ("build", "publish"):
+            with self.subTest(job=name):
+                self.assertIn(f"RELEASE_BUILD_SHA: {commit}", job_header(self.jobs[name]))
+                (checkout,) = steps_using(self.jobs[name], "actions/checkout")
+                self.assertIn(f"ref: {commit}", checkout)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$RELEASE_BUILD_SHA"', self.jobs["build"])
+
+    def test_only_files_with_the_recorded_hashes_are_published(self):
+        names = [step_name(step) for step in steps(self.jobs["publish"])]
+        verify = names.index("Verify the artifacts against the build's SHA-256 record")
+        self.assertGreater(names.index("Publish validating release"), verify)
+        check = self.step("publish", names[verify])
+        self.assertIn("SUMS_SHA256: ${{ needs.build.outputs.sums_sha256 }}", check)
+        self.assertLess(
+            check.index('echo "$SUMS_SHA256  SHA256SUMS" | sha256sum --check --strict'),
+            check.index("sha256sum --check --strict SHA256SUMS"),
+        )
+        listed = re.search(r"\{([a-z,-]+)\}\.bin", check).group(1).split(",")
+        self.assertEqual([f"{name}.bin" for name in listed], self.FILES)
+        recorded = re.search(r"for file in (.+); do", self.jobs["build"]).group(1).split()
+        self.assertEqual(recorded, self.FILES)
+        published = re.findall(r'--artifact "[a-z-]+:(\S+?):\d:(?:true|false)"', self.jobs["publish"])
+        self.assertEqual(sorted(published), [f"release-firmware/{name}" for name in self.FILES])
 
 
 class QueueTokenTests(unittest.TestCase):
