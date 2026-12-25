@@ -1,0 +1,4 @@
+# SHA-256 of the platform archive that software/firmware/platformio.ini names,
+# checked before a build by .github/scripts/check_platform_archive.py. After
+# changing the pin, run that script with --record.
+ff81417ffa1167113517dcf0a6a957eda683a7ad66dc91f8bffb151b4d554193  https://github.com/pioarduino/platform-espressif32/releases/download/55.03.313/platform-espressif32.zip
