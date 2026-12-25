@@ -119,6 +119,17 @@ Played when pausing playback.
 
 Played when resuming playback.
 
+### Low Battery
+
+**Pattern:** Beeps of 1000 Hz, 100ms each
+
+| Battery | Beeps |
+|---------|-------|
+| Below 20% | 2 |
+| Below 10% | 3 |
+
+Played once each, with as many vibration pulses. See [Battery and Power](battery-and-power.md#low-battery).
+
 ### Mario Coin (Easter Egg)
 
 **Pattern:** Classic coin sound

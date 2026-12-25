@@ -61,5 +61,6 @@ int main(int, char **) {
     RUN_TEST(test_every_change_shows_before_the_restart);
     RUN_TEST(test_footer_labels_fit_and_keep_apart);
     RUN_TEST(test_footer_middle_label_is_centred);
+    RUN_TEST(test_a_low_battery_stays_in_its_place);
     return UNITY_END();
 }

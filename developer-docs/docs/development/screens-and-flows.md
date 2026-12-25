@@ -32,7 +32,11 @@ in every situation and checks the same, and that nothing starts to move by itsel
 
 The screen dims after 30 seconds without input and turns off after 10 minutes;
 the next press or turn brings it back. Bluetooth stays on: only the **Sleep** menu
-item puts the RADR to sleep.
+item and an empty battery put the RADR to sleep.
+
+When the battery falls below 20 %, and again below 10 %, the remote beeps, vibrates and
+turns the screen on. As long as it is that low, its percentage stands in the status bar in
+the place of the Wi-Fi icon.
 
 ## Screens
 
@@ -83,6 +87,7 @@ of its own, erases itself, restarts or sleeps.
 | Erasing Remote (`factory_reset.erasing`) | "Keep the remote on. This takes a few seconds." Bluetooth and Wi-Fi go off, then everything the remote has stored is erased. | None. | Remote Erased or Reset Failed. |
 | Remote Erased, Reset Failed (`factory_reset.done`, `factory_reset.failed`) | The result. After Reset Failed something may be left; it says to try again. Both say that the remote restarts in 10 seconds. | Right (Restart): restart now. | Restarts after 10 seconds on its own, then Device Search. |
 | Sleep (`deep_sleep`) | Screen, LEDs and Bluetooth off. Any of the three buttons under the screen wakes it. | None. | Restarts on waking, then Device Search. |
+| Time to Charge (`battery_empty`) | "The battery is empty, so the remote goes to sleep now. Charge it, then press a button under the screen to wake it." It opens by itself over every page, five seconds before the sleep; only a connection that is being made and an update of the remote come to their end first. A device is stopped before the page shows. When it did not say that it has stopped, the page is one of the red ones below (OSSM control), and the remote tries again every five seconds. | None. On the red pages Middle (Stop): try again. Right (Disconnect, Menu): main menu, where the page comes again. | Sleep. |
 
 ### OSSM control
 
@@ -216,7 +221,8 @@ out of reach, the RADR looks for it for about 35 seconds. Once it is back it sta
 still until the knob is turned.
 
 **Leaving.** Main menu: Sleep turns the remote off until a button press; Settings,
-Restart Remote restarts it.
+Restart Remote restarts it. A remote whose battery is empty stops the device and goes to
+sleep by itself.
 
 **Selling the RADR or sending it in.** Main menu, Settings, Factory Reset, Erase. The
 RADR erases two areas of its flash completely: the settings (the Wi-Fi name and password,
@@ -288,6 +294,9 @@ of support requests about the remote.
     and web flasher errors. On the RADR, a failed update says what happened and
     what to do, and restarts after 10 seconds.
 17. **Battery.** Remotes that run only while plugged in are the other common request.
-    That is a hardware fault, not a screen problem.
+    That is a hardware fault, not a screen problem. A battery that ran low showed only as
+    a small red icon, on a screen that dims, until the remote switched off in the middle
+    of a session. Fixed: it says so at 20 % and at 10 %, and stops the device before it is
+    empty.
 18. **Waiting screens without a way back.** Fixed: Restarting OSSM and Updating OSSM have
     a Menu button. An install on the remote has no button on purpose.

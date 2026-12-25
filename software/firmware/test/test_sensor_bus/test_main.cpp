@@ -17,13 +17,13 @@ inline unsigned long millis() { return 1000; }
 void setUp() {}
 void tearDown() {}
 
-// The battery icon and Bluetooth, each on its own task as in the firmware.
+// The battery's task and Bluetooth's, side by side as in the firmware.
 // Without the lock around each reading this finds wrong bytes within the first
 // few readings.
 void test_two_tasks_never_read_each_others_bytes() {
     TEST_ASSERT_TRUE(initIMUService());
     std::atomic<bool> stop{false};
-    std::thread icon([&] {
+    std::thread battery([&] {
         initBattery();
         while (!stop) updateBatteryStatus();
     });
@@ -32,7 +32,7 @@ void test_two_tasks_never_read_each_others_bytes() {
     });
     while (fake_sensor_bus::readings < 2000) std::this_thread::yield();
     stop = true;
-    icon.join();
+    battery.join();
     bluetooth.join();
     TEST_ASSERT_EQUAL(0, fake_sensor_bus::wrong.load());
 }

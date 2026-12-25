@@ -655,6 +655,22 @@ namespace actions {
     // Only asks for it: an exit action runs before the stop of the next page.
     inline auto stopWiFiPortal = []() { stopSetupPortal(); };
 
+    // For a page that a rule for every page (state<_>) leaves alone.
+    inline auto ignore = []() {};
+
+    // The battery is about to give out, and with it the only way to stop the
+    // device from here: it stops first, as with a held middle button, and the
+    // page says when it did not.
+    inline auto stopForEmptyBattery = []() {
+        if (device != nullptr && device->isConnected) {
+            stop();
+            showStop(batteryEmptyPage, batteryEmptyPage)();
+            return;
+        }
+        lastStop.result = StopResult::Stopped;
+        drawPage(batteryEmptyPage)();
+    };
+
     inline auto enterDeepSleep = []() {
         // Disconnect from any connected devices first
         disconnect();

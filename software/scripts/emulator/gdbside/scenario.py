@@ -54,7 +54,7 @@ PRESS_GAP_MS = 150        # between the presses of a double press
 # A "measure" action leaves this event; the run's summary reads free RAM there (runfile.py).
 MEASURE = "measure: "
 ACTION_KEYS = {"at", "label", "chapter", "press", "ms", "times", "gap_ms", "button", "level", "turn", "by",
-               "every_ms", "battery", "end", "retry_until", "retry_ms", "retries", "measure", "save"}
+               "every_ms", "battery", "volts", "end", "retry_until", "retry_ms", "retries", "measure", "save"}
 STEP_KEYS = {"after", "nth", "label", "chapter", "timeout_ms", "do"}
 
 
@@ -108,6 +108,9 @@ def validate(sc):
                 raise ScenarioError(f"{here}: turn names 'left' or 'right' with 'by' detents (not 0)")
             if "battery" in act and not (isinstance(act["battery"], (int, float)) and 0 <= act["battery"] <= 100):
                 raise ScenarioError(f"{here}: battery is a percentage")
+            if "volts" in act and not ("battery" in act and isinstance(act["volts"], (int, float))
+                                       and 2.5 < act["volts"] < 4.5):
+                raise ScenarioError(f"{here}: volts, between 2.5 and 4.5, goes with battery")
             if "retry_until" in act and ("press" not in act or act["retry_until"] not in labels):
                 raise ScenarioError(f"{here}: retry_until goes with press and names a milestone")
             if ("times" in act or "gap_ms" in act or "ms" in act) and "press" not in act:
@@ -192,7 +195,7 @@ class Player:
         if "button" in act:
             fn = (lambda n, v: lambda: w.set_button(n, v))(act["button"], 1 if act["level"] == "down" else 0)
         elif "battery" in act:
-            fn = (lambda v: lambda: w.set_battery(v))(act["battery"])
+            fn = (lambda p, v: lambda: w.set_battery(p, v))(act["battery"], act.get("volts"))
         elif "save" in act:
             fn = (lambda network: lambda: w.router.save(*network))(act["save"])
         elif act.get("end"):
@@ -241,6 +244,9 @@ class Player:
             self.seen += 1
             if self.seen >= self.steps[self.cursor].get("nth", 1):
                 self._fire(w, now, self.steps[self.cursor])
+                # What is due at once: the button task, which gives the time, may not
+                # come round again (the remote goes to sleep).
+                self.step(w, now)
 
     def step(self, w, now):
         due = [a for a in self.actions if a[0] <= now]

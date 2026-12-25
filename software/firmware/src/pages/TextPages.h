@@ -39,6 +39,8 @@ extern const TextPage deviceConnectingPage;
 extern const TextPage deviceReconnectingPage;
 extern const TextPage deviceStopPage;
 extern const TextPage wifiConnectedPage;
+// The last page before the remote sleeps by itself. The device has stopped.
+extern const TextPage batteryEmptyPage;
 
 // The remote tries the network that was saved on the setup page, with
 // wifiJoiningText() as its text.

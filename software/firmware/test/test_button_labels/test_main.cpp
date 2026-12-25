@@ -275,6 +275,10 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
           control_screen::footer(Middle::Stop, false, false)}},
         {"streaming_stop", afterStop(streamingStopPage, streamingUnhomedPage)},
         {"device_waits", whileItWaits()},
+        // It has buttons only while the device has not stopped.
+        {"battery_empty",
+         afterStop(batteryEmptyPage, batteryEmptyPage) +
+             afterStop(batteryEmptyPage, batteryEmptyPage, true)},
 
         {"ossm_settings",
          {footer(Page::MachineSetup),

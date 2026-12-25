@@ -21,6 +21,7 @@
 #include "services/display.h"
 #include "services/encoder.h"
 #include "services/lastInteraction.h"
+#include "ui/batteryNumber.h"
 
 class StateIcon {
   protected:
@@ -169,6 +170,7 @@ class BatteryStateIcon : public StateIcon {
   private:
     int lastBatteryPercent = -1;
     bool lastChargingState = false;
+    bool lastKnown = false;
 
   public:
     BatteryStateIcon(int16_t x, int16_t y) : StateIcon(x, y) {}
@@ -180,18 +182,18 @@ class BatteryStateIcon : public StateIcon {
     }
 
     const unsigned char *getFrame() override {
-        updateBatteryStatus();
-
         bool currentCharging = isCharging();
+        bool currentKnown = isBatteryKnown();
         int currentPercent = getBatteryPercent();
 
         // Only update if battery state actually changed
         if (currentCharging == lastChargingState &&
-            currentPercent == lastBatteryPercent) {
+            currentKnown == lastKnown && currentPercent == lastBatteryPercent) {
             return lastFrame;  // Return cached frame to prevent redraw
         }
 
         lastChargingState = currentCharging;
+        lastKnown = currentKnown;
         lastBatteryPercent = currentPercent;
 
         if (currentCharging) {
@@ -200,17 +202,45 @@ class BatteryStateIcon : public StateIcon {
         }
 
         color = Colors::white;
+        // The gauge does not answer. That is not an empty battery, so it is
+        // not red.
+        if (!currentKnown) return bitmap_battery_empty;
 
         if (currentPercent >= 80) {
             return bitmap_battery_full;
         } else if (currentPercent >= 40) {
             return bitmap_battery_mid;
-        } else if (currentPercent >= 20) {
+        } else if (currentPercent >= BatteryWatch::kLowPercent) {
             return bitmap_battery_low;
         } else {
             color = Colors::red;
             return bitmap_battery_empty;
         }
+    }
+};
+
+// The percentage of a low battery, in the place of the Wi-Fi icon.
+class LowBatteryNumber {
+    int drawn = -1;  // the percentage on the screen; -1 is none
+
+  public:
+    // Whether it takes that place now.
+    bool draw() {
+        const bool low =
+            isBatteryKnown() && getBatteryPercent() < BatteryWatch::kLowPercent;
+        const int percent = low ? getBatteryPercent() : -1;
+        if (percent == drawn) return low;
+        // Not drawn: the next look tries again.
+        if (xSemaphoreTake(displayMutex, 100) != pdTRUE) return true;
+        if (low) {
+            ui::batteryNumber(tft, percent);
+        } else {
+            const ui::Rect &box = ui::kBatteryNumber;
+            tft.fillRect(box.x, box.y, box.w, box.h, Colors::black);
+        }
+        xSemaphoreGive(displayMutex);
+        drawn = percent;
+        return low;
     }
 };
 
@@ -311,6 +341,8 @@ static void setupAnimatedIcons() {
         BLEStateIcon bleIcon(getIconX(), 3);
         WifiStateIcon wifiIcon(getIconX(), 3);
         BatteryStateIcon batteryIcon(getIconX(), 3);
+        LowBatteryNumber lowBattery;
+        bool showsWifi = true;
 
         // Set global pointers for external access
         globalBleIcon = &bleIcon;
@@ -325,7 +357,15 @@ static void setupAnimatedIcons() {
             }
 
             // Draw icons - they will only redraw if state actually changed
-            wifiIcon.draw(&tft);
+            const bool showedWifi = showsWifi;
+            showsWifi = !lowBattery.draw();
+            if (showsWifi) {
+                if (!showedWifi) {
+                    wifiIcon.forceRedraw();
+                    wifiIcon.forceStatusCheck();
+                }
+                wifiIcon.draw(&tft);
+            }
             batteryIcon.draw(&tft);
             bleIcon.draw(&tft);
 
