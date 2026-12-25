@@ -60,6 +60,9 @@ try:
     fake_hci.install()
 except gdb.error as e:
     log(f"no Bluetooth controller stand-in: {e}")
+if (CFG.get("scenario") or {}).get("router"):
+    import fake_router
+    W.router = fake_router.install(CFG["scenario"]["router"])
 REC = None
 recorder = CFG.get("recorder") or {}
 if recorder.get("stacks") or recorder.get("heap"):

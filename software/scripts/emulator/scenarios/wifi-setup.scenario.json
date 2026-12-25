@@ -1,0 +1,60 @@
+{
+  "schema": "rad-scenario/1",
+  "id": "wifi-setup",
+  "name": "Wi-Fi setup",
+  "description": "Wi-Fi Settings from the main menu, with one network in range. The phone saves its name with a mistyped password: the remote says that it tries, and then that the password is wrong. Saved again, but Back is pressed in the middle of the try: Settings comes at once, and the try ends. Then the right password: the remote joins the network. Last a network that is not there: the remote says so and, once the page is left, goes back to the one it had. A password that did not work must never be in the flash (gdbside/fake_router.py looks after every change).",
+  "limits": {"firmware_ms": 130000, "wall_s": 1800},
+  "expect": {"milestones": ["bluetooth start", "device list", "main menu", "settings menu", "setup network opens", "joining", "says why not", "network joined", "network stored"], "ram_free_min_at_least": 124000, "ram_largest_min_at_least": 83000},
+  "router": {"name": "Home", "password": "correct horse"},
+  "milestones": [
+    {"symbol": "startSetupPortal", "label": "setup network opens"},
+    {"symbol": "wifiJoiningText", "label": "joining"},
+    {"symbol": "wifiJoinText", "label": "says why not"},
+    {"symbol": "WiFiManager::stopConfigPortal", "label": "setup network closes"}
+  ],
+  "steps": [
+    {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
+      {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Main menu", "timeout_ms": 15000, "do": [
+      {"at": 1500, "turn": "right", "by": 1, "label": "right dial: down to Settings"},
+      {"at": 2500, "press": "right", "label": "right button: open Settings", "retry_until": "settings menu"}
+    ]},
+    {"after": "settings menu", "chapter": "Settings", "timeout_ms": 15000, "do": [
+      {"at": 1500, "press": "right", "label": "right button: open Wi-Fi Settings", "retry_until": "setup network opens"}
+    ]},
+    {"after": "setup network opens", "chapter": "A mistyped password", "timeout_ms": 10000, "do": [
+      {"at": 4000, "save": ["Home", "correct hrose"], "label": "the phone saves a mistyped password"}
+    ]},
+    {"after": "joining", "timeout_ms": 20000},
+    {"after": "says why not", "chapter": "Back during a try", "timeout_ms": 10000, "do": [
+      {"at": 5000, "save": ["Home", "correct hrose"], "label": "the phone saves it once more"}
+    ]},
+    {"after": "joining", "timeout_ms": 5000, "do": [
+      {"at": 4000, "press": "left", "label": "left button: Back"}
+    ]},
+    {"after": "settings menu", "chapter": "The right password", "timeout_ms": 15000, "do": [
+      {"at": 3000, "press": "right", "label": "right button: open Wi-Fi Settings", "retry_until": "setup network opens"}
+    ]},
+    {"after": "setup network opens", "timeout_ms": 10000, "do": [
+      {"at": 4000, "save": ["Home", "correct horse"], "label": "the phone saves the right password"}
+    ]},
+    {"after": "joining", "timeout_ms": 20000},
+    {"after": "network stored", "chapter": "A network that is not there", "timeout_ms": 15000, "do": [
+      {"at": 3000, "press": "left", "label": "left button: Back"}
+    ]},
+    {"after": "settings menu", "timeout_ms": 15000, "do": [
+      {"at": 3000, "press": "right", "label": "right button: open Wi-Fi Settings", "retry_until": "setup network opens"}
+    ]},
+    {"after": "setup network opens", "timeout_ms": 10000, "do": [
+      {"at": 4000, "save": ["Holiday home", "battery staple"], "label": "the phone saves a network that is not there"}
+    ]},
+    {"after": "joining", "timeout_ms": 20000},
+    {"after": "says why not", "timeout_ms": 15000, "do": [
+      {"at": 5000, "press": "left", "label": "left button: Back"}
+    ]},
+    {"after": "network joined", "do": [
+      {"at": 3000, "end": true}
+    ]}
+  ]
+}

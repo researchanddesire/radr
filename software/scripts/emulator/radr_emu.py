@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(HERE, "gdbside"))
 
 import build as builder      # noqa: E402
 import emulator              # noqa: E402
+import flashdata             # noqa: E402
 import pack                  # noqa: E402
 import runfile               # noqa: E402
 import scenario as scn       # noqa: E402
@@ -64,10 +65,13 @@ def get_build(args):
 
 def start_kind(args, scenario):
     """Which start a run records: "first", the first start of a new image (empty NVS, as a unit
-    leaves the factory; the default), or "normal", a start of an image that has booted once
-    (--primed, or the scenario's boot.primed true)."""
-    primed = getattr(args, "primed", False) or (scenario or {}).get("boot", {}).get("primed", False)
-    return "normal" if primed else "first"
+    leaves the factory; the default), "normal", a start of an image that has booted once
+    (--primed, or the scenario's boot.primed true), or "used", a start of a remote somebody has
+    used (the scenario's boot.used true; flashdata.py)."""
+    boot = (scenario or {}).get("boot", {})
+    if boot.get("used", False):
+        return "used"
+    return "normal" if getattr(args, "primed", False) or boot.get("primed", False) else "first"
 
 
 def emulator_info(tools, args, recorder, result, facts, scenario=None):
@@ -141,6 +145,8 @@ def print_summary(run):
     print(f"  milestones {', '.join(s['milestones']) or 'none'}")
     print(f"  panics {s['panics']}, restarts {s['restarts']}, failed allocations {fmt(s['failed_allocs'])}, "
           f"fullest stack {runfile.worst_stack(s)}{f' of {len(peaks)} tasks' if peaks else ''}")
+    if s.get("flash_left") is not None:
+        print(f"  the flash holds {', '.join(s['flash_left']) or 'no settings and no core dump'}")
     for note in s["notes"]:
         print(f"  note: {note}")
 
@@ -187,9 +193,9 @@ def cmd_run(args):
     info = get_build(args)
     tools = emulator.find_tools()
     limits = scenario.get("limits", {})
-    primed = start_kind(args, scenario) == "normal"
+    start = start_kind(args, scenario)
     try:
-        flash = builder.prime(info["dir"]) if primed else info["flash"]
+        flash = builder.prime(info["dir"]) if start == "normal" else info["flash"]
     except (builder.BuildError, emulator.EmulatorError) as e:
         raise SystemExit(str(e))
     stacks = not args.no_stacks
@@ -197,17 +203,29 @@ def cmd_run(args):
     raw = args.raw or os.path.join(emulator.home(), "runs", info["sha"][:12],
                                    f"{scenario['id']}-{time.strftime('%Y%m%d-%H%M%S')}")
     os.makedirs(args.out, exist_ok=True)
-    print(f"run {scenario['id']} on {info['sha'][:12]} ({'normal' if primed else 'first'} start), "
+    os.makedirs(raw, exist_ok=True)
+    before, after = os.path.join(raw, "flash-before.bin"), os.path.join(raw, "flash-after.bin")
+    if start == "used":
+        flash = flashdata.use(flash, before)
+    read_flash = "flash_left" in scenario.get("expect", {})
+    print(f"run {scenario['id']} on {info['sha'][:12]} ({start} start), "
           f"recording {'+'.join(recorder)}; raw files in {raw}", flush=True)
     session = emulator.Session(tools, flash, info["elf"], raw, scenario=scenario,
                                end_tick=int(args.firmware_ms or limits.get("firmware_ms", 120000)),
                                wall_s=float(args.wall_s or limits.get("wall_s", 5400)),
                                stacks=stacks, heap=args.tasks, icount=not args.no_icount, seed=args.seed,
-                               gdb_port=args.gdb_port)
+                               gdb_port=args.gdb_port, keep_flash=after if read_flash else None)
     try:
         result = session.start().wait()
     except emulator.EmulatorError as e:
         raise SystemExit(str(e))
+    if read_flash:
+        result["flash_left"] = flashdata.left(after)
+        with open(os.path.join(raw, "result.json"), "w") as f:      # for `pack`
+            json.dump(result, f)
+    for path in (before, after):
+        if os.path.exists(path):
+            os.remove(path)
     run = finish_run(raw, info, tools, args, scenario, text, recorder, result)
     name = f"{scenario['id']}.radrun.json" + (".gz" if args.gzip else "")
     size = runfile.write_run(run, os.path.join(args.out, name))

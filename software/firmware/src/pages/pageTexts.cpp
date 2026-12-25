@@ -316,6 +316,57 @@ const TextPage wifiConnectedPage = {.title = WIFI_CONNECTED_TITLE,
                                     .description = WIFI_CONNECTED_DESCRIPTION,
                                     .leftButtonText = GO_BACK};
 
+#define JOINING_TAKES "This can take half a minute."
+
+const TextPage wifiJoiningPage = {.title = "Joining Wi-Fi",
+                                  .description = JOINING_TAKES,
+                                  .leftButtonText = GO_BACK};
+
+WifiJoiningText wifiJoiningText(const char *network) {
+    WifiJoiningText joining{JOINING_TAKES};
+    if (network[0] == '\0') return joining;
+    // The screen's letters end with ASCII. A name that uses others would lose
+    // them, so the page goes without it.
+    for (const char *c = network; *c != '\0'; ++c) {
+        if (*c < ' ' || *c > '~') return joining;
+    }
+    snprintf(joining.text, sizeof(joining.text), "Joining %.32s. %s", network,
+             JOINING_TAKES);
+    return joining;
+}
+
+const char *wifiJoinTitle(WifiJoin::Outcome outcome) {
+    switch (outcome) {
+        case WifiJoin::Outcome::None:
+        case WifiJoin::Outcome::Joined:
+            break;
+        case WifiJoin::Outcome::WrongPassword:
+            return "Wrong Wi-Fi Password";
+        case WifiJoin::Outcome::NotFound:
+            return "Network Not Found";
+        case WifiJoin::Outcome::NotJoined:
+            return "Could Not Connect";
+    }
+    return "";
+}
+
+const char *wifiJoinText(WifiJoin::Outcome outcome) {
+    switch (outcome) {
+        case WifiJoin::Outcome::None:
+        case WifiJoin::Outcome::Joined:
+            break;
+        case WifiJoin::Outcome::WrongPassword:
+            return "Check the password on your phone and save it again.";
+        case WifiJoin::Outcome::NotFound:
+            return "Move closer to the router, or pick another network. The "
+                   "remote needs 2.4 GHz Wi-Fi.";
+        case WifiJoin::Outcome::NotJoined:
+            return "Check the password, or move closer to the router. The "
+                   "remote needs WPA2 or WPA3.";
+    }
+    return "";
+}
+
 #define RESTARTS_BY_ITSELF "\nThe remote restarts in 10 seconds."
 
 const TextPage updateUpToDatePage = {
@@ -369,6 +420,34 @@ const char *updateFailureText(UpdateFailure failure) {
     }
     return "";
 }
+
+const TextPage factoryResetPage = {
+    .title = "Erase Remote?",
+    .description = "The remote forgets its Wi-Fi, its paired devices and its "
+                   "name. Do this before you sell it or send it in.",
+    .leftButtonText = CANCEL_STRING,
+    .rightButtonText = "Erase",
+};
+
+// Nothing may stop it, so there is no button.
+const TextPage factoryResetErasingPage = {
+    .title = "Erasing Remote",
+    .description = "Keep the remote on. This takes a few seconds.",
+};
+
+const TextPage factoryResetDonePage = {
+    .title = "Remote Erased",
+    .description = "Its Wi-Fi, its paired devices and its name are "
+                   "gone." RESTARTS_BY_ITSELF,
+    .rightButtonText = "Restart",
+};
+
+const TextPage factoryResetFailedPage = {
+    .title = "Reset Failed",
+    .description = "The remote could not erase everything. Try again after the "
+                   "restart." RESTARTS_BY_ITSELF,
+    .rightButtonText = "Restart",
+};
 
 const TextPage ossmHelpPage = {
     .title = "OSSM Help",
@@ -693,9 +772,14 @@ const TextPage *const textPages[] = {
     &deviceStopPage,
     &batteryEmptyPage,
     &wifiConnectedPage,
+    &wifiJoiningPage,
     &updateUpToDatePage,
     &updateNonePage,
     &updateFailedPage,
+    &factoryResetPage,
+    &factoryResetErasingPage,
+    &factoryResetDonePage,
+    &factoryResetFailedPage,
     &ossmHelpPage,
     &ossmRestartConfirmPage,
     &ossmRestartingPage,
