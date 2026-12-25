@@ -112,7 +112,8 @@ class SignedUpdateTests(unittest.TestCase):
 
         build = cls.directory / "build"
         build.mkdir()
-        for name in ("FirmwareUpdateProtocol.h", "FirmwareUpdateRuntime.h"):
+        for name in ("FirmwareUpdateProtocol.h", "FirmwareUpdateRuntime.h",
+                     "ImageInstall.h"):
             shutil.copyfile(LIBRARY / name, build / name)
         (build / "FirmwareProvenance.h").write_text(verifier_trusting(cls.trusted))
         compiler = os.environ.get("CXX") or shutil.which("g++") or shutil.which("clang++")
