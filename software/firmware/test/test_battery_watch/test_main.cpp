@@ -13,7 +13,7 @@ constexpr BatteryNotice kVeryLow = BatteryNotice::VeryLow;
 
 // One look at a battery that is not empty yet.
 BatteryNotice lookAt(BatteryWatch &watch, float percent) {
-    return watch.look({percent, 3.7f}, false);
+    return watch.look({percent, 3.7f});
 }
 
 // The notices of one look after the other.
@@ -27,11 +27,8 @@ std::vector<BatteryNotice> looksAt(BatteryWatch &watch,
     return notices;
 }
 
-bool isEmptyAfter(BatteryWatch &watch, int looks, float volts,
-                  bool onComputer = false) {
-    for (int look = 0; look < looks; ++look) {
-        watch.look({2, volts}, onComputer);
-    }
+bool isEmptyAfter(BatteryWatch &watch, int looks, float volts) {
+    for (int look = 0; look < looks; ++look) watch.look({2, volts});
     return watch.empty();
 }
 }  // namespace
@@ -100,7 +97,7 @@ void test_a_gauge_that_does_not_answer_is_no_empty_battery() {
           BatteryReading{-1, 3.7f}, BatteryReading{255.99f, 5.12f}}) {
         TEST_ASSERT_FALSE(reading.plausible());
         for (int look = 0; look < 100; ++look) {
-            TEST_ASSERT_TRUE(watch.look(reading, false) == kNone);
+            TEST_ASSERT_TRUE(watch.look(reading) == kNone);
         }
         TEST_ASSERT_FALSE(watch.known());
         TEST_ASSERT_FALSE(watch.low());
@@ -113,11 +110,11 @@ void test_the_last_answer_counts_for_half_a_minute() {
     BatteryWatch watch;
     lookAt(watch, 60);
     for (int look = 1; look < BatteryWatch::kMissedLooks; ++look) {
-        watch.look({}, false);
+        watch.look({});
         TEST_ASSERT_TRUE(watch.known());
         TEST_ASSERT_EQUAL(60, watch.percent());
     }
-    watch.look({}, false);
+    watch.look({});
     TEST_ASSERT_FALSE(watch.known());
     lookAt(watch, 59);
     TEST_ASSERT_TRUE(watch.known());
@@ -145,22 +142,15 @@ void test_a_dip_does_not_put_the_remote_to_sleep() {
     }
     // Nor does a gauge that stops answering in one.
     isEmptyAfter(watch, BatteryWatch::kEmptyLooks - 1, 3.1f);
-    watch.look({}, false);
+    watch.look({});
     TEST_ASSERT_FALSE(isEmptyAfter(watch, 1, 3.1f));
 }
 
 // 0 % by the gauge's own count is not empty while the voltage holds.
 void test_the_voltage_decides_that_it_is_empty() {
     BatteryWatch watch;
-    for (int look = 0; look < 100; ++look) watch.look({0, 3.45f}, false);
+    for (int look = 0; look < 100; ++look) watch.look({0, 3.45f});
     TEST_ASSERT_FALSE(watch.empty());
-}
-
-// The Test Rig and the build PC flash remotes that hang on their USB port.
-void test_a_remote_on_a_computer_stays_awake() {
-    BatteryWatch watch;
-    TEST_ASSERT_FALSE(isEmptyAfter(watch, 1000, 3.0f, true));
-    TEST_ASSERT_TRUE(isEmptyAfter(watch, BatteryWatch::kEmptyLooks, 3.0f));
 }
 
 int main(int, char **) {
@@ -175,6 +165,5 @@ int main(int, char **) {
     RUN_TEST(test_a_battery_is_empty_after_half_a_minute);
     RUN_TEST(test_a_dip_does_not_put_the_remote_to_sleep);
     RUN_TEST(test_the_voltage_decides_that_it_is_empty);
-    RUN_TEST(test_a_remote_on_a_computer_stays_awake);
     return UNITY_END();
 }

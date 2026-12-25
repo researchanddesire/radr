@@ -20,7 +20,7 @@ void watchBattery() {
     if (static_cast<int32_t>(millis() - nextLook) < 0) return;
     nextLook = millis() + BatteryWatch::kLookEveryMs;
 
-    const BatteryNotice notice = updateBatteryStatus(HWCDC::isPlugged());
+    const BatteryNotice notice = updateBatteryStatus();
     if (notice == BatteryNotice::None) return;
     ESP_LOGW(BATTERY_TAG, "Battery low: %d%%, %.2f V", getBatteryPercent(),
              getBatteryVoltage());
