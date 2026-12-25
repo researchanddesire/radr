@@ -13,6 +13,9 @@
 #include <cstring>
 #include <strings.h>
 
+#ifdef RADR_COYOTE
+#include "devices/dglab/coyoteDevice.hpp"
+#endif
 #include "pages/menus.h"
 #include "services/coms.h"
 #include "services/encoder.h"
@@ -95,6 +98,21 @@ void link() {
                   share, bonded, NimBLEDevice::getNumBonds());
 }
 
+#ifdef RADR_COYOTE
+void lookAt(const CoyoteDevice& current, JsonDocument& seen) {
+    const coyote::Status status = current.status();
+    JsonObject estim = seen["estim"].to<JsonObject>();
+    estim["playing"] = status.playing();
+    estim["reason"] = static_cast<int>(status.reason);
+    estim["saving"] = static_cast<int>(current.saving());
+    for (const estim::Channel channel : estim::kBoth) {
+        estim["limits"][channel] = status.limits[channel];
+        estim["target"][channel] = status.target[channel];
+        estim["strength"][channel] = status.strength[channel];
+    }
+}
+#endif
+
 // Of the OSSM's report only its state and its settings are printed, not the
 // pairing code or the session that come with them.
 void lookAt(Device& current, JsonDocument& seen) {
@@ -130,6 +148,12 @@ void look() {
     seen["stop"]["result"] = stopResultName(lastStop.result);
     seen["stop"]["ms"] = lastStop.tookMs;
     Device* current = device;
+#ifdef RADR_COYOTE
+    if (const CoyoteDevice* coyote = connectedCoyote()) {
+        lookAt(*coyote, seen);
+        current = nullptr;
+    }
+#endif
     if (current != nullptr && current->isConnected) lookAt(*current, seen);
     Serial.print("RADR_BENCH look ");
     serializeJson(seen, Serial);

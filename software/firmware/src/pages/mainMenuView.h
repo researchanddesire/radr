@@ -17,20 +17,47 @@
 // were out of sight behind the other.
 namespace main_menu {
 
-enum class Section : uint8_t { Ossm, Remote };
+enum class Section : uint8_t {
+    Ossm,
+#ifdef RADR_COYOTE
+    Estim,  // over a DG-LAB Coyote
+#endif
+    Remote,
+};
 
 // What the connected device adds to the menu.
 struct Features {
     bool ossm = false;          // it is an OSSM
     bool warmUp = false;        // with an OSSM HAT, which has the force limit
     bool machineSetup = false;  // it serves its machine settings
+#ifdef RADR_COYOTE
+    bool estim = false;  // it is a DG-LAB Coyote
+#endif
 };
+
+// Which list these features make: 0 without an OSSM, then one for each kind of
+// OSSM.
+constexpr int listOf(const Features &features) {
+#ifdef RADR_COYOTE
+    if (features.estim) return 5;
+#endif
+    if (!features.ossm) return 0;
+    return 1 + (features.warmUp ? 1 : 0) + (features.machineSetup ? 2 : 0);
+}
+#ifdef RADR_COYOTE
+constexpr int kLists = 6;
+#else
+constexpr int kLists = 5;
+#endif
 
 // Every item, in the order of the list.
 constexpr MenuItemE kItems[] = {
     OSSM_STROKE_ENGINE, OSSM_WARM_UP,       OSSM_SIMPLE_PENETRATION,
     OSSM_STREAMING,     OSSM_PAIRING,       OSSM_UPDATE,
     OSSM_RESTART,       OSSM_MACHINE_SETUP, OSSM_HELP,
+#ifdef RADR_COYOTE
+    ESTIM_MAXIMUMS,
+#endif
     DEVICE_SEARCH,      SETTINGS,           DEEP_SLEEP,
 };
 
@@ -40,6 +67,10 @@ constexpr Section sectionOf(MenuItemE item) {
         case SETTINGS:
         case DEEP_SLEEP:
             return Section::Remote;
+#ifdef RADR_COYOTE
+        case ESTIM_MAXIMUMS:
+            return Section::Estim;
+#endif
         default:
             return Section::Ossm;
     }
@@ -47,6 +78,9 @@ constexpr Section sectionOf(MenuItemE item) {
 
 constexpr bool lists(MenuItemE item, const Features &features) {
     if (sectionOf(item) == Section::Remote) return true;
+#ifdef RADR_COYOTE
+    if (sectionOf(item) == Section::Estim) return features.estim;
+#endif
     if (item == OSSM_WARM_UP) return features.ossm && features.warmUp;
     if (item == OSSM_MACHINE_SETUP)
         return features.ossm && features.machineSetup;
@@ -79,6 +113,10 @@ constexpr const char *itemName(MenuItemE item) {
             return SETTINGS_NAME;
         case DEEP_SLEEP:
             return DEEP_SLEEP_NAME;
+#ifdef RADR_COYOTE
+        case ESTIM_MAXIMUMS:
+            return ESTIM_MAXIMUMS_NAME;
+#endif
         default:
             return "";
     }
@@ -141,6 +179,9 @@ const char *heading(Page page, const Items &items, int row) {
     if (!isMainMenu(page)) return row == 0 ? pageHeading(page) : "";
     const Section section = sectionOf(items[row].id);
     if (row > 0 && sectionOf(items[row - 1].id) == section) return "";
+#ifdef RADR_COYOTE
+    if (section == Section::Estim) return ESTIM_HEADING;
+#endif
     return section == Section::Ossm ? OSSM_HEADING : REMOTE_HEADING;
 }
 

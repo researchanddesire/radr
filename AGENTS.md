@@ -147,6 +147,17 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 - Never send more than three Bluetooth messages to the OSSM without a wait in between, and start no long read right before a mode change: released OSSM firmware drops the link when its Bluetooth gets too much at once (researchanddesire/OSSM#134). `test_ossm_stop` counts the packets.
 - `test_state_walk` takes every way through the pages with the real table, actions and guards (`src/state`) and checks in each situation that a button stops what moves, that "stopped" is true, that a lost link is noticed, that nothing starts by itself, and that an app does nothing that needs a hand. A new page, event or menu row needs its step there; the test names a page that it does not reach. Its `devices/device.cpp` follows the device classes: change them together.
 
+## DG-LAB Coyote (rad-app#2462)
+
+It puts current through a person. `software/firmware/src/devices/dglab/README.md` describes the code and its screens. The published guides do not mention it while no build has it.
+
+- `RADR_COYOTE` stays off in every profile and every workflow: only a development build made by hand has it. `coyoteDevice.hpp` refuses to compile it without `VERSIONDEV`, and `software/scripts/check_bench_build.py` fails every build and the release when an image holds a trace of it. Switching it on for a release needs AJ's approval.
+- `estim::Safety` (`devices/dglab/estimSafety.h`) alone decides the strength, and only it makes an `estim::Output`, from which a command that sets a strength is built. Never add a second way. Its rules, the protocol, the link and the waveforms are the dashboard's, with its tests: change both together.
+- Every task that a person needs to stop the output reports to `Safety`, and the output stops 1.5 seconds after one of them went silent. `showFrame` has nothing to do while the page stays as it is, so the page asks it for a sign of life (`FrameDisplay::lastPassMs`). `askToStop` never waits, from any task.
+- The warning, Start and the maximums take the remote's own buttons and knobs. An app can only stop the output. Whatever leaves `estim_control` ends it.
+- Maximums begin at 0, and what cannot be read back exactly is 0.
+- `test_coyote_battery_sleep` runs the remote's whole program (`main.cpp`, its tasks, the state table and the page) against the stand-in for a Coyote, on a clock of its own. An empty battery ends the output for good, a warning about the battery never takes Stop, Menu or the knobs away, and the remote sleeps only once the output has ended. What the output does over time, or together with another part of the remote, belongs there. A new part that the program calls needs a line in its `remote.cpp`.
+
 ## Factory Reset
 
 - Settings, Factory Reset takes everything its owner put there off the remote before it is sold or sent in (`tasks/factoryReset.h`, `test_factory_reset`, emulator scenario `factory-reset`). It erases the settings partition (NVS) and the core dump partition whole and reads both back. Never replace that by removing entries: NVS only marks them, and their bytes stay in the flash.

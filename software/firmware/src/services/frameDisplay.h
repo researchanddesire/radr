@@ -10,6 +10,7 @@
 #include <atomic>
 
 #include "panelBus.h"
+#include "signOfLife.h"
 
 // The screen, drawn in memory first. Pages use it like any Adafruit display,
 // under displayMutex as before, but every call only writes a picture in
@@ -60,6 +61,12 @@ class FrameDisplay : public Adafruit_ST7789 {
     // Waits until everything drawn before the call is on the panel. Not with
     // displayMutex held. False when that took longer than waitMs.
     bool waitShown(uint32_t waitMs);
+
+    // When showFrame last finished a pass, for a page that must not go on when
+    // the screen hangs. waitShown() cannot tell while nothing changes, because
+    // showFrame has nothing to do then: this gives it a pass to make four
+    // times a second (signOfLife.h).
+    uint32_t lastPassMs();
 
     // The picture on the panel, width() * height() pixels, or nullptr when
     // drawing directly. Read it under displayMutex.
@@ -117,6 +124,7 @@ class FrameDisplay : public Adafruit_ST7789 {
     std::atomic<bool> pageOpen_{false};
     std::atomic<uint32_t> pageStartMs_{0};
     std::atomic<uint32_t> shownCount_{0};
+    SignOfLife life_;
     Stats stats_{};
 };
 

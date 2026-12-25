@@ -33,6 +33,31 @@ Service UUIDs and model letters come from RADR's bundled Buttplug
 Serial commands, one per line: `list`, `status`, `profile <id>`,
 `battery <percent>` and `stop`.
 
+## DG-LAB Coyote 3.0
+
+`profile coyote` makes the board play a DG-LAB Coyote 3.0. There is no power box behind
+it and no current: `src/coyote.h` works out what a real one would play, after DG-LAB's
+own description of the protocol. RADR's native tests check it against the examples in
+that description (`test_coyote`) and play it with the firmware's own code.
+
+RADR connects to it only with a build made for it, see
+`software/firmware/src/devices/dglab/README.md`.
+
+```text
+LVSEMU {"event":"bf","t":9120,"profile":"coyote","gap":0,"strength":[0,0],"playing":[0,0],"answered":false,"hex":"bf3c0080808080"}
+LVSEMU {"event":"b0","t":15210,"profile":"coyote","gap":100,"strength":[12,0],"playing":[12,0],"answered":true,"hex":"b05c0c00..."}
+LVSEMU {"event":"silent","t":21330,"profile":"coyote","strength":[12,0],"playing":[0,0]}
+```
+
+- `strength` is what channels A and B are set to, `playing` what comes out of them.
+- `gap` is the time since the command before, in ms. One command plays for 100 ms.
+- Only a B0 that changes something, that wants an answer or that comes at an odd time has
+  a line. `status` counts them all, with the shortest and the longest gap.
+- `silent`: no command came in time, so nothing plays any more.
+
+Serial commands for it: `wheel a 5` and `wheel b -3` turn its wheels, `answers off` keeps
+its answers back.
+
 The emulator advertises from its own random static address
 (`f2:4c:56:53:00:01`), never the board's. A computer or phone that already
 knows the board would otherwise reconnect to it by itself and block the test.

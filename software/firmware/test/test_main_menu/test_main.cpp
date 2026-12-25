@@ -80,6 +80,23 @@ void test_machine_setup_shows_only_when_the_ossm_serves_it() {
     TEST_ASSERT_EQUAL(12, listFor(kEverything).size());
 }
 
+// Every list is built once and kept, so a device must never get the list of
+// another one.
+void test_every_set_of_features_has_its_own_list() {
+    std::vector<Item> kept[kLists];
+    for (int bits = 0; bits < 8; ++bits) {
+        const Features features{.ossm = (bits & 1) != 0,
+                                .warmUp = (bits & 2) != 0,
+                                .machineSetup = (bits & 4) != 0};
+        const int list = listOf(features);
+        TEST_ASSERT_TRUE(list >= 0 && list < kLists);
+        if (kept[list].empty()) kept[list] = listFor(features);
+        std::vector<MenuItemE> expected;
+        for (const Item &item : listFor(features)) expected.push_back(item.id);
+        assertList(expected, kept[list]);
+    }
+}
+
 // A section that came back further down would show its heading twice, and its
 // shoulder button would reach only the first part.
 void test_each_section_is_one_block() {
@@ -262,6 +279,7 @@ int main(int, char **) {
     RUN_TEST(test_an_ossm_adds_its_section_above);
     RUN_TEST(test_warm_up_mode_needs_an_ossm_hat);
     RUN_TEST(test_machine_setup_shows_only_when_the_ossm_serves_it);
+    RUN_TEST(test_every_set_of_features_has_its_own_list);
     RUN_TEST(test_each_section_is_one_block);
     RUN_TEST(test_every_item_has_a_name_of_its_own);
     RUN_TEST(test_a_shoulder_button_jumps_to_its_section);

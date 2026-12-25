@@ -61,6 +61,16 @@ void test_every_digit_stands_in_its_box();
 void test_every_machine_setting_fits();
 void test_every_change_shows_before_the_restart();
 
+// test_estim_page.cpp
+void test_the_coyote_shows_what_plays_and_what_comes();
+void test_the_coyote_offers_start_only_when_it_may_play();
+void test_the_coyote_says_why_it_stopped();
+void test_the_coyote_shows_its_own_wheels();
+void test_every_waveform_and_strength_fits();
+void test_the_coyotes_screen_follows_it();
+void test_the_maximums_are_set_and_kept();
+void test_the_warning_fits_on_its_pages();
+
 // test_footer.cpp
 void test_footer_labels_fit_and_keep_apart();
 void test_footer_middle_label_is_centred();

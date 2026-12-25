@@ -10,12 +10,18 @@
 #include <vector>
 
 #include "constants/Strings.h"
+#include "devices/dglab/coyoteStatus.h"
 #include "pages/controlView.h"
 #include "pages/formFooters.h"
 #include "pages/mainMenuView.h"
 #include "pages/pageTexts.cpp"
 #include "pages/textPageFooter.h"
 #include "ui/footerLabels.h"
+
+// The table names the screens over a DG-LAB Coyote too, which only a build with
+// this switch has.
+#define RADR_COYOTE
+#include "pages/estimTexts.cpp"
 
 // Two promises of the buttons under the screen (rad-app#2441), checked on the
 // remote's own table of screens and presses (state/machine.h):
@@ -208,6 +214,15 @@ std::vector<ui::Footer> codeEntry() {
     return all;
 }
 
+// The labels over a Coyote: without maximums, at rest and playing.
+std::vector<ui::Footer> coyoteControls() {
+    coyote::Status off, ready, playing;
+    ready.limits = playing.limits = {60, 0};
+    playing.state = estim::State::Playing;
+    return {coyote::controlFooter(off), coyote::controlFooter(ready),
+            coyote::controlFooter(playing)};
+}
+
 std::vector<ui::Footer> operator+(std::vector<ui::Footer> all,
                                   const std::vector<ui::Footer> &more) {
     all.insert(all.end(), more.begin(), more.end());
@@ -321,6 +336,12 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         // The remote switches off under the page before.
         {"restart", {}},
         {"deep_sleep", {}},
+
+        {"estim_warning", {labels(estimWarningPage)}},
+        {"estim_warning_who", {labels(estimWarningWhoPage)}},
+        {"estim_warning_end", {labels(estimWarningEndPage)}},
+        {"estim_limits", {coyote::kMaximumsFooter}},
+        {"estim_control", coyoteControls()},
     };
     // While the OSSM homes, the middle button says Stop on all of these
     // (textPageFooter, main_menu::footer, control_screen::footer).
@@ -339,6 +360,11 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
     return shown;
 }
 
+// Save is held for three seconds, which the page itself reads (pages/estim.cpp).
+bool isReadByItsPage(const std::string &state, int button) {
+    return state == "estim_limits" && button == kMiddle;
+}
+
 // The device may be moving, or a toy running, while these show.
 const std::set<std::string> kOverARunningDevice = {
     "device_draw_control", "simple_penetration_control", "device_menu",
@@ -349,6 +375,12 @@ const std::set<std::string> kStopStates = {
 
 bool contains(const std::string &text, const char *word) {
     return text.find(word) != std::string::npos;
+}
+
+// The word alone, not as a part of a longer one.
+bool hasWord(const std::string &text, const char *word) {
+    return std::regex_search(text,
+                             std::regex("\\b" + std::string(word) + "\\b"));
 }
 
 // Whether a guard of the table holds: names joined by &&, each true when it is
@@ -464,7 +496,8 @@ void test_a_button_does_something_exactly_when_it_has_a_label() {
         }
         for (const int button : {kLeft, kMiddle, kRight}) {
             TEST_ASSERT_TRUE_MESSAGE(
-                used[button] || !labelled[button],
+                used[button] || !labelled[button] ||
+                    isReadByItsPage(shown.first, button),
                 (shown.first + ": " + kButtonNames[button] +
                  " has a label but does nothing")
                     .c_str());
@@ -863,6 +896,83 @@ void test_a_search_lets_go_of_the_connected_device() {
     TEST_ASSERT_EQUAL(4, searches);
 }
 
+// A DG-LAB Coyote puts current through a person (rad-app#2462). Stop ends the
+// output, pressed or held, whatever plays and whoever presses it. The person who
+// holds the remote is the only one who can accept the warning and press Start,
+// and Start works on one page alone. Whatever leaves that page ends the output.
+void test_a_coyote_starts_by_hand_and_stops_in_every_way() {
+    for (const Button button : {kMiddle, kHoldMiddle}) {
+        const Transition *row = pressed("estim_control", button, {});
+        TEST_ASSERT_NOT_NULL(row);
+        TEST_ASSERT_TRUE_MESSAGE(hasWord(row->action, "stopEstim"),
+                                 row->action.c_str());
+        TEST_ASSERT_EQUAL_STRING("", row->target.c_str());
+    }
+
+    int starts = 0;
+    int accepts = 0;
+    bool stopsOnTheWayOut = false;
+    for (const auto &state : table()) {
+        for (const Transition &row : state.second) {
+            const std::string what = state.first + ": " + row.event;
+            if (hasWord(row.action, "startEstim")) {
+                ++starts;
+                TEST_ASSERT_EQUAL_STRING("estim_control", state.first.c_str());
+                TEST_ASSERT_EQUAL(kRight, buttonOf(row.event));
+                TEST_ASSERT_TRUE(hasWord(row.guard, "pressedByHand"));
+            }
+            if (hasWord(row.action, "acceptEstimWarning")) {
+                ++accepts;
+                TEST_ASSERT_EQUAL_STRING("estim_warning_end",
+                                         state.first.c_str());
+                TEST_ASSERT_EQUAL(kRight, buttonOf(row.event));
+                TEST_ASSERT_TRUE(hasWord(row.guard, "pressedByHand"));
+            }
+            if (state.first == "estim_control" && row.event == "on_exit") {
+                stopsOnTheWayOut = hasWord(row.action, "leaveEstim");
+            }
+            // Nobody gets past the warning, on any way.
+            if (row.target == "estim_control") {
+                TEST_ASSERT_TRUE_MESSAGE(
+                    hasWord(row.guard, "isCoyoteWarned") ||
+                        hasWord(row.action, "acceptEstimWarning"),
+                    what.c_str());
+            }
+            if (state.first.rfind("estim_warning", 0) == 0 &&
+                row.target.rfind("estim_", 0) == 0) {
+                TEST_ASSERT_TRUE_MESSAGE(hasWord(row.guard, "pressedByHand"),
+                                         what.c_str());
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL(1, starts);
+    TEST_ASSERT_EQUAL(2, accepts);
+    TEST_ASSERT_TRUE(stopsOnTheWayOut);
+}
+
+// The control page of the other devices sends the knobs' values as they are, so
+// a Coyote must never come to it: wherever a device connects, its own row is the
+// first one.
+void test_a_coyote_never_gets_the_control_page_of_other_devices() {
+    for (const char *state : {"device_search", "device_connecting", "main_menu"}) {
+        std::string first;
+        for (const Transition &row : table().at(state)) {
+            if (row.event != "connected_event" || !first.empty()) continue;
+            first = row.guard + " " + row.target;
+        }
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("isCurrentCoyote estim_warning",
+                                         first.c_str(), state);
+    }
+    const Transition *back = pressed("main_menu", kLeft,
+                                     {"isConnected", "isCoyote"});
+    TEST_ASSERT_NOT_NULL(back);
+    TEST_ASSERT_EQUAL_STRING("estim_warning", back->target.c_str());
+    back = pressed("main_menu", kLeft,
+                   {"isConnected", "isCoyote", "isCoyoteWarned"});
+    TEST_ASSERT_NOT_NULL(back);
+    TEST_ASSERT_EQUAL_STRING("estim_control", back->target.c_str());
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_table_is_read);
@@ -881,5 +991,7 @@ int main(int, char **) {
     RUN_TEST(test_the_wait_page_asks_for_nothing_by_itself);
     RUN_TEST(test_leaving_a_running_device_stops_it);
     RUN_TEST(test_a_search_lets_go_of_the_connected_device);
+    RUN_TEST(test_a_coyote_starts_by_hand_and_stops_in_every_way);
+    RUN_TEST(test_a_coyote_never_gets_the_control_page_of_other_devices);
     return UNITY_END();
 }
