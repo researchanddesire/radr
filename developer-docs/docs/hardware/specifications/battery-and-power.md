@@ -142,7 +142,9 @@ A remote that nobody uses goes to sleep in the same way, but without the sound:
 | No device is connected | 10 minutes without a touch, when the screen turns off |
 | A device is connected and stands still | 30 minutes without a touch |
 
-It stays awake while it plays, while an app is connected to it, while its Wi-Fi setup is open and while a computer is connected to its USB port. It also stays awake on a page that says that a device may still move.
+It stays awake while it plays, while an app is connected to it and while its Wi-Fi setup is open. It also stays awake on a page that says that a device may still move.
+
+It sleeps on a USB cable as well, because it cannot see whether a computer is at the other end. Its serial port is silent then. The reset that a flasher sends over the USB port starts it again, and so does a press of a button under the screen.
 
 An OSSM can be moved by its own knob or by another app, so the remote asks it before it sleeps. When the OSSM moves, does not answer or has firmware without these answers, the remote stays awake and asks again a minute later. While the OSSM homes, or plays a mode that somebody picked there, the remote stays awake without asking: its buttons wait for an answer, and somebody may want to press Stop.
 

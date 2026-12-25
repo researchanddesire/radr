@@ -18,10 +18,8 @@ void serviceAutoSleep() {
     SleepWatch::Moment moment;
     moment.lastTouch = lastInteraction;
     moment.connected = Device::isCurrentConnected();
-    // A computer on the USB port may want to flash the remote, which does not
-    // answer in its sleep.
     moment.inUse = Device::isCurrentInUse() || isAppConnected() ||
-                   wm.getConfigPortalActive() || HWCDC::isPlugged();
+                   wm.getConfigPortalActive();
     moment.now = millis();
     if (!watch.isTime(moment)) return;
     ESP_LOGI("IDLE", "Nobody uses the remote: time to sleep");
