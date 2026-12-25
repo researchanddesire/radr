@@ -109,6 +109,20 @@ const char *loadVerified(Connection &connection, Hash &hash, const Image &image,
     return digest == image.sha256 ? nullptr : "artifact SHA-256 mismatch";
 }
 
+// Whether the flash holds this image already, so that nothing has to be loaded.
+// read(at, bytes, size) hands out what is there and returns false when it can't.
+template <typename Hash, typename Read>
+bool isThere(Hash &hash, const Image &image, Read &&read) {
+    unsigned char buffer[4096];
+    for (std::uint32_t at = 0; at < image.size;) {
+        const std::size_t size =
+            std::min<std::size_t>(sizeof(buffer), image.size - at);
+        if (!read(at, buffer, size) || !hash.add(buffer, size)) return false;
+        at += size;
+    }
+    return hash.end() == image.sha256;
+}
+
 // Writes the image to the flash while it arrives. For the firmware: it goes
 // into the slot that isn't running, and nothing in there counts before end().
 //

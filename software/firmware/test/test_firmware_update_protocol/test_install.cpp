@@ -304,6 +304,45 @@ void test_a_checksum_that_cannot_be_computed_installs_nothing() {
     TEST_ASSERT_TRUE(flash.isUntouched());
 }
 
+// Whether a flash with `there` in it counts as holding `wanted`.
+bool holds(const Bytes &there, const Bytes &wanted, bool isReadable = true,
+           bool isComputed = true) {
+    Hash hash;
+    hash.works = isComputed;
+    const std::string sha256 = checksumOf(wanted);
+    return isThere(hash, {static_cast<std::uint32_t>(wanted.size()), sha256},
+                   [&](std::uint32_t at, unsigned char *to, std::size_t size) {
+                       if (!isReadable || at + size > there.size())
+                           return false;
+                       std::copy_n(there.begin() + at, size, to);
+                       return true;
+                   });
+}
+
+void test_the_same_files_are_recognised() {
+    for (const std::uint32_t size : {1, 4095, 4096, 4097, 10000}) {
+        const Bytes image = someImage(size);
+        TEST_ASSERT_TRUE(holds(image, image));
+        // The partition may be longer than the image.
+        Bytes longer = image;
+        longer.push_back(0xFF);
+        TEST_ASSERT_TRUE(holds(longer, image));
+    }
+}
+
+void test_any_difference_loads_the_files() {
+    const Bytes image = someImage(10000);
+    for (std::size_t place = 0; place < image.size(); place += 101) {
+        Bytes changed = image;
+        changed[place] ^= 1;
+        TEST_ASSERT_FALSE(holds(changed, image));
+    }
+    TEST_ASSERT_FALSE(holds(someImage(9999), image));
+    TEST_ASSERT_FALSE(holds(Bytes(10000, 0xFF), image));
+    TEST_ASSERT_FALSE(holds(image, image, false));
+    TEST_ASSERT_FALSE(holds(image, image, true, false));
+}
+
 }  // namespace
 
 void runInstallTests() {
@@ -317,4 +356,6 @@ void runInstallTests() {
     RUN_TEST(test_an_answer_without_a_length_is_taken);
     RUN_TEST(test_a_flash_that_fails_says_so);
     RUN_TEST(test_a_checksum_that_cannot_be_computed_installs_nothing);
+    RUN_TEST(test_the_same_files_are_recognised);
+    RUN_TEST(test_any_difference_loads_the_files);
 }
