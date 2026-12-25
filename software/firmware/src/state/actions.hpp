@@ -33,6 +33,7 @@
 #include "pages/ossmSettings.h"
 #include "pages/ossmUpdate.h"
 #include "pages/pairing.h"
+#include "tasks/factoryReset.h"
 #include "tasks/update.h"
 #include "utils/psramTask.h"
 #include "services/leftEncoderMonitor.h"
@@ -512,6 +513,8 @@ namespace actions {
     };
     inline auto cancelAutoRestart = []() { cancelWait(autoRestartTimer); };
 
+    inline auto armReset = []() { armFactoryReset(); };
+
     // --- OSSM network jobs: the OSSM does the HTTPS work, we follow its
     // state over BLE (see devices/researchAndDesire/ossm/ossm_state.h).
     inline auto resetOssmObserved = []() { resetOssmObservedState(); };
@@ -623,6 +626,25 @@ namespace actions {
         drawSetupPortalPage(updateWifiPage, UPDATE_WIFI_DESCRIPTION);
     };
 
+    // A network was saved in the browser: the remote tries it, and then says
+    // why it could not join. The same setup network stays open for the next
+    // try, so its code shows again; there is no new password.
+    inline TextPage wifiRetryPage = {.leftButtonText = GO_BACK};
+
+    inline auto drawWifiJoiningPage = []() {
+        stopPageTasks();
+        showTextPage(wifiJoiningPage, wifiJoiningText(joiningWifi()).text);
+    };
+
+    inline auto drawWifiRetryPage = []() {
+        const WifiJoin::Outcome outcome = wifiJoinOutcome();
+        wifiRetryPage.title = wifiJoinTitle(outcome);
+        wifiRetryPage.description = wifiJoinText(outcome);
+        wifiRetryPage.qrValue = setupPortalCode.c_str();
+        stopPageTasks();
+        showTextPage(wifiRetryPage);
+    };
+
     inline auto startWiFiPortal = []() {
         // disconnect from the network
         WiFi.disconnect(true);
@@ -649,12 +671,16 @@ namespace actions {
         drawPage(batteryEmptyPage)();
     };
 
+    // Nobody asked for this sleep, and nobody may be there: no sound.
+    inline bool sleepsQuietly = false;
+    inline auto sleepQuietly = []() { sleepsQuietly = true; };
+
     inline auto enterDeepSleep = []() {
         // Disconnect from any connected devices first
-        disconnect();
+        disconnectImpl(sleepsQuietly);
 
         // Turn off display backlight and other peripherals
-        playBuzzerPattern(BuzzerPattern::SHUTDOWN);
+        if (!sleepsQuietly) playBuzzerPattern(BuzzerPattern::SHUTDOWN);
         setScreenBrightness(BRIGHTNESS_OFF);
         clearScreen();
         // First, or the ones that a control screen lit stay on in the sleep.

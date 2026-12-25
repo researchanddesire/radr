@@ -75,6 +75,10 @@ struct wake_up_event : public base_event {};
 // every few seconds until the remote sleeps.
 struct battery_empty_event : public base_event {};
 
+// Nobody has used the remote for a while (services/sleepWatch.h). It comes again
+// every minute when the remote may not sleep yet.
+struct rest_event : public base_event {};
+
 struct devices_found_event : public base_event {};
 
 // The Bluetooth Pairing page's state changed (services/blePairing.h).
@@ -110,6 +114,14 @@ struct task_failed_event : public base_event {};
 // setupPortal::IDLE_TIMEOUT_S, Exit was chosen in the browser, or it could not
 // be started (services/wm.h).
 struct wifi_portal_closed : public base_event {};
+
+// A network was saved on the setup page, and the remote tries to join it. What
+// follows is wifi_connected or wifi_join_failed (services/wm.h).
+struct wifi_join_started : public base_event {};
+
+// The remote could not join that network; wifiJoinOutcome() says why. The
+// setup network is still open.
+struct wifi_join_failed : public base_event {};
 
 // A Bluetooth app holding the control lease asked to control the remote; the
 // RADR asks the person on screen first (services/bleControl.h).

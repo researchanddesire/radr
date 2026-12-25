@@ -23,6 +23,7 @@ enum MenuItemE {
     BLE_FORGET,
     UPDATE,
     RESTART,
+    FACTORY_RESET,
     VERSION_INFO,
     // Machine Setup
     OSSM_SETTING_FIELD,

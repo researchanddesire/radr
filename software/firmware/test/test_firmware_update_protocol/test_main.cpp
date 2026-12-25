@@ -527,6 +527,8 @@ void test_rejects_bad_hash_duplicate_order_and_missing_fields() {
 
 }  // namespace
 
+void runInstallTests();  // test_install.cpp
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_serializes_required_and_hardware_fields);
@@ -544,5 +546,6 @@ int main(int, char **) {
     RUN_TEST(test_release_for_other_hardware_is_refused);
     RUN_TEST(test_refusals_have_log_text);
     RUN_TEST(test_base64url_accepts_only_canonical_unpadded_input);
+    runInstallTests();
     return UNITY_END();
 }

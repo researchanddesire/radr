@@ -6,6 +6,7 @@
 
 // The native environment builds no application sources; this header is pure.
 #include "../../src/services/setupPortalPolicy.h"
+#include "../../src/services/setupPortalReply.h"
 
 using setupPortal::makePassword;
 using setupPortal::PASSWORD_ALPHABET;
@@ -31,6 +32,20 @@ struct ByteSequence {
         return value;
     }
 };
+
+std::string replyPage(const setupPortal::Reply &reply) {
+    std::string page;
+    setupPortal::addReplyPage(page, reply);
+    return page;
+}
+
+void assertHolds(const std::string &page, const char *text) {
+    TEST_ASSERT_TRUE_MESSAGE(page.find(text) != std::string::npos, text);
+}
+
+void assertLacks(const std::string &page, const char *text) {
+    TEST_ASSERT_TRUE_MESSAGE(page.find(text) == std::string::npos, text);
+}
 
 }  // namespace
 
@@ -134,6 +149,45 @@ void a_short_buffer_gives_no_qr_code() {
     TEST_ASSERT_FALSE(wifiQrValue(nullptr, sizeof(value), "k7m3x9pq2r"));
 }
 
+// rad-app#3878: Save is answered by the remote. A path that is refused as well
+// would never get there.
+void save_is_not_among_the_refused_routes() {
+    TEST_ASSERT_EQUAL_STRING("/wifisave", setupPortal::SAVE_ROUTE);
+    TEST_ASSERT_FALSE(routeRefused(setupPortal::SAVE_ROUTE));
+}
+
+// The phone asks again by itself until the remote is done with the network.
+void the_phone_asks_how_it_went_while_the_remote_joins() {
+    const std::string joins =
+        replyPage({"Joining Wi-Fi", "Half a minute.", "Home"});
+    assertHolds(joins, "<h2>Joining Wi-Fi</h2>");
+    assertHolds(joins, "joining <b>Home</b>. Half a minute.");
+    assertHolds(joins, "http-equiv=\"refresh\" content=\"3;url=/wifisave\"");
+    assertHolds(joins, "href=\"/wifi\"");
+
+    const std::string failed = replyPage({"Wrong Wi-Fi Password", "Check it."});
+    assertHolds(failed, "<h2>Wrong Wi-Fi Password</h2><p>Check it.</p>");
+    assertLacks(failed, "refresh");
+    assertLacks(failed, "joining");
+    assertHolds(failed, "href=\"/wifi\"");
+}
+
+// Anybody can call a network what they like.
+void a_network_name_stays_text_on_the_phone() {
+    const std::string page = replyPage(
+        {"Joining Wi-Fi", "", "<script>a('&\"')</script>"});
+    assertLacks(page, "<script");
+    assertLacks(page, "</script");
+    assertHolds(page,
+                "<b>&lt;script&gt;a(&#39;&amp;&quot;&#39;)&lt;/script&gt;</b>");
+    // The longest name, of the character that grows most.
+    const std::string quotes(32, '"');
+    TEST_ASSERT_LESS_THAN(1200, replyPage({"Joining Wi-Fi",
+                                           "This can take half a minute.",
+                                           quotes.c_str()})
+                                    .size());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(setup_pages_stay_and_upload_erase_restart_and_info_are_refused);
@@ -147,5 +201,8 @@ int main() {
     RUN_TEST(the_qr_code_joins_the_setup_network_with_wpa);
     RUN_TEST(no_qr_code_without_a_password);
     RUN_TEST(a_short_buffer_gives_no_qr_code);
+    RUN_TEST(save_is_not_among_the_refused_routes);
+    RUN_TEST(the_phone_asks_how_it_went_while_the_remote_joins);
+    RUN_TEST(a_network_name_stays_text_on_the_phone);
     return UNITY_END();
 }

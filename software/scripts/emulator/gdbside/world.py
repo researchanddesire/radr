@@ -17,7 +17,7 @@ object per line with `k` (kind) and `t` (FreeRTOS tick, ms):
 
   f  screen frame  {b: base64 of a PNG, 320x240}             on change, at most 10 Hz
   r  free RAM      {free, low: internal 8-bit heaps; ps, pslow: PSRAM}   4 Hz
-  i  input         {what: "button"|"encoder"|"battery", name, v}
+  i  input         {what: "button"|"encoder"|"battery"|"untouched", name, v}
   e  event         {msg, ...}     milestones, scenario labels, world events
   c  chapter       {name}         a named point for the viewer's chapter bar
   h  health tick   {}             the firmware printed a RADR_HEALTH heartbeat
@@ -244,6 +244,10 @@ class World:
             except gdb.error:
                 pass
         self.enc_total = {name: 0 for name in ENCODERS}
+        try:
+            self.touch_addr = addr_of("lastInteraction")
+        except gdb.error:
+            self.touch_addr = None
         self.menus = {}
         try:
             self.page_addr = addr_of("activePage")
@@ -376,6 +380,13 @@ class World:
         self.gauge.set_volts = volts
         self.charging = charging
         self.emit("i", self.tick(), what="battery", name="percent", v=round(self.gauge.percent, 1))
+
+    def leave_untouched(self, seconds):
+        """Sets back the firmware's note of the last touch: long waits without playing them."""
+        if self.touch_addr is None:
+            return
+        self.wr(self.touch_addr, struct.pack("<I", (self.tick() - round(seconds * 1000)) & 0xFFFFFFFF))
+        self.emit("i", self.tick(), what="untouched", name="seconds", v=seconds)
 
     def menu_option(self):
         try:
@@ -531,6 +542,15 @@ class World:
             self._touched()
         return True
 
+    def on_picture_sent(self):
+        """The display's task has sent all of a picture. WiFiManager holds the
+        button task, and on_tick() with it, for a second or more: a page that
+        opens meanwhile is recorded here."""
+        now = self.tick()
+        if now - self.last_now >= FRAME_MIN_MS:
+            self.flush_frame(now, force=True)
+        return None
+
     def flush_frame(self, now, force=False):
         if not self.fb_dirty:
             return
@@ -653,6 +673,11 @@ def install(out_dir, script, end_tick, stub_specs, wall_s=0, log=print, flash=No
     optional("Adafruit_SPITFT::SPI_WRITE16", W.on_write16)
     optional("Adafruit_SPITFT::drawPixel", W.on_pixel)       # text is drawn a pixel at a time:
     optional("Adafruit_SPITFT::writePixel", W.on_pixel)      # one stop per pixel instead of two
+    try:
+        for addr in find_returns("FrameDisplay::sendChanges")[1]:
+            Hook(addr, W.on_picture_sent, name="picture sent")
+    except (gdb.error, gdb.GdbError) as e:
+        log(f"hook not placed: FrameDisplay::sendChanges ({e})")
     optional("ledcWriteChannel", W.on_ledc_channel)
     # I2C
     optional("i2cWrite", W.on_i2c_write)
