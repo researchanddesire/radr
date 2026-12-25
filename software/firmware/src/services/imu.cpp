@@ -54,3 +54,11 @@ void updateIMUReadings()
         // Serial.println("accelX: " + String(accelX) + " accelY: " + String(accelY) + " accelZ: " + String(accelZ));
     }
 }
+
+void stopIMU()
+{
+    if (!imuAvailable) return;
+    const std::lock_guard<std::mutex> bus(sensorBus());
+    imuInstance.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, 0);
+    imuInstance.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, 0);
+}

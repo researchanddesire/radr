@@ -228,7 +228,8 @@ bool returnToMainMenu() {
             state == "ossm_remote_offline" ||
             state == "ossm_link_pair" || state == "ossm_link_connecting" ||
             state == "ossm_link_checking" ||
-            state == "wmConfig" || state == "update.wifi") {
+            state == "wmConfig" || state == "update.wifi" ||
+            state == "factory_reset") {
             accepted = stateMachine->process_event(left_button_pressed{});
         } else if (state == "device_stop" ||
                    state == "simple_penetration_stop") {

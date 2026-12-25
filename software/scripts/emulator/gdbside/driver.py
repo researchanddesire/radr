@@ -64,6 +64,9 @@ server = None
 if (CFG.get("scenario") or {}).get("release"):
     import fake_server
     server = fake_server.install(CFG["scenario"]["release"])
+if (CFG.get("scenario") or {}).get("router"):
+    import fake_router
+    W.router = fake_router.install(CFG["scenario"]["router"])
 REC = None
 recorder = CFG.get("recorder") or {}
 if recorder.get("stacks") or recorder.get("heap"):
