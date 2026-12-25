@@ -2,14 +2,18 @@
 
 #include "FirmwareUpdateProtocol.h"
 #include "FirmwareProvenance.h"
+#include "ImageInstall.h"
 
 #if defined(ARDUINO_ARCH_ESP32)
 
 #include <Arduino.h>
 #include <Update.h>
 #include <esp_crt_bundle.h>
+#include <esp_heap_caps.h>
 #include <esp_http_client.h>
 #include <mbedtls/sha256.h>
+
+#include <memory>
 
 #if defined(FIRMWARE_USE_IDF_CRT_BUNDLE)
 extern "C" esp_err_t esp_crt_bundle_attach(void *configuration);
@@ -113,114 +117,149 @@ inline std::string sha256Hex(const unsigned char digest[32]) {
     return output;
 }
 
-// Streams one image from `url` into the partition `updateCommand` selects and
-// keeps it only when exactly `expectedSizeBytes` bytes arrived and their
-// SHA-256 is `expectedSha256`. Anything else, a hashing error included,
-// aborts the write and the running firmware stays selected.
-inline bool streamVerifiedImage(const std::string &url,
-                                const std::string &expectedSha256,
-                                std::uint32_t expectedSizeBytes,
-                                int updateCommand, String &error) {
-    esp_http_client_config_t config = {};
-    config.url = url.c_str();
-    config.method = HTTP_METHOD_GET;
-    config.timeout_ms = 60000;
-    config.buffer_size = 4096;
-    config.crt_bundle_attach = FIRMWARE_CRT_BUNDLE_ATTACH;
+// The ESP32's parts for ImageInstall.h.
+class ImageConnection {
+  public:
+    explicit ImageConnection(const std::string &url) : url_(url) {}
+    ~ImageConnection() { close(); }
+    ImageConnection(const ImageConnection &) = delete;
+    ImageConnection &operator=(const ImageConnection &) = delete;
 
-    esp_http_client_handle_t client = esp_http_client_init(&config);
-    if (client == nullptr) {
-        error = "failed to initialize artifact HTTPS client";
-        return false;
-    }
-    esp_http_client_set_header(client, "Accept-Encoding", "identity");
-
-    bool success = false;
-    const esp_err_t openResult = esp_http_client_open(client, 0);
-    if (openResult != ESP_OK) {
-        error =
-            "artifact connection failed: " + String(esp_err_to_name(openResult));
-    } else {
-        const auto contentLength = esp_http_client_fetch_headers(client);
-        const int status = esp_http_client_get_status_code(client);
-        if (status != 200) {
-            error = "artifact returned HTTP " + String(status);
-        } else if (contentLength >= 0 &&
-                   static_cast<std::uint64_t>(contentLength) !=
-                       expectedSizeBytes) {
-            error = "artifact content length mismatch";
-        } else if (!Update.begin(expectedSizeBytes, updateCommand)) {
-            error = "update partition rejected artifact";
-        } else {
-            mbedtls_sha256_context sha;
-            mbedtls_sha256_init(&sha);
-            bool hashOk = mbedtls_sha256_starts_ret(&sha, 0) == 0;
-            std::uint32_t total = 0;
-            unsigned char buffer[4096];
-            int read = 0;
-            bool streamOk = hashOk;
-            while (streamOk &&
-                   (read = esp_http_client_read(
-                        client, reinterpret_cast<char *>(buffer),
-                        sizeof(buffer))) > 0) {
-                if (total + read > expectedSizeBytes ||
-                    Update.write(buffer, read) != static_cast<std::size_t>(read)) {
-                    streamOk = false;
-                    error = "artifact write failed";
-                    break;
-                }
-                if (mbedtls_sha256_update_ret(&sha, buffer, read) != 0) {
-                    hashOk = false;
-                    streamOk = false;
-                    break;
-                }
-                total += read;
-            }
-            unsigned char digest[32] = {};
-            if (hashOk && mbedtls_sha256_finish_ret(&sha, digest) != 0) {
-                hashOk = false;
-            }
-            mbedtls_sha256_free(&sha);
-
-            if (!hashOk) {
-                error = "artifact SHA-256 could not be computed";
-                Update.abort();
-            } else if (!streamOk || read < 0 || total != expectedSizeBytes) {
-                if (error.isEmpty()) error = "artifact download was incomplete";
-                Update.abort();
-            } else if (sha256Hex(digest) != expectedSha256) {
-                error = "artifact SHA-256 mismatch";
-                Update.abort();
-            } else if (!Update.end(true)) {
-                error = "artifact finalization failed";
-            } else {
-                success = true;
-            }
+    install::Answer ask(std::uint32_t from) {
+        close();
+        status_ = 0;
+        esp_http_client_config_t config = {};
+        config.url = url_.c_str();
+        config.method = HTTP_METHOD_GET;
+        config.timeout_ms = 20000;
+        config.buffer_size = 4096;
+        config.crt_bundle_attach = FIRMWARE_CRT_BUNDLE_ATTACH;
+        client_ = esp_http_client_init(&config);
+        if (client_ == nullptr) return {};
+        esp_http_client_set_header(client_, "Accept-Encoding", "identity");
+        if (from > 0) {
+            char range[32];
+            snprintf(range, sizeof(range), "bytes=%lu-",
+                     static_cast<unsigned long>(from));
+            esp_http_client_set_header(client_, "Range", range);
         }
+        if (esp_http_client_open(client_, 0) != ESP_OK) return {};
+        const std::int64_t length = esp_http_client_fetch_headers(client_);
+        if (length < 0) return {};
+        status_ = esp_http_client_get_status_code(client_);
+        // It says 0 when the answer doesn't name its length.
+        return {status_, length > 0 ? length : -1};
     }
 
-    esp_http_client_close(client);
-    esp_http_client_cleanup(client);
-    return success;
-}
+    int read(unsigned char *bytes, std::size_t size) {
+        return esp_http_client_read(client_, reinterpret_cast<char *>(bytes),
+                                    size);
+    }
+
+    void close() {
+        if (client_ == nullptr) return;
+        esp_http_client_close(client_);
+        esp_http_client_cleanup(client_);
+        client_ = nullptr;
+    }
+
+    void pause(std::uint32_t ms, const char *error) {
+        ESP_LOGW("UPDATE", "%s (HTTP %d), trying again in %lu ms", error,
+                 status_, static_cast<unsigned long>(ms));
+        delay(ms);
+    }
+
+    int status() const { return status_; }  // of the last answer
+
+  private:
+    const std::string url_;
+    esp_http_client_handle_t client_ = nullptr;
+    int status_ = 0;
+};
+
+class ImageHash {
+  public:
+    ImageHash() {
+        mbedtls_sha256_init(&sha_);
+        works_ = mbedtls_sha256_starts_ret(&sha_, 0) == 0;
+    }
+    ~ImageHash() { mbedtls_sha256_free(&sha_); }
+    ImageHash(const ImageHash &) = delete;
+    ImageHash &operator=(const ImageHash &) = delete;
+
+    bool add(const unsigned char *bytes, std::size_t size) {
+        return works_ && mbedtls_sha256_update_ret(&sha_, bytes, size) == 0;
+    }
+
+    std::string end() {
+        unsigned char digest[32] = {};
+        if (!works_ || mbedtls_sha256_finish_ret(&sha_, digest) != 0) return {};
+        return sha256Hex(digest);
+    }
+
+  private:
+    mbedtls_sha256_context sha_;
+    bool works_ = false;
+};
+
+class FlashWriter {
+  public:
+    explicit FlashWriter(int updateCommand) : command_(updateCommand) {}
+
+    bool begin(std::uint32_t size) {
+        hasBegun_ = Update.begin(size, command_);
+        return hasBegun_;
+    }
+    bool write(unsigned char *bytes, std::size_t size) {
+        return Update.write(bytes, size) == size;
+    }
+    bool end() { return Update.end(true); }
+    void abort() { Update.abort(); }
+    bool hasBegun() const { return hasBegun_; }
+
+  private:
+    const int command_;
+    bool hasBegun_ = false;
+};
 
 // Installs one image of an offer whose provenance verified
 // (provenance::stageUpdate). `signedSha256` and `signedSizeBytes` are the
 // values the signature vouches for, never the answer's: an offered image that
 // differs from them is refused before anything is downloaded, and the
-// download is checked against them.
+// download is checked against them. After a failure, `hasWritten` tells whether
+// the flash may hold a part of the image.
 inline bool installSignedArtifact(const Artifact &artifact,
                                   const std::string &signedSha256,
                                   std::uint32_t signedSizeBytes,
-                                  int updateCommand, String &error) {
+                                  int updateCommand, String &error,
+                                  bool *hasWritten = nullptr) {
     if (!isSha256(signedSha256) || signedSizeBytes == 0 ||
         artifact.sha256 != signedSha256 ||
         artifact.sizeBytes != signedSizeBytes) {
         error = "image is not the signed image";
         return false;
     }
-    return streamVerifiedImage(artifact.url, signedSha256, signedSizeBytes,
-                               updateCommand, error);
+    // The device files wait in PSRAM until all of them are there. Without
+    // enough of it (a remote has 8 MB, the files take 3.4) they go straight into
+    // the flash, like the firmware into its second slot.
+    std::unique_ptr<unsigned char, decltype(&heap_caps_free)> memory(
+        updateCommand == U_SPIFFS
+            ? static_cast<unsigned char *>(
+                  heap_caps_malloc(signedSizeBytes, MALLOC_CAP_SPIRAM))
+            : nullptr,
+        heap_caps_free);
+    const install::Image image{signedSizeBytes, signedSha256};
+    ImageConnection connection(artifact.url);
+    ImageHash hash;
+    FlashWriter flash(updateCommand);
+    const char *failure =
+        memory != nullptr
+            ? install::replace(connection, hash, image, memory.get(), flash)
+            : install::stream(connection, hash, image, flash);
+    if (hasWritten != nullptr) *hasWritten = flash.hasBegun();
+    if (failure == nullptr) return true;
+    error = String(failure) + " (HTTP " + String(connection.status()) + ")";
+    return false;
 }
 
 }  // namespace firmware
