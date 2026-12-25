@@ -173,6 +173,7 @@ def summarize(d, facts, result, scenario=None, mode="recorded"):
     s["measures"] = measures(d)
     held = [m[2] for m in s["measures"] if m[2] is not None]
     s["ram_free_drift"] = held[0] - held[-1] if len(held) >= 2 else None
+    s["flash_left"] = result.get("flash_left")       # flashdata.left, when the scenario expects it
 
     findings = []
     if s["panics"]:
@@ -198,6 +199,12 @@ def summarize(d, facts, result, scenario=None, mode="recorded"):
             lacking = [m for m in want if m not in s["milestones"]]
             if lacking and (result.get("finished") or result.get("panic")):
                 findings.append("milestones not reached: " + ", ".join(lacking))
+            continue
+        if key == "flash_left":
+            have = s["flash_left"]
+            if result.get("finished") and sorted(have or []) != sorted(want):
+                findings.append(f"the flash holds {', '.join(have or []) or 'nothing'}, "
+                                f"expected {', '.join(want) or 'nothing'}")
             continue
         m = re.match(r"(.+)_(at_least|at_most)$", key)
         if not m:

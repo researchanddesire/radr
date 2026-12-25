@@ -524,6 +524,15 @@ class World:
             self._touched()
         return True
 
+    def on_picture_sent(self):
+        """The display's task has sent all of a picture. WiFiManager holds the
+        button task, and on_tick() with it, for a second or more: a page that
+        opens meanwhile is recorded here."""
+        now = self.tick()
+        if now - self.last_now >= FRAME_MIN_MS:
+            self.flush_frame(now, force=True)
+        return None
+
     def flush_frame(self, now, force=False):
         if not self.fb_dirty:
             return
@@ -646,6 +655,11 @@ def install(out_dir, script, end_tick, stub_specs, wall_s=0, log=print, flash=No
     optional("Adafruit_SPITFT::SPI_WRITE16", W.on_write16)
     optional("Adafruit_SPITFT::drawPixel", W.on_pixel)       # text is drawn a pixel at a time:
     optional("Adafruit_SPITFT::writePixel", W.on_pixel)      # one stop per pixel instead of two
+    try:
+        for addr in find_returns("FrameDisplay::sendChanges")[1]:
+            Hook(addr, W.on_picture_sent, name="picture sent")
+    except (gdb.error, gdb.GdbError) as e:
+        log(f"hook not placed: FrameDisplay::sendChanges ({e})")
     optional("ledcWriteChannel", W.on_ledc_channel)
     # I2C
     optional("i2cWrite", W.on_i2c_write)

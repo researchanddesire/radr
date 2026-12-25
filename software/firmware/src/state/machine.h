@@ -165,6 +165,29 @@ struct ossm_remote_state {
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::BLE_PAIRING) && pressedByHand] = "ble_pairing"_s,
             "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::BLE_FORGET) && pressedByHand] = "ble_forget"_s,
 
+            // Settings > Factory Reset (tasks/factoryReset.h). Only a press of the
+            // remote's own button opens it, and only one erases. Bluetooth ends with
+            // the first step, so every outcome ends in a restart.
+            "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::FACTORY_RESET) && isHoming] / showPauseFirst,
+            "settings_menu"_s + event<right_button_pressed>[isOption<>(MenuItemE::FACTORY_RESET) && pressedByHand] = "factory_reset"_s,
+            "factory_reset"_s + on_entry<_> / (drawPage(factoryResetPage), armReset),
+            "factory_reset"_s + event<right_button_pressed>[isResetArmed && pressedByHand] = "factory_reset.erasing"_s,
+            "factory_reset"_s + event<left_button_pressed> = "settings_menu"_s,
+            "factory_reset"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
+            "factory_reset"_s + event<disconnected_event> / disconnect,
+            "factory_reset.erasing"_s + on_entry<_> / (drawPage(factoryResetErasingPage), startTask(factoryResetTask, factoryResetTaskName, &factoryResetTaskHandle)),
+            "factory_reset.erasing"_s + event<done>[isResetDone] = "factory_reset.done"_s,
+            "factory_reset.erasing"_s + event<done>[hasResetFailed] = "factory_reset.failed"_s,
+            "factory_reset.erasing"_s + event<task_failed_event> = "factory_reset.failed"_s,
+            "factory_reset.done"_s + on_entry<_> / (drawPage(factoryResetDonePage), startAutoRestart),
+            "factory_reset.done"_s + event<done> = "restart"_s,
+            "factory_reset.done"_s + event<right_button_pressed> = "restart"_s,
+            "factory_reset.done"_s + boost::sml::on_exit<_> / cancelAutoRestart,
+            "factory_reset.failed"_s + on_entry<_> / (drawPage(factoryResetFailedPage), startAutoRestart),
+            "factory_reset.failed"_s + event<done> = "restart"_s,
+            "factory_reset.failed"_s + event<right_button_pressed> = "restart"_s,
+            "factory_reset.failed"_s + boost::sml::on_exit<_> / cancelAutoRestart,
+
             // The pairing window is open while this page shows (two minutes at
             // most); the page shows the code to type, and leaving it closes it.
             "ble_pairing"_s + on_entry<_> / openBlePairing,
@@ -229,6 +252,8 @@ struct ossm_remote_state {
             
             "update.wifi"_s + on_entry<_> / (drawUpdateWifiPage, startWiFiPortal),
             "update.wifi"_s + event<left_button_pressed> = "settings_menu"_s,
+            "update.wifi"_s + event<wifi_join_started> / drawWifiJoiningPage,
+            "update.wifi"_s + event<wifi_join_failed> / drawWifiRetryPage,
             "update.wifi"_s + event<wifi_connected>  = "update"_s,
             "update.wifi"_s + event<wifi_portal_closed> = "settings_menu"_s,
             "update.wifi"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
@@ -237,6 +262,8 @@ struct ossm_remote_state {
 
             "wmConfig"_s + on_entry<_> / (drawWifiSetupPage, startWiFiPortal),
             "wmConfig"_s + event<left_button_pressed> = "settings_menu"_s,
+            "wmConfig"_s + event<wifi_join_started> / drawWifiJoiningPage,
+            "wmConfig"_s + event<wifi_join_failed> / drawWifiRetryPage,
             "wmConfig"_s + event<wifi_connected> / drawPage(wifiConnectedPage),
             "wmConfig"_s + event<wifi_portal_closed> = "settings_menu"_s,
             "wmConfig"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
@@ -512,9 +539,9 @@ struct ossm_remote_state {
             "deep_sleep"_s + on_entry<_> / enterDeepSleep),
 
             // The pages over an OSSM that may home. Not here: Streaming, where the
-            // button stops it always; the app's question and Machine Setup, which open
-            // only over an OSSM that stands still; and the OSSM's pairing code, which
-            // it shows only while it does not home.
+            // button stops it always; the app's question, Machine Setup and Factory
+            // Reset, which open only over an OSSM that stands still; and the OSSM's
+            // pairing code, which it shows only while it does not home.
             "main_menu"_s, "play_menu"_s, "settings_menu"_s,
             "device_draw_control"_s, "device_menu"_s, "simple_penetration_control"_s,
             "ble_pairing"_s, "ble_forget"_s, "ble_forget_done"_s,
