@@ -39,14 +39,14 @@ bool initBattery() {
 // that rests. The hardware has a light for it.
 bool isCharging() { return false; }
 
-BatteryNotice updateBatteryStatus(bool onComputer) {
+BatteryNotice updateBatteryStatus() {
     BatteryReading reading;
     {
         const std::lock_guard<std::mutex> bus(sensorBus());
         reading.percent = batteryService.cellPercent();
         reading.volts = batteryService.cellVoltage();
     }
-    const BatteryNotice notice = watch.look(reading, onComputer);
+    const BatteryNotice notice = watch.look(reading);
     batteryKnown = watch.known();
     batteryPercent = watch.percent();
     batteryEmpty = watch.empty();

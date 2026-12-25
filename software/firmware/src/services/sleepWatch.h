@@ -24,7 +24,7 @@ class SleepWatch {
         uint32_t now;        // in milliseconds, as is the next one
         uint32_t lastTouch;  // of a button or a knob
         bool connected;      // to an OSSM or a toy
-        bool inUse;          // it plays, or an app or a computer is there
+        bool inUse;          // it plays, or an app is connected to it
     };
 
     // True when the remote should go to sleep now.

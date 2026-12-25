@@ -33,7 +33,7 @@ in every situation and checks the same, and that nothing starts to move by itsel
 The screen dims after 30 seconds without input; the next press or turn brings it back.
 After 10 minutes it turns off, and the RADR goes to sleep. With a device connected that
 stands still it sleeps after 30 minutes. It stays awake while it plays, while an app is
-connected to it, while its Wi-Fi setup is open and while a computer is on its USB port
+connected to it and while its Wi-Fi setup is open, but not for a computer on its USB port
 ([Sleeping by Itself](../hardware/specifications/battery-and-power.md#sleeping-by-itself)).
 
 When the battery falls below 20 %, and again below 10 %, the remote beeps, vibrates and
