@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include "utils/psramTask.h"
+#include "batteryWarning.h"
 #include "display.h"
 #include "hardwareHealth.h"
 #include "esp_log.h"
@@ -70,7 +71,7 @@ inline void setupIdleMonitor() {
                 turnOffScreen();
                 sleepDuration = elapsed;
                 ESP_LOGI("IDLE", "Entering SLEEP state");
-                // Could trigger deep sleep here in the future
+                // The button task lets the remote sleep (services/autoSleep.h).
             }
             else if (elapsed > PSEUDO_SLEEP_TIMEOUT && idleState == IdleState::IDLE) {
                 idleState = IdleState::PSEUDO_SLEEP;
@@ -82,6 +83,7 @@ inline void setupIdleMonitor() {
                 ESP_LOGI("IDLE", "Entering IDLE state - dimming screen");
             }
             
+            watchBattery();
             hardwareHealthHeartbeat();
             vTaskDelay(1000 / portTICK_PERIOD_MS);
         }

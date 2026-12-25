@@ -70,7 +70,8 @@ Played when RADR powers on.
 | 3 | 659 Hz (E5) | 100ms |
 | 4 | 523 Hz (C5) | 150ms |
 
-Played when entering sleep mode.
+Played when entering sleep mode, but not when the remote goes to sleep by itself because
+nobody uses it.
 
 ### Device Connected
 
@@ -118,6 +119,17 @@ Played when pausing playback.
 | 2 | 1400 Hz | 100ms |
 
 Played when resuming playback.
+
+### Low Battery
+
+**Pattern:** Beeps of 1000 Hz, 100ms each
+
+| Battery | Beeps |
+|---------|-------|
+| Below 20% | 2 |
+| Below 10% | 3 |
+
+Played once each, with as many vibration pulses. See [Battery and Power](battery-and-power.md#low-battery).
 
 ### Mario Coin (Easter Egg)
 
