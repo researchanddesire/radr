@@ -48,10 +48,8 @@ class BatteryWatch {
     // The gauge has not answered for as long: its last answer counts no more.
     static constexpr int kMissedLooks = 6;
 
-    // Call it every kLookEveryMs. `onComputer`: a computer feeds the remote
-    // through its USB port, so it cannot run empty, and one that sleeps cannot
-    // be flashed.
-    BatteryNotice look(const BatteryReading &reading, bool onComputer) {
+    // Call it every kLookEveryMs.
+    BatteryNotice look(const BatteryReading &reading) {
         if (!reading.plausible()) {
             lowVolts_ = 0;
             if (missed_ < kMissedLooks) ++missed_;
@@ -60,7 +58,7 @@ class BatteryWatch {
         missed_ = 0;
         percent_ = static_cast<uint8_t>(fminf(reading.percent, 100));
 
-        const bool sinks = reading.volts < kEmptyVolts && !onComputer;
+        const bool sinks = reading.volts < kEmptyVolts;
         lowVolts_ = sinks ? lowVolts_ + 1 : 0;
         if (lowVolts_ >= kEmptyLooks) empty_ = true;
 

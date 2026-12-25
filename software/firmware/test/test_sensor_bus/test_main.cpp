@@ -25,7 +25,7 @@ void test_two_tasks_never_read_each_others_bytes() {
     std::atomic<bool> stop{false};
     std::thread battery([&] {
         initBattery();
-        while (!stop) updateBatteryStatus(false);
+        while (!stop) updateBatteryStatus();
     });
     std::thread bluetooth([&] {
         while (!stop) updateIMUReadings();

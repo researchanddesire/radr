@@ -153,7 +153,7 @@ A firmware merge into `main` does not reach customer devices by itself. It alloc
 ## Battery
 
 - `watchBattery` (`services/batteryWarning.cpp`), called every second by the idle monitor, is the only reader of the gauge: every five seconds, whatever the screen shows. Icons, pages and Bluetooth take what it read (`services/battery.h`). A gauge that does not answer is an unknown charge, never 0 %.
-- The limits stand in `services/batteryWatch.h` (`test_battery_watch`): a warning below 20 % and one below 10 %, and an empty battery below 3.3 V for half a minute. Never put an empty remote to sleep while a computer is on its USB port: a sleeping remote cannot be flashed.
+- The limits stand in `services/batteryWatch.h` (`test_battery_watch`): a warning below 20 % and one below 10 %, and an empty battery below 3.3 V for half a minute. A computer on the USB port changes nothing: the port ends at the CP2102, so the firmware cannot see one (`HWCDC::isPlugged()` is always false there), and the reset that a flasher sends over the port starts a sleeping remote again.
 - An empty battery reaches the state machine as `battery_empty_event`, sent by the button task and never by the idle monitor. It opens `battery_empty` from every page, which stops the device before the remote sleeps. A page that must not be cut off has its own row that ignores the event, and has to end by itself. `test_state_walk` checks both on every page.
 
 ## Logs, Diagnostics and the State Machine Lock
