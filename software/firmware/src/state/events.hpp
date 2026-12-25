@@ -75,6 +75,10 @@ struct wake_up_event : public base_event {};
 // every few seconds until the remote sleeps.
 struct battery_empty_event : public base_event {};
 
+// Nobody has used the remote for a while (services/sleepWatch.h). It comes again
+// every minute when the remote may not sleep yet.
+struct rest_event : public base_event {};
+
 struct devices_found_event : public base_event {};
 
 // The Bluetooth Pairing page's state changed (services/blePairing.h).

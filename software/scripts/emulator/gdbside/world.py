@@ -17,7 +17,7 @@ object per line with `k` (kind) and `t` (FreeRTOS tick, ms):
 
   f  screen frame  {b: base64 of a PNG, 320x240}             on change, at most 10 Hz
   r  free RAM      {free, low: internal 8-bit heaps; ps, pslow: PSRAM}   4 Hz
-  i  input         {what: "button"|"encoder"|"battery", name, v}
+  i  input         {what: "button"|"encoder"|"battery"|"untouched", name, v}
   e  event         {msg, ...}     milestones, scenario labels, world events
   c  chapter       {name}         a named point for the viewer's chapter bar
   h  health tick   {}             the firmware printed a RADR_HEALTH heartbeat
@@ -243,6 +243,10 @@ class World:
             except gdb.error:
                 pass
         self.enc_total = {name: 0 for name in ENCODERS}
+        try:
+            self.touch_addr = addr_of("lastInteraction")
+        except gdb.error:
+            self.touch_addr = None
         self.menus = {}
         try:
             self.page_addr = addr_of("activePage")
@@ -371,6 +375,13 @@ class World:
         self.gauge.percent = float(percent)
         self.gauge.set_volts = volts
         self.emit("i", self.tick(), what="battery", name="percent", v=round(self.gauge.percent, 1))
+
+    def leave_untouched(self, seconds):
+        """Sets back the firmware's note of the last touch: long waits without playing them."""
+        if self.touch_addr is None:
+            return
+        self.wr(self.touch_addr, struct.pack("<I", (self.tick() - round(seconds * 1000)) & 0xFFFFFFFF))
+        self.emit("i", self.tick(), what="untouched", name="seconds", v=seconds)
 
     def menu_option(self):
         try:

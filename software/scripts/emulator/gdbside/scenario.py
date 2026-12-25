@@ -54,7 +54,7 @@ PRESS_GAP_MS = 150        # between the presses of a double press
 # A "measure" action leaves this event; the run's summary reads free RAM there (runfile.py).
 MEASURE = "measure: "
 ACTION_KEYS = {"at", "label", "chapter", "press", "ms", "times", "gap_ms", "button", "level", "turn", "by",
-               "every_ms", "battery", "volts", "end", "retry_until", "retry_ms", "retries", "measure", "save"}
+               "every_ms", "battery", "volts", "untouched", "end", "retry_until", "retry_ms", "retries", "measure", "save"}
 STEP_KEYS = {"after", "nth", "label", "chapter", "timeout_ms", "do"}
 
 
@@ -111,6 +111,8 @@ def validate(sc):
             if "volts" in act and not ("battery" in act and isinstance(act["volts"], (int, float))
                                        and 2.5 < act["volts"] < 4.5):
                 raise ScenarioError(f"{here}: volts, between 2.5 and 4.5, goes with battery")
+            if "untouched" in act and not (isinstance(act["untouched"], (int, float)) and act["untouched"] > 0):
+                raise ScenarioError(f"{here}: untouched is a number of seconds")
             if "retry_until" in act and ("press" not in act or act["retry_until"] not in labels):
                 raise ScenarioError(f"{here}: retry_until goes with press and names a milestone")
             if ("times" in act or "gap_ms" in act or "ms" in act) and "press" not in act:
@@ -196,6 +198,8 @@ class Player:
             fn = (lambda n, v: lambda: w.set_button(n, v))(act["button"], 1 if act["level"] == "down" else 0)
         elif "battery" in act:
             fn = (lambda p, v: lambda: w.set_battery(p, v))(act["battery"], act.get("volts"))
+        elif "untouched" in act:
+            fn = (lambda s: lambda: w.leave_untouched(s))(act["untouched"])
         elif "save" in act:
             fn = (lambda network: lambda: w.router.save(*network))(act["save"])
         elif act.get("end"):

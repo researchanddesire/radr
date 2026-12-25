@@ -671,12 +671,16 @@ namespace actions {
         drawPage(batteryEmptyPage)();
     };
 
+    // Nobody asked for this sleep, and nobody may be there: no sound.
+    inline bool sleepsQuietly = false;
+    inline auto sleepQuietly = []() { sleepsQuietly = true; };
+
     inline auto enterDeepSleep = []() {
         // Disconnect from any connected devices first
-        disconnect();
+        disconnectImpl(sleepsQuietly);
 
         // Turn off display backlight and other peripherals
-        playBuzzerPattern(BuzzerPattern::SHUTDOWN);
+        if (!sleepsQuietly) playBuzzerPattern(BuzzerPattern::SHUTDOWN);
         setScreenBrightness(BRIGHTNESS_OFF);
         clearScreen();
         // First, or the ones that a control screen lit stay on in the sleep.

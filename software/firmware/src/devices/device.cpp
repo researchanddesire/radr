@@ -171,6 +171,16 @@ bool Device::currentHomes() {
            current->connectionTaskEnded(0);
 }
 
+bool Device::isCurrentConnected() {
+    Device *const current = device;
+    return current != nullptr && current->isConnected;
+}
+
+bool Device::isCurrentInUse() {
+    Device *const current = device;
+    return current != nullptr && current->isConnected && !current->isStill();
+}
+
 bool Device::waitForConnectionTasks(uint32_t timeoutMs) {
     const TickType_t start = xTaskGetTickCount();
     while (runningConnectionTasks.load() > 0) {

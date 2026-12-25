@@ -95,6 +95,11 @@ const auto mayStillMove = []() -> bool {
     return !hasStopped() && device != nullptr && device->isConnected;
 };
 
+// Nothing that the remote is connected to moves, so it may go to sleep.
+const auto mayRest = []() -> bool {
+    return device == nullptr || !device->isConnected || device->isAtRest();
+};
+
 // On from the page after a stop. An OSSM that is not homed homes before it
 // plays again: only the person at the remote goes on with that one.
 const auto mayAppGoOn = []() -> bool {

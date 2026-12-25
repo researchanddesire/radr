@@ -70,7 +70,8 @@ Played when RADR powers on.
 | 3 | 659 Hz (E5) | 100ms |
 | 4 | 523 Hz (C5) | 150ms |
 
-Played when entering sleep mode.
+Played when entering sleep mode, but not when the remote goes to sleep by itself because
+nobody uses it.
 
 ### Device Connected
 

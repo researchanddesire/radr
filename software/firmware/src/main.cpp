@@ -13,6 +13,7 @@
 #include <esp_heap_caps.h>
 #include "pages/genericPages.h"
 #include "pins.h"
+#include "services/autoSleep.h"
 #include "services/battery.h"
 #include "services/batteryWarning.h"
 #include "services/buzzer.h"
@@ -176,6 +177,7 @@ void setup() {
                 serviceAdvertising();
                 Device::serviceCurrent();
                 serviceBattery();
+                serviceAutoSleep();
             }
         },
         "buttonTask", 6 * configMINIMAL_STACK_SIZE, NULL,
