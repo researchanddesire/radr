@@ -20,7 +20,9 @@
 #include "services/leds.h"
 #include "services/leftEncoderMonitor.h"
 #include "services/wm.h"
+#include "tasks/factoryReset.h"
 #include "tasks/update.h"
+#include "utils/psramTask.h"
 
 using Screen = Remote::Screen;
 
@@ -80,7 +82,8 @@ void openMainMenu(main_menu::Page page) {
 
 void openSettingsMenu() {
     openMenu(main_menu::Page::Settings,
-             {WIFI_SETTINGS, BLE_PAIRING, BLE_FORGET, UPDATE, RESTART});
+             {WIFI_SETTINGS, BLE_PAIRING, BLE_FORGET, UPDATE, RESTART,
+              FACTORY_RESET});
 }
 
 void Device::drawDeviceMenu() {
@@ -283,6 +286,23 @@ TaskHandle_t updateSoftwareTaskHandle = nullptr;
 void updateTask(void *) {}
 void updateFilesystemTask(void *) {}
 void updateSoftwareTask(void *) {}
+
+// ---- Erasing the remote: tasks/factoryReset.cpp ----------------------------
+
+TaskHandle_t factoryResetTaskHandle = nullptr;
+void factoryResetTask(void *) {}
+factory_reset::Result factoryResetResult() {
+    return factory_reset::Result::Running;
+}
+void armFactoryReset() { remote.didByHandOnly = true; }
+bool factoryResetArmed() { return true; }
+
+BaseType_t createInternalTask(TaskFunction_t task, const char *, uint32_t,
+                              void *, UBaseType_t, TaskHandle_t *,
+                              BaseType_t) {
+    if (task == factoryResetTask) remote.didByHandOnly = true;
+    return pdPASS;
+}
 
 // ---- Lights and sounds -----------------------------------------------------
 

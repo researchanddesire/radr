@@ -21,6 +21,9 @@ const char *setupPortalPassword();
 String setupPortalQrValue();
 void startSetupPortal();
 
+// Switches Wi-Fi off until the remote restarts. False when it is still on.
+bool endWifiForGood();
+
 // Somebody may want the Wi-Fi now: a remote that is off its saved network
 // tries again at once (services/wifiKeeper.h).
 void lookForWifi();
