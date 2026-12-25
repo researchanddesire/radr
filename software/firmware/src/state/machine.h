@@ -252,6 +252,8 @@ struct ossm_remote_state {
             
             "update.wifi"_s + on_entry<_> / (drawUpdateWifiPage, startWiFiPortal),
             "update.wifi"_s + event<left_button_pressed> = "settings_menu"_s,
+            "update.wifi"_s + event<wifi_join_started> / drawWifiJoiningPage,
+            "update.wifi"_s + event<wifi_join_failed> / drawWifiRetryPage,
             "update.wifi"_s + event<wifi_connected>  = "update"_s,
             "update.wifi"_s + event<wifi_portal_closed> = "settings_menu"_s,
             "update.wifi"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,
@@ -260,6 +262,8 @@ struct ossm_remote_state {
 
             "wmConfig"_s + on_entry<_> / (drawWifiSetupPage, startWiFiPortal),
             "wmConfig"_s + event<left_button_pressed> = "settings_menu"_s,
+            "wmConfig"_s + event<wifi_join_started> / drawWifiJoiningPage,
+            "wmConfig"_s + event<wifi_join_failed> / drawWifiRetryPage,
             "wmConfig"_s + event<wifi_connected> / drawPage(wifiConnectedPage),
             "wmConfig"_s + event<wifi_portal_closed> = "settings_menu"_s,
             "wmConfig"_s + event<disconnected_event>[isOutOfReach] / reconnect = "device_connecting"_s,

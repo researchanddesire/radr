@@ -75,6 +75,9 @@ class FakeWorld:
         return [what for _, kind, what in self.log if kind == "e"]
 
 
+ROUTER = {"name": "Home", "password": "correct horse"}
+
+
 def play(sc, world, script, until=60000):
     """script: {time ms: milestone label} the fake firmware reports."""
     player = scenario.Player(scenario.validate(sc))
@@ -118,6 +121,11 @@ class Validation(unittest.TestCase):
             simple([{"at": 0, "times": 2}]),
             simple([{"at": 0, "measure": ""}]),
             simple([{"at": 0, "measure": 3}]),
+            simple([{"at": 0, "save": ["Home", "secret"]}]),              # nobody to save it with
+            dict(simple([{"at": 0, "save": ["Home"]}]), router=ROUTER),
+            dict(simple([{"at": 0, "end": True}]), router={"name": "Home"}),
+            dict(simple([{"at": 0, "end": True}]), router={"name": "Home", "password": ""}),
+            simple([{"at": 0, "end": True}], after=scenario.STORED),
             dict(simple([]), boot={"used": "yes"}),
             dict(simple([]), boot={"used": True, "primed": True}),
             dict(simple([]), expect={"flash_left": "core dump"}),
@@ -163,6 +171,21 @@ class Playing(unittest.TestCase):
         self.assertEqual(marks, [(300, "measure: round 1"), (900, "measure: round 2")])
         self.assertIn("second round", w.events())
         self.assertEqual([what for _, kind, what in w.log if kind == "c"], ["Round 2"])
+
+    def test_the_phone_saves_a_network(self):
+        class Router:
+            saved = []
+
+            def save(self, name, password):
+                self.saved.append((w.now, name, password))
+
+        w = FakeWorld()
+        w.router = Router()
+        sc = simple([{"at": 500, "save": ["Home", "correct horse"]}])
+        sc["steps"].append({"after": scenario.STORED, "do": [{"at": 100, "end": True}]})
+        p = play(dict(sc, router=ROUTER), w, {1000: "device list", 5000: scenario.STORED})
+        self.assertEqual(w.router.saved, [(1500, "Home", "correct horse")])
+        self.assertTrue(p.finished)
 
     def test_steps_wait_for_their_milestone_in_order(self):
         sc = {"schema": scenario.SCHEMA, "id": "t", "name": "T", "steps": [

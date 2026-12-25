@@ -257,8 +257,10 @@ const std::map<std::string, std::vector<ui::Footer>> &shownLabels() {
         {"factory_reset.done", {labels(factoryResetDonePage)}},
         {"factory_reset.failed", {labels(factoryResetFailedPage)}},
         // The Wi-Fi setup pages (state/actions.hpp).
-        {"update.wifi", {{GO_BACK, "", ""}}},
-        {"wmConfig", {{GO_BACK, "", ""}, labels(wifiConnectedPage)}},
+        {"update.wifi", {{GO_BACK, "", ""}, labels(wifiJoiningPage)}},
+        {"wmConfig",
+         {{GO_BACK, "", ""}, labels(wifiJoiningPage),
+          labels(wifiConnectedPage)}},
 
         // An OSSM; then one that sent no patterns, or a toy.
         {"device_draw_control", controls(true) + controls(false)},

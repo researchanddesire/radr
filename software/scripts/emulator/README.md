@@ -130,6 +130,7 @@ Built-in scenarios (`scenarios/*.scenario.json`):
 | `shoulder-tab-dial` | on the main menu with no OSSM connected, each shoulder button and then one detent of the right dial; the remote must not restart | about 18 s |
 | `search-soak` | memory test: seven device searches in a row; free RAM measured after the second and after the seventh | about 55 s |
 | `menu-soak` | memory test: four round trips between the main menu and Settings; free RAM measured after the first and after the fourth | about 70 s |
+| `wifi-setup` | Wi-Fi Settings with a network in range: a mistyped password, Back during a try, the right password, then a network that is not there, after which the remote goes back to the one it had. The flash must never hold a password that did not work | about 90 s |
 | `factory-reset` | a remote somebody has used, to Settings, Factory Reset, Erase; afterwards the flash may hold only the signed proof of the firmware | about 26 s |
 
 `boot-menu`, `menu-walk`, `device-scan`, `search-soak`, `menu-soak` and `factory-reset` also expect at least
@@ -139,9 +140,9 @@ Before that the same five measured 117,192 and 76,552, on the build that built t
 once, halved the RAD BLE request queues and ended a device search without a task of its own, and
 73,896 and 33,284 on staging `5b35a56` before it. The floors are there to hold those gains: 25 KB
 was seven pages of text defined in a header and so built again in each of the 21 files that
-included it, which no review had noticed. `back-during-redraw` and `shoulder-tab-dial` keep the
-floors they were written with (60,000 free and a largest block of 24,576, the firmware's own
-budget).
+included it, which no review had noticed. `wifi-setup` has the same floors (measured 144,744 and
+104,220). `back-during-redraw` and `shoulder-tab-dial` keep the floors they were written with (60,000
+free and a largest block of 24,576, the firmware's own budget).
 
 The two soak scenarios are the memory tests. They repeat one action and `measure` free RAM at the
 same point of an early round and of the last one; the summary's `ram_free_drift` is the first
@@ -236,6 +237,12 @@ Milestones (a firmware function being entered):
 
 A scenario can add its own: `"milestones": [{"symbol": "drawControllerTask", "label": "controller"}]`.
 
+`"router": {"name": "Home", "password": "correct horse"}` puts a Wi-Fi network in range (the only
+one). The remote joins it with that password, is refused with another one, and finds no network of
+another name. Two more milestones are then there: `network joined`, and `network stored` when the
+flash holds the password the remote joined with. A password in the flash that did not work ends the
+run.
+
 Step keys: `after` (required), `nth` (the nth time the milestone comes up after the step before),
 `label`, `chapter`, `timeout_ms` (give up when the next step's milestone has not come), `do`.
 
@@ -248,6 +255,7 @@ Actions:
 | `"turn": "left"` or `"right"`, `"by": n` | a dial, n detents (negative: the other way), one every `every_ms` (120) |
 | `"battery": pct` | the fuel gauge's state of charge |
 | `"measure": "<name>"` | note free internal RAM here, for the summary's `measures` and `ram_free_drift`; put it where the firmware is at rest (a few seconds after a page is drawn), at the same point of each round |
+| `"save": ["<network>", "<password>"]` | the phone on the remote's setup page presses Save; needs a `router` |
 | `"end": true` | the scenario is finished |
 | `label`, `chapter` | on any action: an event line, a chapter mark |
 
@@ -311,7 +319,7 @@ uses is replaced from the debugger:
 | Backlight, buzzer (LEDC) | the Arduino `ledc*` calls return success; the backlight duty is recorded |
 | Status LEDs | `CFastLED::show` returns at once |
 | Bluetooth controller | `esp_bt_controller_init/enable` succeed and a stand-in answers the host's HCI commands (`gdbside/fake_hci.py`): NimBLE starts, advertises and scans, and no advertisement ever arrives |
-| Wi-Fi | `esp_wifi_start` returns success; nothing connects |
+| Wi-Fi | `esp_wifi_start` returns success; nothing connects. In a scenario with a `router` a stand-in answers the driver's `esp_wifi_connect` and `esp_wifi_disconnect` and reports how a login ended (`gdbside/fake_router.py`); the driver itself keeps and stores the network |
 | Watchdog timers | off (`wdt_disable`): the emulated clock stands still while the debugger works |
 | MAC address | an eFuse image with a fixed test address (`7C:DF:A1:E0:00:01`) |
 | Network | QEMU's user network with `restrict=on`: nothing leaves the machine |
@@ -364,8 +372,10 @@ Fixed, and now built-in scenarios:
   image` and does not start its task, and an update could not be verified.
 - **Memory figures run high.** No radio, no connection, no TLS: the Bluetooth controller's and
   Wi-Fi's own allocations are missing. Use the figures to compare builds.
-- **No Wi-Fi, no update, no deep sleep.** Scenarios that enter the Wi-Fi portal, an update or sleep
-  are not supported.
+- **No network traffic, no update, no deep sleep.** With a `router` the remote sets up its Wi-Fi and
+  is told that it is connected, but nothing is sent. The phone's requests are not either: `save` calls
+  what the setup page's web server would call. Scenarios that enter an update or sleep are not
+  supported.
 - **Timing.** Drawing is instant for the firmware (no SPI transfer time); interrupt timing is that of
   the instruction counter, not of the chip.
 - **Live mode.** The OSSM tooling's `serve` and `client` are not ported.
@@ -380,7 +390,7 @@ Fixed, and now built-in scenarios:
 | `flashdata.py` | the settings of a remote in use, put into a flash image; what is left in one after a run |
 | `pack.py`, `runfile.py` | raw records to run file; summary, verdict, check, compare |
 | `gdbside/driver.py` | runs inside GDB: installs the stand-ins, runs the firmware, writes `result.json` |
-| `gdbside/world.py`, `stubs.py`, `fake_hci.py` | the stand-ins |
+| `gdbside/world.py`, `stubs.py`, `fake_hci.py`, `fake_router.py` | the stand-ins |
 | `gdbside/scenario.py`, `taskrec.py` | the scenario engine; the task, stack and heap recorder |
 | `scenarios/`, `stubs-radr.json` | scenario files; the list of early returns |
 | `test_*.py` | unit tests of the scenario engine, packing, run files, flash images and the debug info repair (no QEMU needed) |

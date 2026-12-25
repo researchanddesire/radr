@@ -261,6 +261,8 @@ void lookForWifi() {}
 void prepareSetupPortal() {}
 const char *setupPortalPassword() { return ""; }
 String setupPortalQrValue() { return ""; }
+const char *joiningWifi() { return "Home"; }
+WifiJoin::Outcome wifiJoinOutcome() { return WifiJoin::Outcome::WrongPassword; }
 // WiFiManager waits in this one too, for half a second and only here, where the
 // person has just opened the page: no stop is on its way then.
 void startSetupPortal() {
@@ -388,7 +390,7 @@ std::string Remote::key() const {
     key += '|';
     for (const bool flag :
          {knob, searching, deviceFound, portal, closesPortal, consentAsked,
-          onLastDigit, codeSent, settingTurned, settingPending, saving,
+          joining, onLastDigit, codeSent, settingTurned, settingPending, saving,
           saved}) {
         add(flag);
     }
