@@ -42,7 +42,7 @@ bool initBattery() {
 // does not charge any more, whether or not the cable is in.
 bool isCharging() { return digitalRead(pins::CHARGING) == LOW; }
 
-BatteryNotice updateBatteryStatus(bool onComputer) {
+BatteryNotice updateBatteryStatus() {
     BatteryReading reading;
     {
         const std::lock_guard<std::mutex> bus(sensorBus());
@@ -50,7 +50,7 @@ BatteryNotice updateBatteryStatus(bool onComputer) {
         reading.volts = batteryService.cellVoltage();
     }
     reading.charging = isCharging();
-    const BatteryNotice notice = watch.look(reading, onComputer);
+    const BatteryNotice notice = watch.look(reading);
     batteryKnown = watch.known();
     batteryPercent = watch.percent();
     batteryEmpty = watch.empty();
