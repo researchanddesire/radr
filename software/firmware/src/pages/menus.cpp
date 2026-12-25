@@ -265,6 +265,7 @@ void openSettingsMenu() {
 #endif
         {MenuItemE::UPDATE, UPDATE_NAME},
         {MenuItemE::RESTART, RESTART_NAME},
+        {MenuItemE::FACTORY_RESET, FACTORY_RESET_NAME},
         version_row::make(VERSION, RAD_ID_MODEL, FIRMWARE_TRACK,
                           FIRMWARE_BUILD_SHA),
     };

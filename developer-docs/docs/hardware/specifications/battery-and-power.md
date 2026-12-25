@@ -19,25 +19,38 @@ The MAX17048 is a precision fuel gauge that provides:
 
 - **Battery Percentage** — Accurate state-of-charge reading (0–100%)
 - **Battery Voltage** — Real-time voltage measurement
-- **Low Battery Alerts** — Programmable threshold notifications
+
+The remote reads both every five seconds, whatever the screen shows. It does not use the gauge's own alerts.
 
 !!! info
     The fuel gauge uses proprietary algorithms to accurately estimate remaining battery life, compensating for factors like temperature and discharge rate.
 
 ## Battery Indicator
 
-The battery status is displayed in the status bar at the top of the screen:
+The battery icon in the status bar at the top of the screen has six pictures:
 
-| Level | Approximate Range |
+| Icon | Meaning |
 |-------|-------------------|
-| Full | 90–100% |
-| High | 60–89% |
-| Medium | 30–59% |
-| Low | 10–29% |
-| Critical | 0–9% |
+| Full, white | 80% and more |
+| Half full, white | 40–79% |
+| Low, white | 20–39% |
+| Red, with the percentage beside it | Below 20%. The number stands in the place of the Wi-Fi icon |
+| Empty outline, white | The fuel gauge does not answer, so the charge is not known |
+| Green, with a bolt in it | The battery charges. Below 20% the percentage stands beside it |
 
-!!! warning
-    When battery reaches critical levels, save your session and charge RADR to avoid unexpected shutdown.
+## Low Battery
+
+| When | What the remote does |
+|------|----------------------|
+| The charge falls below 20% | Beeps and vibrates twice, turns the screen on and shows the percentage |
+| The charge falls below 10% | The same with three beeps |
+| The battery gives less than 3.3 V for half a minute | Stops the device, shows "Time to Charge" and goes to sleep |
+
+It says each of the first two once, and again only after the battery has been charged by a few percent or the remote has restarted. While the battery charges it says neither; a remote that is unplugged with a low battery says it then.
+
+The last one is there because an empty remote switches off from one moment to the next. An OSSM stops when it loses the remote, but a toy goes on, so the remote stops it while it still can. When the device does not say that it has stopped, the page says so in red and the remote tries again every five seconds. It waits for a running update and for a connection that is being made, and it never goes to sleep for this while its battery charges. A computer on the USB port does not keep it awake otherwise, because the remote cannot see one. A flasher still reaches it: the reset that it sends over the USB port starts a sleeping remote again.
+
+The limits are in `software/firmware/src/services/batteryWatch.h`, with their tests in `test_battery_watch`.
 
 ## Charging
 
@@ -51,18 +64,16 @@ RADR charges via the USB-C port located at the top of the device, next to the po
 
 ### Charging Indicator
 
-A hardware LED indicates charging status:
+A blue LED on the board shows it, whether RADR is on or off:
 
 | LED State | Meaning |
 |-----------|---------|
 | LED On | Charging in progress |
 | LED Off | Fully charged or not connected |
 
-!!! note
-    The charging LED is separate from RADR's software-controlled RGB LEDs. It's controlled directly by the charging circuit.
+It is separate from RADR's software-controlled RGB LEDs: the charging circuit switches it.
 
-!!! note
-    RADR relies on the hardware charging LED rather than software-based charging detection. This provides more accurate and reliable charging status indication.
+While RADR is on, its battery icon shows the same. Plugging the cable in or pulling it out turns the screen on, so the icon is there to see. The charger's signal (`CHRG` of the TP4054, low while it charges) also goes to GPIO17 of the processor on board v0.4, and the firmware reads it there with a pull-up (`isCharging` in `software/firmware/src/services/battery.cpp`). A board without that connection never shows the charging icon. Apps read the same state over Bluetooth as `power.charging`.
 
 ### Charging Tips
 
@@ -109,17 +120,44 @@ RADR has several power states:
 Deep sleep provides significant power savings when you're not using RADR but want quick access later.
 
 !!! info
-    Technically, RADR uses "light sleep" mode internally rather than true deep sleep. This provides more reliable button wake-up while still achieving very low power consumption. The user experience is the same—the device appears off until a button is pressed.
+    Technically, RADR uses the chip's "light sleep" rather than its deep sleep: the buttons under the screen are on pins that cannot wake it from a deep sleep. The user experience is the same: the device appears off until a button is pressed.
+
+The sleep begins with a restart, and RADR sleeps before it starts anything else (`software/firmware/src/services/sleepStart.cpp`). That way nothing runs on behind the dark screen:
+
+| Part | In the sleep |
+|------|--------------|
+| Bluetooth and Wi-Fi | Off, never started |
+| Display controller | Asleep, as after every reset |
+| Motion sensor | Both halves switched off |
+| Backlight, buzzer, vibration motor | Off |
+| Power LED, RGB LEDs (dark), voltage regulators, fuel gauge | Still supplied: the board cannot switch them off |
 
 ### Entering Sleep Mode
 
-1. From the main menu, select **Sleep**
+1. From the main menu, select **Sleep**. An empty battery does the same by itself (see [Low Battery](#low-battery)).
 2. RADR performs the shutdown sequence:
    - Disconnects any connected devices
    - Plays the shutdown buzzer sound
    - Turns off the display backlight
    - Clears all LEDs
-   - Enters deep sleep
+   - Restarts into the sleep
+
+### Sleeping by Itself
+
+A remote that nobody uses goes to sleep in the same way, but without the sound:
+
+| When | After |
+|------|-------|
+| No device is connected | 10 minutes without a touch, when the screen turns off |
+| A device is connected and stands still | 30 minutes without a touch |
+
+It stays awake while it plays, while an app is connected to it and while its Wi-Fi setup is open. It also stays awake on a page that says that a device may still move.
+
+It sleeps on a USB cable as well, because it cannot see whether a computer is at the other end. Its serial port is silent then. The reset that a flasher sends over the USB port starts it again, and so does a press of a button under the screen.
+
+An OSSM can be moved by its own knob or by another app, so the remote asks it before it sleeps. When the OSSM moves, does not answer or has firmware without these answers, the remote stays awake and asks again a minute later. While the OSSM homes, or plays a mode that somebody picked there, the remote stays awake without asking: its buttons wait for an answer, and somebody may want to press Stop.
+
+The times are in `software/firmware/src/services/sleepWatch.h`, with their tests in `test_sleep_watch`.
 
 ### Wake Sources
 
@@ -174,7 +212,7 @@ Press any of these buttons to wake RADR. The device performs a full restart.
 |-----------|-------|
 | Operating Voltage | 3.3V (regulated) |
 | Charging Voltage | 5V USB |
-| Deep Sleep Current | < 100μA |
+| Sleep Current | Not measured yet. The parts that stay supplied take a few mA |
 | Active Current | Varies by activity |
 
 ## Troubleshooting

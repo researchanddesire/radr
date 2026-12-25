@@ -162,6 +162,14 @@ void OssmRadBle::onStatus(const char *json, size_t length, bool held) {
     xSemaphoreGive(stateMutex);
 }
 
+bool OssmRadBle::mayMove() {
+    xSemaphoreTake(stateMutex, portMAX_DELAY);
+    const std::string state = shown;
+    const std::string mode = wanted;
+    xSemaphoreGive(stateMutex);
+    return ossm_stop::mayMoveIn(state, mode);
+}
+
 WaitReason OssmRadBle::waitReason() {
     if (!isAvailable()) return WaitReason::None;
     // First: what the follower saw last is in `shown` by the time it ends.

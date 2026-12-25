@@ -17,7 +17,7 @@ object per line with `k` (kind) and `t` (FreeRTOS tick, ms):
 
   f  screen frame  {b: base64 of a PNG, 320x240}             on change, at most 10 Hz
   r  free RAM      {free, low: internal 8-bit heaps; ps, pslow: PSRAM}   4 Hz
-  i  input         {what: "button"|"encoder"|"battery", name, v}
+  i  input         {what: "button"|"encoder"|"battery"|"untouched", name, v}
   e  event         {msg, ...}     milestones, scenario labels, world events
   c  chapter       {name}         a named point for the viewer's chapter bar
   h  health tick   {}             the firmware printed a RADR_HEALTH heartbeat
@@ -31,6 +31,7 @@ import zlib
 
 import gdb
 
+import release
 from scenario import MENU_PAGES, OLD_MENUS, OLD_MILESTONES
 from stubs import EarlyReturn, find_calls, find_returns
 
@@ -49,8 +50,9 @@ ENCODERS = {"left": "leftEncoder", "right": "rightEncoder"}
 MAX17048_ADDR = 0x36
 BACKLIGHT_CHANNEL = 7
 REPLACED = {"ledcWriteChannel"}
-# Functions that read a button pin themselves instead of through OneButton.
-PIN_READERS = ("drawMenuTask", "drawControllerTask")
+CHARGER_PIN = 17              # low while the battery charges
+# Functions that read a pin themselves; the buttons go through OneButton otherwise.
+PIN_READERS = ("drawMenuTask", "drawControllerTask", "isCharging", "updateBatteryStatus")
 PIN_BUTTON = {pin: name for name, (_, pin) in BUTTONS.items()}
 
 
@@ -175,12 +177,13 @@ class Max17048:
 
     def __init__(self):
         self.percent = 80.0
+        self.set_volts = None      # None: the voltage that goes with the percentage
         self.pointer = 0
         self.regs = {0x06: 0x0000, 0x08: 0x0012, 0x0A: 0x971C, 0x0C: 0x971C, 0x14: 0x00FF, 0x18: 0x8030,
                      0x1A: 0x0100}
 
     def volts(self):
-        return 3.3 + 0.9 * self.percent / 100.0
+        return self.set_volts or 3.3 + 0.9 * self.percent / 100.0
 
     def read16(self, r):
         if r == 0x02:
@@ -242,6 +245,10 @@ class World:
             except gdb.error:
                 pass
         self.enc_total = {name: 0 for name in ENCODERS}
+        try:
+            self.touch_addr = addr_of("lastInteraction")
+        except gdb.error:
+            self.touch_addr = None
         self.menus = {}
         try:
             self.page_addr = addr_of("activePage")
@@ -253,6 +260,7 @@ class World:
                 except gdb.error:
                     pass
         self.gauge = Max17048()
+        self.charging = False
         self.flash_path = None
         self.flash_data = []
         self.flash_reads = 0
@@ -335,7 +343,7 @@ class World:
         flash image QEMU works on (it holds what the firmware has written)."""
         buf, addr, length = reg("a3"), reg("a4"), reg("a5")
         if not any(lo <= addr and addr + length <= hi for lo, hi in self.flash_data):
-            return None                       # not a data partition: left to QEMU
+            return None                       # the running firmware: left to QEMU
         with open(self.flash_path, "rb") as f:
             f.seek(addr)
             data = f.read(length)
@@ -348,7 +356,9 @@ class World:
         return 0
 
     def pin_level(self, pin):
-        """digitalRead() of a button pin: low while pressed, high otherwise."""
+        """digitalRead(): a button is low while pressed, the charger's pin while it charges."""
+        if pin & 0xFF == CHARGER_PIN:
+            return 0 if self.charging else 1
         name = PIN_BUTTON.get(pin & 0xFF)
         return 0 if name and self.buttons[name] else 1
 
@@ -366,9 +376,18 @@ class World:
         self.enc_total[name] += int(detents)
         self.emit("i", self.tick(), what="encoder", name=name, v=self.enc_total[name])
 
-    def set_battery(self, percent):
+    def set_battery(self, percent, volts=None, charging=False):
         self.gauge.percent = float(percent)
+        self.gauge.set_volts = volts
+        self.charging = charging
         self.emit("i", self.tick(), what="battery", name="percent", v=round(self.gauge.percent, 1))
+
+    def leave_untouched(self, seconds):
+        """Sets back the firmware's note of the last touch: long waits without playing them."""
+        if self.touch_addr is None:
+            return
+        self.wr(self.touch_addr, struct.pack("<I", (self.tick() - round(seconds * 1000)) & 0xFFFFFFFF))
+        self.emit("i", self.tick(), what="untouched", name="seconds", v=seconds)
 
     def menu_option(self):
         try:
@@ -420,6 +439,7 @@ class World:
     def on_restart(self):
         self.restarts += 1
         self.event("the firmware called esp_restart")
+        self.script.restarted()
         self.end("firmware restarted")
         return None
 
@@ -524,6 +544,15 @@ class World:
             self._touched()
         return True
 
+    def on_picture_sent(self):
+        """The display's task has sent all of a picture. WiFiManager holds the
+        button task, and on_tick() with it, for a second or more: a page that
+        opens meanwhile is recorded here."""
+        now = self.tick()
+        if now - self.last_now >= FRAME_MIN_MS:
+            self.flush_frame(now, force=True)
+        return None
+
     def flush_frame(self, now, force=False):
         if not self.fb_dirty:
             return
@@ -584,20 +613,14 @@ class World:
 W = None
 
 
-def data_partitions(flash, table=0x8000):
-    """[(start, end)] of the data partitions (NVS, OTA data, file system,
-    core dump) named in the image's partition table."""
-    spans = []
+def corrected_partitions(flash):
+    """[(start, end)] of the partitions whose reads are answered from the flash image: those that
+    hold data (NVS, OTA data, file system, core dump) and the second application slot, which an
+    update reads back after writing it. The running slot is not one of them (README, "Known limits")."""
     with open(flash, "rb") as f:
-        f.seek(table)
-        raw = f.read(0xC00)
-    for i in range(0, len(raw) - 31, 32):
-        magic, kind, _sub, offset, size = struct.unpack_from("<HBBII", raw, i)
-        if magic != 0x50AA:
-            break
-        if kind == 1:
-            spans.append((offset, offset + size))
-    return spans
+        image = f.read(release.TABLE + 0xC00)
+    return [(offset, offset + size) for kind, sub, offset, size in release.partitions(image)
+            if kind == release.DATA or sub == release.OTA_1]
 
 
 def _addr(spec):
@@ -646,6 +669,11 @@ def install(out_dir, script, end_tick, stub_specs, wall_s=0, log=print, flash=No
     optional("Adafruit_SPITFT::SPI_WRITE16", W.on_write16)
     optional("Adafruit_SPITFT::drawPixel", W.on_pixel)       # text is drawn a pixel at a time:
     optional("Adafruit_SPITFT::writePixel", W.on_pixel)      # one stop per pixel instead of two
+    try:
+        for addr in find_returns("FrameDisplay::sendChanges")[1]:
+            Hook(addr, W.on_picture_sent, name="picture sent")
+    except (gdb.error, gdb.GdbError) as e:
+        log(f"hook not placed: FrameDisplay::sendChanges ({e})")
     optional("ledcWriteChannel", W.on_ledc_channel)
     # I2C
     optional("i2cWrite", W.on_i2c_write)
@@ -655,9 +683,9 @@ def install(out_dir, script, end_tick, stub_specs, wall_s=0, log=print, flash=No
     # flash reads (QEMU returns them two bytes late in the firmware's QIO mode)
     if flash:
         W.flash_path = flash
-        W.flash_data = data_partitions(flash)
+        W.flash_data = corrected_partitions(flash)
         optional("esp_flash_read", W.on_flash_read)
-    # buttons read with digitalRead() directly (the shoulder buttons)
+    # pins read with digitalRead() directly (the shoulder buttons, the charger)
     try:
         target = _addr("__digitalRead")
         for spec in PIN_READERS:

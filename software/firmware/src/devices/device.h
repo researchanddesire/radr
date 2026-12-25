@@ -178,6 +178,11 @@ class Device : public NimBLEClientCallbacks {
     // shows, where no button stops it.
     static bool currentHomes();
 
+    // For the task that decides when the remote sleeps by itself: whether a
+    // device is connected, and whether the remote plays with it.
+    static bool isCurrentConnected();
+    static bool isCurrentInUse();
+
     // How long a call of another task can take at most: one that waits for an
     // answer fails when the link is gone, which takes the supervision timeout.
     uint32_t longestCallMs() const { return supervisionTimeout() * 10 + 500; }
@@ -223,6 +228,9 @@ class Device : public NimBLEClientCallbacks {
     // machine settings and the Bluetooth prompt ask for, which have no button
     // to pause it.
     virtual bool isStill() const { return isPaused; }
+    // As isStill(), but a device that something else can move as well is asked.
+    // That takes up to a second, in which no button is looked at.
+    virtual bool isAtRest() { return isStill(); }
     // It looks for its end stops, whatever the knobs say. A pause does not
     // hold it: only a stop does.
     virtual bool isHoming() const { return false; }

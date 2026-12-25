@@ -71,7 +71,7 @@ flowchart TD
 | `update.wifi` | `update` | Wi-Fi connection established |
 | `update` | `update.filesystem` | `hasFilesystemUpdate` guard returns true |
 | `update` | `update.software` | `hasSoftwareUpdate` guard returns true (no filesystem update) |
-| `update` | `update.uptodate` | No updates available |
+| `update` | `update.uptodate` | Nothing to install. The page says "Up to Date" for the reason `already-current`, and "No Update" for any other |
 | `update` | `restart` | Left button (Cancel) |
 | `update`, `update.filesystem`, `update.software` | `update.failed` | The step stopped for a reason (`UpdateFailure` in `src/pages/TextPages.h`) |
 | `update.filesystem` | `update.software` | Filesystem update complete + software update available |
@@ -135,13 +135,17 @@ Refusing firmware update release=<id> version=<version>: <reason>
 
 ## Installing
 
-`installSignedArtifact` installs both images. It works with the size and hash that the signature vouches for, not with the ones in the answer. It writes the image while it downloads and works out its SHA-256 at the same time. An image that is too long, too short or has another hash does not count as installed.
+`installSignedArtifact` installs both images. It works with the size and hash that the signature vouches for, not with the ones in the answer. It works out the SHA-256 while the image arrives. An image that is too long, too short or has another hash does not count as installed.
+
+A download that breaks off goes on where it stopped. RADR tries again after 1, 2, 4, 8 and 16 seconds and asks the server for the rest. After six tries in a row that bring nothing new it gives up (`ImageInstall.h`).
 
 ### Filesystem
 
 `updateFilesystemTask()` unmounts LittleFS, installs the image and mounts it again. When that fails, the application is not installed either.
 
-There is one filesystem partition and no second copy of it. An install that breaks off can therefore leave the files unreadable. RADR then still finds an OSSM, which is built into the firmware, but no toys. **Update Remote** offers the release again and repairs it.
+Files that RADR has already are not loaded again: it compares their partition with the signed hash first (`hasDeviceFiles`). `pack_device_files.py` makes that possible. It packs the same files into the same image on every build.
+
+The image waits in PSRAM until all of it is there and has the signed hash, and only then goes into the flash. A download that fails leaves the files as they were. There is one filesystem partition and no second copy of it, so a power cut during the seconds of writing can still leave the files unreadable. RADR then still finds an OSSM, which is built into the firmware, but no toys. **Update Remote** offers the release again and repairs it.
 
 | File | Purpose |
 |------|---------|
@@ -152,7 +156,7 @@ RADR reads the registry when it starts (`initRegistry()` in `src/devices/registr
 
 ### Application
 
-There are two application slots. `updateSoftwareTask()` installs into the one that is not running, and restarts. The running firmware stays selected until the new image is complete and has the signed hash.
+There are two application slots. `updateSoftwareTask()` installs into the one that is not running, writes there while the image arrives, and restarts. The running firmware stays selected until the new image is complete and has the signed hash.
 
 ### When the New Firmware Does Not Start
 
@@ -165,12 +169,12 @@ The new application starts on trial. `setup()` calls `confirmRunningFirmware()` 
 | `UpdateFailure` | When |
 |-----------------|------|
 | `NoWifi` | Wi-Fi was gone when RADR wanted to ask |
-| `NoServer` | The dashboard did not answer, or its answer could not be used |
-| `BadPlan` | The first check above failed |
+| `NoServer` | The dashboard did not answer |
+| `BadPlan` | The dashboard answered with an error or with something that RADR cannot use, or the first check above failed |
 | `NotVerified` | The offer was refused |
 | `NoMemory` | Too little free memory after Bluetooth was switched off, or a task could not start |
-| `ConnectionLost` | Wi-Fi was gone before an install began |
-| `NotInstalled` | A download broke off, or the image was not the signed one |
+| `LibraryNotInstalled` | Writing the filesystem failed. Toys may be missing until an update succeeds, and the page says so |
+| `NotInstalled` | A download broke off for good, or the image was not the signed one. RADR keeps the firmware and the device files it has |
 
 RADR runs the firmware it had before in every one of these cases. The device files can be newer than that firmware: when the filesystem was installed and the application then failed, the new files stay.
 
@@ -187,14 +191,15 @@ Asking the RADR over Bluetooth to run its network update (`ota.start` with `tran
 | `src/tasks/update.cpp` | The report, the check and the two install tasks |
 | `lib/FirmwareUpdateProtocol/src/FirmwareUpdateProtocol.h` | The report and the answer, the trusted hosts, and what a signature has to cover |
 | `lib/FirmwareUpdateProtocol/src/FirmwareProvenance.h` | The release keys and the verification of the token |
-| `lib/FirmwareUpdateProtocol/src/FirmwareUpdateRuntime.h` | The request to the dashboard, the download and the install |
+| `lib/FirmwareUpdateProtocol/src/ImageInstall.h` | A download that may break off, and when it reaches the flash |
+| `lib/FirmwareUpdateProtocol/src/FirmwareUpdateRuntime.h` | The request to the dashboard, the connection, the hash and the flash |
 | `src/state/machine.h`, `src/state/guards.hpp` | The update states and their guards |
 | `src/pages/pageTexts.cpp` | What the update pages say |
 | `src/services/directOtaPolicy.h` | Which builds offer Bluetooth (direct OTA) image transfers |
 | `src/devices/registry.cpp` | Loads the registry from LittleFS |
 | `partition.csv` in `config/` | The two OTA slots and the LittleFS partition |
 
-The native test `test_firmware_update_protocol` covers the answer, the hosts, what a signature has to cover and the texts of a refusal. `test/security_firmware_provenance` covers the verification of the token.
+The native test `test_firmware_update_protocol` covers the answer, the hosts, what a signature has to cover, the texts of a refusal and downloads that break off. `test/security_firmware_provenance` covers the verification of the token.
 
 ## Development Notes
 

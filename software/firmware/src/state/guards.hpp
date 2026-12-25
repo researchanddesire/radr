@@ -9,6 +9,7 @@
 #include "services/bleControl.h"
 #include "services/blePairing.h"
 #include "services/encoder.h"
+#include "tasks/factoryReset.h"
 #include "tasks/update.h"
 
 // template <typename Event>
@@ -36,6 +37,15 @@ const auto hasSoftwareUpdate =
 template <typename Event = done>
 const auto updateFailed = [](const Event &event) {
     return updateFailure != UpdateFailure::None;
+};
+
+// Settings > Factory Reset (tasks/factoryReset.h).
+const auto isResetArmed = []() -> bool { return factoryResetArmed(); };
+const auto isResetDone = []() -> bool {
+    return factoryResetResult() == factory_reset::Result::Erased;
+};
+const auto hasResetFailed = []() -> bool {
+    return factoryResetResult() == factory_reset::Result::Failed;
 };
 
 // The right button was pressed on the remote itself (see events.hpp).
@@ -80,6 +90,16 @@ const auto isHoming = []() -> bool {
 
 // The last stop ended with nothing moving (devices/stopResult.h).
 const auto hasStopped = []() -> bool { return standsStill(lastStop.result); };
+
+// It is still there to be told once more.
+const auto mayStillMove = []() -> bool {
+    return !hasStopped() && device != nullptr && device->isConnected;
+};
+
+// Nothing that the remote is connected to moves, so it may go to sleep.
+const auto mayRest = []() -> bool {
+    return device == nullptr || !device->isConnected || device->isAtRest();
+};
 
 // On from the page after a stop. An OSSM that is not homed homes before it
 // plays again: only the person at the remote goes on with that one.

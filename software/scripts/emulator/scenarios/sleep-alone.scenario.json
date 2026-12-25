@@ -1,0 +1,22 @@
+{
+  "schema": "rad-scenario/1",
+  "id": "sleep-alone",
+  "name": "Nobody uses the remote",
+  "description": "On the main menu nobody touches the remote any more. Ten minutes are not played: after ten seconds the note of the last touch is set back by nine and a half minutes. The screen dims, and half a minute later the remote goes to sleep by itself, without a sound. The run ends with the sleep.",
+  "limits": {"firmware_ms": 80000, "wall_s": 1500},
+  "milestones": [
+    {"symbol": "sleepAfterRestart", "label": "sleep"}
+  ],
+  "expect": {"milestones": ["bluetooth start", "device search", "scan complete", "device list", "main menu", "sleep"], "ram_free_min_at_least": 124000, "ram_largest_min_at_least": 83000},
+  "steps": [
+    {"after": "device list", "chapter": "Device list", "timeout_ms": 15000, "do": [
+      {"at": 1500, "press": "left", "label": "left button: Menu", "retry_until": "main menu"}
+    ]},
+    {"after": "main menu", "chapter": "Nobody touches the remote", "timeout_ms": 55000, "do": [
+      {"at": 10000, "untouched": 570, "label": "nine and a half minutes later"}
+    ]},
+    {"after": "sleep", "chapter": "Asleep", "do": [
+      {"at": 0, "end": true}
+    ]}
+  ]
+}

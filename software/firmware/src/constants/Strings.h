@@ -89,6 +89,7 @@ static const char BLE_PAIRING_NAME[] PROGMEM = "Bluetooth Pairing";
 static const char BLE_FORGET_NAME[] PROGMEM = "Forget Bluetooth";
 static const char UPDATE_NAME[] PROGMEM = "Update Remote";
 static const char RESTART_NAME[] PROGMEM = "Restart Remote";
+static const char FACTORY_RESET_NAME[] PROGMEM = "Factory Reset";
 
 static const char WIFI_SETTINGS_TITLE[] PROGMEM = "Wi-Fi Settings";
 // Followed by the setup network's password, which changes every time
