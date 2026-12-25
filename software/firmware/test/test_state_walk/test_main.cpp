@@ -121,8 +121,8 @@ static bool followsJob(const std::string &state) {
 }
 
 // What the firmware does between two events: it sends those that an action put
-// off, it closes the setup network of a page that was left, and the knob's task
-// ends on a page that is not the device's.
+// off, it ends the login and closes the setup network of a page that was left,
+// and the knob's task ends on a page that is not the device's.
 static void settle() {
     while (!remote.later.empty()) {
         const Remote::Later next = remote.later.front();
@@ -135,6 +135,7 @@ static void settle() {
             send(connected_error_event{});
         }
     }
+    if (setupPortalCloseRequested) remote.joining = false;
     if (setupPortalCloseRequested && !stopMayBeNeeded(table())) {
         closeSetupPortal();
     }
@@ -196,6 +197,8 @@ static std::string rowName(MenuItemE row) {
             return UPDATE_NAME;
         case RESTART:
             return RESTART_NAME;
+        case FACTORY_RESET:
+            return FACTORY_RESET_NAME;
         case OSSM_SETTING_FIELD:
             return "a setting";
         case OSSM_SETTINGS_INFO:
@@ -505,15 +508,26 @@ static void addRemote(Steps &steps) {
                          [] { fireStateMachineOssmUpdateSilentEvent(); }});
     }
     if (remote.portal && !remote.closesPortal) {
-        // WiFiManager closes the setup network before either is sent.
-        steps.push_back({"the remote gets Wi-Fi", [] {
-                             remote.portal = false;
-                             remote.online = true;
-                             send(wifi_connected{});
+        steps.push_back({"a phone saves a network", [] {
+                             remote.joining = true;
+                             send(wifi_join_started{});
                          }});
+        // WiFiManager closes the setup network before this is sent.
         steps.push_back({"the setup network closes", [] {
-                             remote.portal = false;
+                             remote.portal = remote.joining = false;
                              send(wifi_portal_closed{});
+                         }});
+    }
+    if (remote.portal && !remote.closesPortal && remote.joining) {
+        steps.push_back({"the remote cannot join the network", [] {
+                             remote.joining = false;
+                             send(wifi_join_failed{});
+                         }});
+        steps.push_back({"the remote joins the network", [] {
+                             remote.joining = false;
+                             remote.online = true;
+                             stopSetupPortal();
+                             send(wifi_connected{});
                          }});
     }
     if (remote.saving) {
@@ -530,16 +544,19 @@ static void addRemote(Steps &steps) {
     }
 }
 
-// The walk ends where the remote restarts, sleeps or updates itself: Bluetooth
-// is off from there on.
+// The walk ends where the remote restarts, sleeps, updates or erases itself:
+// Bluetooth is off from there on.
 static bool endsAt(const std::string &state) {
-    return state == "update" || state == "deep_sleep" ||
+    return state == "update" || state == "factory_reset.erasing" ||
+           state == "deep_sleep" ||
            state == sml::back::terminate_state().c_str();
 }
 
 static Steps stepsFrom(const std::string &state) {
     Steps steps;
-    if (state == "update") addSettingsRead(steps, state);
+    if (state == "update" || state == "factory_reset.erasing") {
+        addSettingsRead(steps, state);
+    }
     if (state != "deep_sleep") {
         steps.push_back({"the battery is empty",
                          [] { send(battery_empty_event{}); },
@@ -974,9 +991,12 @@ static std::set<std::string> namesOf(sml::aux::type_list<States...>) {
 // that leads to it.
 void test_the_walk_reaches_every_page() {
     std::set<std::string> seen = {"", "init", "stop_homing",
-                                  // After "update", where the walk ends.
+                                  // After "update" and
+                                  // "factory_reset.erasing", where the walk
+                                  // ends.
                                   "update.filesystem", "update.software",
                                   "update.uptodate", "update.failed",
+                                  "factory_reset.done", "factory_reset.failed",
                                   "restart"};
     for (const Visited &place : visited) seen.insert(place.state);
     std::string missing;

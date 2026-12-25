@@ -8,6 +8,7 @@
 #include "services/bleControl.h"
 #include "services/blePairing.h"
 #include "services/encoder.h"
+#include "tasks/factoryReset.h"
 #include "tasks/update.h"
 
 // template <typename Event>
@@ -35,6 +36,15 @@ const auto hasSoftwareUpdate =
 template <typename Event = done>
 const auto updateFailed = [](const Event &event) {
     return updateFailure != UpdateFailure::None;
+};
+
+// Settings > Factory Reset (tasks/factoryReset.h).
+const auto isResetArmed = []() -> bool { return factoryResetArmed(); };
+const auto isResetDone = []() -> bool {
+    return factoryResetResult() == factory_reset::Result::Erased;
+};
+const auto hasResetFailed = []() -> bool {
+    return factoryResetResult() == factory_reset::Result::Failed;
 };
 
 // The right button was pressed on the remote itself (see events.hpp).

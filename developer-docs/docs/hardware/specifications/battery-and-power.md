@@ -27,7 +27,7 @@ The remote reads both every five seconds, whatever the screen shows. It does not
 
 ## Battery Indicator
 
-The battery icon in the status bar at the top of the screen has five pictures:
+The battery icon in the status bar at the top of the screen has six pictures:
 
 | Icon | Meaning |
 |-------|-------------------|
@@ -36,6 +36,7 @@ The battery icon in the status bar at the top of the screen has five pictures:
 | Low, white | 20–39% |
 | Red, with the percentage beside it | Below 20%. The number stands in the place of the Wi-Fi icon |
 | Empty outline, white | The fuel gauge does not answer, so the charge is not known |
+| Green, with a bolt in it | The battery charges. Below 20% the percentage stands beside it |
 
 ## Low Battery
 
@@ -45,9 +46,9 @@ The battery icon in the status bar at the top of the screen has five pictures:
 | The charge falls below 10% | The same with three beeps |
 | The battery gives less than 3.3 V for half a minute | Stops the device, shows "Time to Charge" and goes to sleep |
 
-It says each of the first two once, and again only after the battery has been charged by a few percent or the remote has restarted.
+It says each of the first two once, and again only after the battery has been charged by a few percent or the remote has restarted. While the battery charges it says neither; a remote that is unplugged with a low battery says it then.
 
-The last one is there because an empty remote switches off from one moment to the next. An OSSM stops when it loses the remote, but a toy goes on, so the remote stops it while it still can. When the device does not say that it has stopped, the page says so in red and the remote tries again every five seconds. It waits for a running update and for a connection that is being made. A computer on the USB port does not keep the remote awake, because the remote cannot see one. A flasher still reaches it: the reset that it sends over the USB port starts a sleeping remote again.
+The last one is there because an empty remote switches off from one moment to the next. An OSSM stops when it loses the remote, but a toy goes on, so the remote stops it while it still can. When the device does not say that it has stopped, the page says so in red and the remote tries again every five seconds. It waits for a running update and for a connection that is being made, and it never goes to sleep for this while its battery charges. A computer on the USB port does not keep it awake otherwise, because the remote cannot see one. A flasher still reaches it: the reset that it sends over the USB port starts a sleeping remote again.
 
 The limits are in `software/firmware/src/services/batteryWatch.h`, with their tests in `test_battery_watch`.
 
@@ -63,18 +64,16 @@ RADR charges via the USB-C port located at the top of the device, next to the po
 
 ### Charging Indicator
 
-A hardware LED indicates charging status:
+A blue LED on the board shows it, whether RADR is on or off:
 
 | LED State | Meaning |
 |-----------|---------|
 | LED On | Charging in progress |
 | LED Off | Fully charged or not connected |
 
-!!! note
-    The charging LED is separate from RADR's software-controlled RGB LEDs. It's controlled directly by the charging circuit.
+It is separate from RADR's software-controlled RGB LEDs: the charging circuit switches it.
 
-!!! note
-    RADR relies on the hardware charging LED rather than software-based charging detection. This provides more accurate and reliable charging status indication.
+While RADR is on, its battery icon shows the same. Plugging the cable in or pulling it out turns the screen on, so the icon is there to see. The charger's signal (`CHRG` of the TP4054, low while it charges) also goes to GPIO17 of the processor on board v0.4, and the firmware reads it there with a pull-up (`isCharging` in `software/firmware/src/services/battery.cpp`). A board without that connection never shows the charging icon. Apps read the same state over Bluetooth as `power.charging`.
 
 ### Charging Tips
 

@@ -1,7 +1,13 @@
 #pragma once
 // The parts of Arduino's String the update library uses, over std::string.
+#include <cstdint>
 #include <string>
 #include <utility>
+
+// Nothing is logged or waited for on the host.
+template <typename... Values>
+void ESP_LOGW(const char *, const char *, Values...) {}
+inline void delay(std::uint32_t) {}
 
 class String {
     std::string value;
@@ -31,5 +37,11 @@ public:
     }
     friend String operator+(const char *left, const String &right) {
         return String(std::string(left) + right.value);
+    }
+    friend String operator+(const String &left, const char *right) {
+        return String(left.value + right);
+    }
+    friend String operator+(const String &left, const String &right) {
+        return String(left.value + right.value);
     }
 };

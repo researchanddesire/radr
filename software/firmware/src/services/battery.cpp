@@ -4,6 +4,7 @@
 
 #include "CircularBuffer.hpp"
 #include "esp_log.h"
+#include "pins.h"
 #include "sensorBus.h"
 
 static const char *TAG = "Battery";
@@ -27,6 +28,8 @@ uint8_t getBatteryPercent() { return batteryPercent; }
 float getBatteryVoltage() { return batteryVoltage; }
 
 bool initBattery() {
+    // The charger (TP4054) pulls the pin down or lets go of it.
+    pinMode(pins::CHARGING, INPUT_PULLUP);
     const std::lock_guard<std::mutex> bus(sensorBus());
     if (!batteryService.begin()) {
         ESP_LOGE(TAG, "Failed to initialize MAX17048 battery service!");
@@ -35,9 +38,9 @@ bool initBattery() {
     return true;
 }
 
-// The voltage alone does not tell: a full battery that charges looks like one
-// that rests. The hardware has a light for it.
-bool isCharging() { return false; }
+// The blue light on the board hangs on the same signal. A battery that is full
+// does not charge any more, whether or not the cable is in.
+bool isCharging() { return digitalRead(pins::CHARGING) == LOW; }
 
 BatteryNotice updateBatteryStatus() {
     BatteryReading reading;
@@ -46,6 +49,7 @@ BatteryNotice updateBatteryStatus() {
         reading.percent = batteryService.cellPercent();
         reading.volts = batteryService.cellVoltage();
     }
+    reading.charging = isCharging();
     const BatteryNotice notice = watch.look(reading);
     batteryKnown = watch.known();
     batteryPercent = watch.percent();

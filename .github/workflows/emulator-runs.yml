@@ -34,7 +34,7 @@ on:
       scenarios:
         description: Scenario ids, separated by spaces
         type: string
-        default: boot-menu menu-walk device-scan back-during-redraw shoulder-tab-dial battery-low sleep-alone search-soak menu-soak
+        default: boot-menu menu-walk device-scan back-during-redraw shoulder-tab-dial battery-low sleep-alone wifi-setup search-soak menu-soak factory-reset
       tasks:
         description: Also record every allocation by its owning task (about a third more time)
         type: boolean
@@ -77,7 +77,7 @@ jobs:
       - name: Name the commit and the scenarios
         id: source
         env:
-          SCENARIOS: ${{ inputs.scenarios || 'boot-menu menu-walk device-scan back-during-redraw shoulder-tab-dial battery-low sleep-alone search-soak menu-soak' }}
+          SCENARIOS: ${{ inputs.scenarios || 'boot-menu menu-walk device-scan back-during-redraw shoulder-tab-dial battery-low sleep-alone wifi-setup search-soak menu-soak factory-reset' }}
         run: |
           echo "sha=$(git -C firmware-source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           python - <<'PY' >> "$GITHUB_OUTPUT"
@@ -102,7 +102,11 @@ jobs:
         with:
           path: ~/.cache/radr-emulator/tools
           key: emulator-tools-${{ runner.os }}-${{ hashFiles('software/scripts/emulator/setup.sh') }}
-      - run: python -m pip install platformio==6.2.0
+      - name: Install PlatformIO
+        # The same hash-pinned release as every other workflow.
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r .github/requirements/platformio.txt
       - name: Install QEMU and the Xtensa GDB
         run: bash software/scripts/emulator/setup.sh
       - name: Build the firmware, its filesystem image and the flash image

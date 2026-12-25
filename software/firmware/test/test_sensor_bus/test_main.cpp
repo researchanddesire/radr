@@ -9,6 +9,11 @@
 
 inline unsigned long millis() { return 1000; }
 
+// The charger's pin (battery.cpp).
+constexpr int LOW = 0, HIGH = 1, INPUT_PULLUP = 5;
+inline void pinMode(int, int) {}
+inline int digitalRead(int) { return HIGH; }
+
 // The two files that read a sensor, as the firmware has them, over a bus that
 // mixes up the answers of two readings at once (support/arduino).
 #include "services/battery.cpp"
