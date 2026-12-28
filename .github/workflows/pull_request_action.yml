@@ -1,178 +1,57 @@
 name: PlatformIO CI
 
 on:
-  pull_request:
-    branches:
-      - main
-      - staging
-  # By hand on a branch, before its pull request takes a turn on the Test Rig.
   workflow_dispatch:
 
-# Native tests, both release builds with their web installers, the publisher
-# tests and pio check, which pr-firmware.yml does not all run. Not a required
-# check.
+# The image that the Test Rig's session about pairing starts: this branch's
+# firmware with the commands that press its buttons over USB. The branch has no
+# pull request and is not merged.
 permissions:
   contents: read
 
+env:
+  FIRMWARE: 1006f6a0748fa30bf68a8a835daef11f290bcf1b
+
 jobs:
-  check_changes:
-    runs-on: ubuntu-latest
-    outputs:
-      changes_detected: ${{ steps.check_changes.outputs.changes_detected }}
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: firmware-source/software/firmware
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          ref: ${{ env.FIRMWARE }}
+          path: firmware-source
           persist-credentials: false
-
-      - name: Check for firmware or release workflow changes
-        id: check_changes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install PlatformIO Core
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r ../../.github/requirements/platformio.txt
+      - name: Build
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RELEASE_BUILD_SHA: ${{ env.FIRMWARE }}
+          PLATFORMIO_BUILD_FLAGS: -D VERSIONDEV -D RADR_BENCH_BUTTON_HOOK -D RADR_BLE_PAIRING_BENCH_HOOK
         run: |
-          # Started by hand there is no base to compare with: run everything.
-          if [[ -z "$BASE_SHA" ]] || git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq "^(software/firmware|\.github/scripts|\.github/workflows)/|^software/scripts/[^/]+\.sh$"; then
-            echo "Firmware-affecting changes detected"
-            echo "changes_detected=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No firmware-affecting changes detected, skipping build"
-            echo "changes_detected=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  build:
-    needs: check_changes
-    if: needs.check_changes.outputs.changes_detected == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: software/firmware
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/pip
-            ~/.platformio/.cache
-          key: ${{ runner.os }}-pio
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Install PlatformIO Core
-        # The same hash-pinned release as every other workflow.
-        run: >-
-          python -m pip install --require-hashes --only-binary :all:
-          -r ../../.github/requirements/platformio.txt
-
-      - name: Run native unit tests
-        run: pio test -e test_native
-
-      - name: Test signed update verification
-        run: |
-          python test/security_firmware_provenance/test_response.py
-          python ../../.github/scripts/test_firmware_provenance.py
-
-      - name: Build PlatformIO Project
-        # Two files at a time, as in pr-firmware.yml. Compiling one that hands
-        # events to the state machine takes 5 to 6 GB, and this machine has 16.
-        run: |
+          test "$(git rev-parse HEAD)" = "$FIRMWARE"
           pio run -e staging -j 2
-          pio run -e production -j 2
-
-      - name: Verify that no release takes the bench commands
+          python ../scripts/check_bench_build.py --bench --build-dir .pio/build/staging
+          grep -aFq "$FIRMWARE" .pio/build/staging/firmware.bin
+      - name: Collect
         run: |
-          python -m unittest discover -s ../scripts -p 'test_check_bench_build.py'
-          python ../scripts/check_bench_build.py --build-dir .pio/build/staging
-          python ../scripts/check_bench_build.py --build-dir .pio/build/production
-
-      - name: Build LittleFS filesystem image
-        run: |
-          pio run --target buildfs -e staging
-          pio run --target buildfs -e production
-
-      - name: Install pinned esptool runtime
-        run: python -m pip install "$HOME/.platformio/packages/tool-esptoolpy"
-
-      - name: Build merged web installers
-        run: |
-          for PIO_ENV in staging production; do
-            python ../../.github/scripts/build_web_installer.py \
-              --profile esp32s3-16mb \
-              --build-dir ".pio/build/$PIO_ENV" \
-              --filesystem ".pio/build/$PIO_ENV/littlefs.bin" \
-              --partition-table config/partition.csv \
-              --filesystem-partition spiffs \
-              --output ".pio/build/$PIO_ENV/web-installer.bin"
-          done
-
-      - name: Test immutable publisher
-        run: |
-          python ../../.github/scripts/test_build_web_installer.py
-          python ../../.github/scripts/test_publish_immutable_firmware.py
-          python ../../.github/scripts/test_release_workflow.py
-
-      - name: Upload firmware artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          mkdir -p "$RUNNER_TEMP/image"
+          cp .pio/build/staging/{firmware.bin,bootloader.bin,partitions.bin,firmware.elf} "$RUNNER_TEMP/image/"
+          cd "$RUNNER_TEMP/image"
+          echo "$FIRMWARE staging+bench" > commit.txt
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          stat -c '%s %n' -- *
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: firmware-bin
-          path: |
-            software/firmware/.pio/build/production/firmware.bin
-            software/firmware/.pio/build/production/partitions.bin
-            software/firmware/.pio/build/production/bootloader.bin
-            software/firmware/.pio/build/production/littlefs.bin
-            software/firmware/.pio/build/production/web-installer.bin
+          name: session-image
+          path: ${{ runner.temp }}/image/
           retention-days: 14
-
-  check:
-    needs: check_changes
-    if: needs.check_changes.outputs.changes_detected == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: software/firmware
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/pip
-            ~/.platformio/.cache
-          key: ${{ runner.os }}-pio
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Install PlatformIO Core
-        # The same hash-pinned release as every other workflow.
-        run: >-
-          python -m pip install --require-hashes --only-binary :all:
-          -r ../../.github/requirements/platformio.txt
-
-      - name: Check PlatformIO Project
-        run: |
-          pio pkg install -e production
-          pio check --skip-packages --fail-on-defect high -e production -f src
-
-  check_docs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Verify legacy documentation remains retired
-        run: |
-          if [[ -d Documentation ]]; then
-            echo "The retired in-repository documentation workspace was restored"
-            exit 1
-          fi
