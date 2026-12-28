@@ -6,6 +6,7 @@
 #include "batteryWarning.h"
 #include "display.h"
 #include "hardwareHealth.h"
+#include "screenHold.h"
 #include "esp_log.h"
 
 #ifdef SHORT_TIMEOUTS
@@ -31,10 +32,11 @@ enum class IdleState
 extern volatile unsigned long sleepDuration;
 extern volatile unsigned long lastInteraction;
 extern volatile IdleState idleState;
-// Set while a page shows something the person reads while looking elsewhere
-// (the Bluetooth pairing code): the screen does not dim or sleep until the
-// page lets go. The page that sets it clears it on every change and on exit.
-extern volatile bool screenKeptAwake;
+// Set while a page shows something the person reads while looking elsewhere (a
+// pairing code): the screen does not dim or sleep until the page lets go, or
+// five minutes are over. The page that sets it clears it on every change and on
+// exit.
+extern ScreenHold screenHold;
 
 inline void setNotIdle(String src)
 {
@@ -53,8 +55,13 @@ inline void setNotIdle(String src)
 
 inline void keepScreenAwake(bool keep)
 {
-    screenKeptAwake = keep;
-    if (keep) lastInteraction = millis();
+    if (!keep)
+    {
+        screenHold.end();
+        return;
+    }
+    lastInteraction = millis();
+    screenHold.start(lastInteraction);
 }
 
 inline void setupIdleMonitor() {
@@ -62,7 +69,7 @@ inline void setupIdleMonitor() {
     
     auto task = [](void *pvParameters) {
         while (true) {
-            if (screenKeptAwake) lastInteraction = millis();
+            if (screenHold.lasts(millis())) lastInteraction = millis();
             unsigned long elapsed = millis() - lastInteraction;
             
             // Only act on state TRANSITIONS, not every loop

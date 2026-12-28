@@ -447,11 +447,13 @@ struct ossm_remote_state {
             "ossm_pairing"_s + event<left_button_pressed> = "main_menu"_s,
             "ossm_pairing"_s + event<disconnected_event> / disconnect = "main_menu"_s,
 
+            "ossm_pairing_code"_s + on_entry<_> / lightOssmPairingCode,
             "ossm_pairing_code"_s + event<ossm_state_event>[ossmPairingDone<>] / drawPage(ossmPairedPage) = "ossm_pairing_success"_s,
             "ossm_pairing_code"_s + event<ossm_state_event>[ossmPairingFailed<>] / drawOssmPairingFailed = "ossm_pairing_failed"_s,
             "ossm_pairing_code"_s + event<ossm_page_left_event> = "main_menu"_s,
             "ossm_pairing_code"_s + event<left_button_pressed> = "main_menu"_s,
             "ossm_pairing_code"_s + event<disconnected_event> / disconnect = "main_menu"_s,
+            "ossm_pairing_code"_s + boost::sml::on_exit<_> / letScreenDim,
 
             "ossm_pairing_success"_s + event<left_button_pressed> = "main_menu"_s,
             "ossm_pairing_success"_s + event<disconnected_event> / disconnect = "main_menu"_s,

@@ -649,6 +649,7 @@ constexpr char kAwake[] = "the remote goes on until its battery is empty";
 constexpr char kRests[] =
     "the remote stays awake though nobody uses it, or sleeps too early";
 constexpr char kLoud[] = "the remote makes a sound though nobody uses it";
+constexpr char kBright[] = "the screen dims over a code, or stays bright without";
 
 static bool showsDevice() {
     return remote.screen == Screen::Controls ||
@@ -668,6 +669,13 @@ static bool saysStopped() {
         if (remote.screen == Screen::Text && remote.text == page) return true;
     }
     return false;
+}
+
+// A code that the person types somewhere else, in the dashboard or on a phone.
+static bool showsCode(const std::string &state) {
+    return state == "ossm_pairing_code" ||
+           (state == "ble_pairing" &&
+            remote.pairing == ble_pairing::Status::ShowingCode);
 }
 
 static void middle() { send(middle_button_pressed{}); }
@@ -721,6 +729,7 @@ static void checkSituation(int index) {
     checkHere(kNoDevice, !showsDevice() || device != nullptr, index);
     checkHere(kLostLink, !there || machine.linkUp, index);
     checkHere(kClosedList, !showsClosedList(), index);
+    checkHere(kBright, remote.staysBright == showsCode(state), index);
     checkHere(kDeaf, stopTurn.now() % 2 == 0, index);
     // Its page asks for another press of Stop.
     const bool failed = followsStop(state) && !standsStill(lastStop.result);
@@ -973,6 +982,7 @@ void test_the_remote_never_sleeps_while_something_moves() { holds(kSleeps); }
 void test_an_empty_remote_sleeps_from_every_page() { holds(kAwake); }
 void test_a_remote_that_nobody_uses_sleeps() { holds(kRests); }
 void test_a_remote_that_nobody_uses_makes_no_sound() { holds(kLoud); }
+void test_the_screen_stays_bright_over_a_code_only() { holds(kBright); }
 
 template <typename State>
 static std::string nameOf(State state) {
@@ -1033,5 +1043,6 @@ int main() {
     RUN_TEST(test_an_empty_remote_sleeps_from_every_page);
     RUN_TEST(test_a_remote_that_nobody_uses_sleeps);
     RUN_TEST(test_a_remote_that_nobody_uses_makes_no_sound);
+    RUN_TEST(test_the_screen_stays_bright_over_a_code_only);
     return UNITY_END();
 }

@@ -522,6 +522,13 @@ namespace actions {
     inline auto startOssmPairing = []() { startOssmPairingRequest(); };
 
     inline auto drawOssmPairingCode = []() { drawOssmPairingCodeFromState(); };
+    // The person looks at the dashboard and back while the code shows, so the
+    // screen stays bright. It may have dimmed before the code came.
+    inline auto lightOssmPairingCode = []() {
+        keepScreenAwake(true);
+        setNotIdle("ossm_pairing");
+    };
+    inline auto letScreenDim = []() { keepScreenAwake(false); };
 
     inline auto drawOssmPairingFailed = []() {
         drawOssmFailurePage(ossmPairingFailedPage);
