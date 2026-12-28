@@ -224,7 +224,6 @@ class VersionControlKeyTests(unittest.TestCase):
             ("hotfix-sync.yml", "sync"): [
                 ("contents", "write"),
                 ("pull-requests", "write"),
-                ("workflows", "write"),
             ],
         }
         for (workflow, name), permissions in expected.items():
