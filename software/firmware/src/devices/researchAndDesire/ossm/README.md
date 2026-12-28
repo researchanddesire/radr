@@ -72,6 +72,13 @@ neither: the remote then reads `hat` as `false` and `force` as `100`
 - `strokeEngine` - Stroke engine mode
 - `error` - Error state
 
+With everything in it the value is 509 bytes long: the most that one
+notification or one answer carries at the packet size the remote asks for at
+the end of `OSSM::onConnect`. The first read after connecting comes before
+that, in pieces of 22 bytes, and the OSSM can renew the value between two of
+them. A text that is cut short is refused (`parseOssmState`, tested with the
+longest one in `test/test_ossm_state_parser`).
+
 The OSSM renews this value at most four times a second, so right after a
 request it can still say what was before. That matters on the page that follows
 an update (`pages/ossmUpdate.cpp`): it reads the state once before it asks, and

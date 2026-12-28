@@ -353,6 +353,35 @@ static bool parses(const std::string &json, OssmStateInfo &info) {
     return parseOssmState(json.data(), json.size(), info);
 }
 
+// The longest state the OSSM writes: what its own state builder puts together
+// (src/ossm/state_json.hpp in the OSSM repository) with every number at its
+// longest and an error, a code and a version at once, and the keys that its
+// Bluetooth library adds at the end. One notification carries 509 bytes, so
+// neither lets it get longer.
+static const std::string kLongestState =
+    R"({"timestamp":4294967295,"state":"simplePenetration.preflight",)"
+    R"("speed":100,"stroke":100,"sensation":100,"depth":100,"buffer":100,)"
+    R"("pattern":6,"position":-1234.56,)"
+    R"("sessionId":"0f1e2d3c-0000-4000-8000-000000000000",)"
+    R"("firmwareProvenanceId":"0123456789012345678901234567890123456789012",)"
+    R"("error":"install-failed","pairingCode":"A3F9XC","isPaired":true,)"
+    R"("targetVersion":"10.20.30","hat":true,"force":100,)"
+    R"("v":1,"sequence":4294967295,"uptimeMs":4294967295,)"
+    R"("activeOperation":"","lease":{"active":true,"expiresInMs":30000}})";
+
+// The same with a code on the OSSM's screen, and with everything that its
+// drive reports beside it.
+static const std::string kLongestStateWithACode =
+    R"({"timestamp":4294967295,"state":"pairing.idle",)"
+    R"("speed":99,"stroke":98,"sensation":97,"depth":96,"buffer":100,)"
+    R"("pattern":6,"position":-123.45,)"
+    R"("sessionId":"0f1e2d3c-0000-4000-8000-000000000000",)"
+    R"("firmwareProvenanceId":"0123456789012345678901234567890123456789012",)"
+    R"("pairingCode":"A3F9XC","hat":true,"force":95,"stiffness":100,)"
+    R"("tempC":100,"guard":"lowSupply","alarm":21,)"
+    R"("v":1,"sequence":4294967295,"uptimeMs":4294967295,)"
+    R"("activeOperation":"","lease":{"active":true,"expiresInMs":30000}})";
+
 void test_oversized_state_is_rejected() {
     OssmStateInfo info;
     const std::string longest(64, 's');
@@ -590,6 +619,65 @@ void test_garbage_inside_a_long_read_is_rejected() {
     TEST_ASSERT_FALSE(parseOssmState(json.data(), json.size(), info));
 }
 
+void test_the_longest_state_of_the_ossm_is_read() {
+    TEST_ASSERT_EQUAL(509, kLongestState.size());
+    OssmStateInfo info;
+    TEST_ASSERT_TRUE(parses(kLongestState, info));
+    TEST_ASSERT_EQUAL_STRING("simplePenetration.preflight", info.state.c_str());
+    TEST_ASSERT_EQUAL_STRING("install-failed", info.error.c_str());
+    TEST_ASSERT_EQUAL_STRING("A3F9XC", info.pairingCode.c_str());
+    TEST_ASSERT_TRUE(info.isPaired);
+    TEST_ASSERT_EQUAL_STRING("10.20.30", info.targetVersion.c_str());
+    TEST_ASSERT_TRUE(info.hat);
+    TEST_ASSERT_EQUAL(100, info.force);
+}
+
+void test_a_code_is_read_beside_all_that_the_drive_reports() {
+    OssmStateInfo info;
+    TEST_ASSERT_TRUE(parses(kLongestStateWithACode, info));
+    TEST_ASSERT_EQUAL_STRING("pairing.idle", info.state.c_str());
+    TEST_ASSERT_EQUAL_STRING("A3F9XC", info.pairingCode.c_str());
+    TEST_ASSERT_FALSE(info.isPaired);
+    TEST_ASSERT_TRUE(info.error.empty());
+    TEST_ASSERT_TRUE(info.targetVersion.empty());
+
+    SettingPercents settings;
+    bool hat = false;
+    JsonDocument doc = document(kLongestStateWithACode.c_str());
+    TEST_ASSERT_TRUE(applyOssmStateSettings(doc.as<JsonObjectConst>(), settings, hat));
+    TEST_ASSERT_EQUAL_FLOAT(99, settings.speed);
+    TEST_ASSERT_EQUAL_FLOAT(98, settings.stroke);
+    TEST_ASSERT_EQUAL_FLOAT(97, settings.sensation);
+    TEST_ASSERT_EQUAL_FLOAT(96, settings.depth);
+    TEST_ASSERT_EQUAL(6, static_cast<int>(settings.pattern));
+    TEST_ASSERT_TRUE(hat);
+    TEST_ASSERT_EQUAL_FLOAT(95, settings.force);
+}
+
+void test_a_state_cut_short_anywhere_is_refused() {
+    // A notification ends at the packet's size, and a read can break off.
+    OssmStateInfo info;
+    info.state = "menu.idle";
+    for (const std::string &whole : {kLongestState, kLongestStateWithACode}) {
+        for (size_t length = 0; length < whole.size(); ++length) {
+            TEST_ASSERT_FALSE_MESSAGE(parseOssmState(whole.data(), length, info),
+                                      std::to_string(length).c_str());
+        }
+    }
+    TEST_ASSERT_EQUAL_STRING("menu.idle", info.state.c_str());
+}
+
+void test_a_state_read_while_the_ossm_stores_the_next_one_is_refused() {
+    // Released OSSM firmware can answer so for a moment: with the text before
+    // and a zero in front, or with nothing. The next read has the new state.
+    std::string json = kLongestState;
+    json[0] = '\0';
+    OssmStateInfo info;
+    TEST_ASSERT_FALSE(parses(json, info));
+    TEST_ASSERT_FALSE(parses("", info));
+    TEST_ASSERT_TRUE(info.state.empty());
+}
+
 void test_bytes_after_a_complete_object_are_ignored() {
     // ArduinoJson stops at the end of the first value; what follows a
     // complete object cannot change the parsed fields.
@@ -766,6 +854,10 @@ int main() {
     RUN_TEST(test_settings_of_the_wrong_type_keep_their_value);
     RUN_TEST(test_settings_need_a_valid_state);
     RUN_TEST(test_garbage_inside_a_long_read_is_rejected);
+    RUN_TEST(test_the_longest_state_of_the_ossm_is_read);
+    RUN_TEST(test_a_code_is_read_beside_all_that_the_drive_reports);
+    RUN_TEST(test_a_state_cut_short_anywhere_is_refused);
+    RUN_TEST(test_a_state_read_while_the_ossm_stores_the_next_one_is_refused);
     RUN_TEST(test_bytes_after_a_complete_object_are_ignored);
     RUN_TEST(test_pairing_info_handles_odd_input);
     RUN_TEST(test_the_end_of_an_earlier_update_check_does_not_count);
