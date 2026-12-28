@@ -1,5 +1,7 @@
 #include <unity.h>
 
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -381,6 +383,31 @@ static const std::string kLongestStateWithACode =
     R"("tempC":100,"guard":"lowSupply","alarm":21,)"
     R"("v":1,"sequence":4294967295,"uptimeMs":4294967295,)"
     R"("activeOperation":"","lease":{"active":true,"expiresInMs":30000}})";
+
+// One answer carries the whole state only when the remote has asked for larger
+// packets before it reads. There is no Bluetooth here, so this looks at the
+// order in the source, as test_ossm_stop does.
+void test_larger_packets_are_asked_for_before_the_first_read() {
+    const std::string file =
+        "src/devices/researchAndDesire/ossm/ossm_device.hpp";
+    std::ifstream source(file);
+    if (!source.good()) {
+        const std::string here = __FILE__;
+        source.open(here.substr(0, here.find_last_of("/\\")) + "/../../" + file);
+    }
+    const std::string text{std::istreambuf_iterator<char>(source),
+                           std::istreambuf_iterator<char>()};
+    const size_t connect = text.find("void onConnect() override {");
+    TEST_ASSERT_TRUE(connect != std::string::npos);
+    const size_t asks = text.find("exchangeMTU()", connect);
+    const size_t reads = text.find("readOssmSettings(", connect);
+    TEST_ASSERT_TRUE(asks != std::string::npos && reads != std::string::npos);
+    TEST_ASSERT_TRUE_MESSAGE(asks < reads, "the first read comes in pieces");
+    // Only an OSSM with RAD BLE replies is asked, and once for each connection.
+    const std::string before = text.substr(connect, asks - connect);
+    TEST_ASSERT_TRUE(before.find("response != nullptr") != std::string::npos);
+    TEST_ASSERT_TRUE(before.find("getMTU() < 247") != std::string::npos);
+}
 
 void test_oversized_state_is_rejected() {
     OssmStateInfo info;
@@ -803,6 +830,7 @@ void test_a_report_from_before_the_update_does_not_count() {
 
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(test_larger_packets_are_asked_for_before_the_first_read);
     RUN_TEST(test_the_remote_waits_as_long_as_the_ossm_updates);
     RUN_TEST(test_a_report_from_before_the_update_does_not_count);
     RUN_TEST(test_parses_base_state_without_optional_fields);

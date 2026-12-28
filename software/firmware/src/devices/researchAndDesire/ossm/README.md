@@ -73,11 +73,14 @@ neither: the remote then reads `hat` as `false` and `force` as `100`
 - `error` - Error state
 
 With everything in it the value is 509 bytes long: the most that one
-notification or one answer carries at the packet size the remote asks for at
-the end of `OSSM::onConnect`. The first read after connecting comes before
-that, in pieces of 22 bytes, and the OSSM can renew the value between two of
-them. A text that is cut short is refused (`parseOssmState`, tested with the
-longest one in `test/test_ossm_state_parser`).
+notification carries at a packet size (MTU) of 512, and one answer to a read
+carries 511. The remote asks an OSSM with RAD BLE replies for that size at the
+start of `OSSM::onConnect`, before its first read. OSSM firmware has them since
+1.0.52 and grants that size. At the size a connection starts with, a text comes
+in pieces of 22 bytes, and the OSSM can renew the value between two of them.
+That is how the remote reads an OSSM that refuses, and one without RAD BLE
+replies, which it does not ask. A text that is cut short is refused
+(`parseOssmState`, tested with the longest one in `test/test_ossm_state_parser`).
 
 The OSSM renews this value at most four times a second, so right after a
 request it can still say what was before. That matters on the page that follows
