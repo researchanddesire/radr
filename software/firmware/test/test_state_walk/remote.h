@@ -45,11 +45,14 @@ struct Remote {
     bool didByHandOnly = false;
     // It waited while something moved, and no button is looked at meanwhile.
     bool waitedInMotion = false;
+    bool madeSound = false;
 
     bool portal = false;
     bool closesPortal = false;  // setupPortalCloseRequested (services/wm.h)
+    bool joining = false;       // the network that a phone saved
     bool consentAsked = false;
     ble_pairing::Status pairing = ble_pairing::Status::Closed;
+    bool staysBright = false;  // keepScreenAwake (services/lastInteraction.h)
 
     // Typing the code of an OSSM: the first digit, or the last one.
     bool onLastDigit = false;

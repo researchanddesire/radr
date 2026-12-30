@@ -13,7 +13,9 @@
 #include <esp_heap_caps.h>
 #include "pages/genericPages.h"
 #include "pins.h"
+#include "services/autoSleep.h"
 #include "services/battery.h"
+#include "services/batteryWarning.h"
 #include "services/buzzer.h"
 #include "services/coms.h"
 #include "services/display.h"
@@ -23,6 +25,7 @@
 #include "services/leds.h"
 #include "services/memory.h"
 #include "services/pressPage.h"
+#include "services/sleepStart.h"
 #include "services/vibrator.h"
 #include "services/wm.h"
 #include "state/remote.h"
@@ -81,6 +84,7 @@ static void logBootMemoryBudget() {
 }
 
 void setup() {
+    sleepIfAsked();
     configureSerialIdentityUsb();
     Serial.begin(115200);
     startSerialIdentity();
@@ -174,6 +178,8 @@ void setup() {
                 serviceScanTimeout();
                 serviceAdvertising();
                 Device::serviceCurrent();
+                serviceBattery();
+                serviceAutoSleep();
             }
         },
         "buttonTask", 6 * configMINIMAL_STACK_SIZE, NULL,

@@ -56,9 +56,9 @@ python3 software/scripts/emulator/radr_emu.py run --ref <ref> --scenario menu-wa
 python3 software/scripts/emulator/radr_emu.py check /tmp/runs/mine
 ```
 
-- Scenarios: `boot-menu` (short), `menu-walk`, `device-scan`, `back-during-redraw`, and the memory tests
-  `search-soak` and `menu-soak` (they repeat one action and fail when free RAM drifts down between the
-  rounds); or a path to a `*.scenario.json`.
+- Scenarios: `boot-menu` (short), `menu-walk`, `device-scan`, `back-during-redraw`, `factory-reset` (what
+  is left in the flash after an erase), and the memory tests `search-soak` and `menu-soak` (they repeat
+  one action and fail when free RAM drifts down between the rounds); or a path to a `*.scenario.json`.
 - Add `--tasks` only when RAM by owning task is the question; it takes longer.
 - Exit code 0 is pass, 1 fail (panic, restart, watchdog or brownout reset, stack overflow, failed
   allocation or task creation, boot block below the firmware's budget, unmet `expect`), 2 incomplete
@@ -116,13 +116,14 @@ GitHub only offers this once the workflow file is on `main`; until then use step
 
 A scenario that fails because of the firmware, not the tooling, goes to `scenarios/findings/` with a
 line in the README; the workflow does not play that folder. A scenario that needs something the
-emulator does not have (an OSSM in range, Wi-Fi, an update, sleep) is not possible yet; the README
-lists what stands in for what.
+emulator does not have (an OSSM in range, the Wi-Fi portal, sleep) is not possible yet; the README
+lists what stands in for what. An update is: see "Scenarios that update the remote" there.
 
 ## 7. When the firmware changes under the tooling
 
 The stand-ins hook firmware names: the functions in `stubs-radr.json`, the milestones in
-`gdbside/scenario.py` (with the pages in `main_menu::Page`), and in `gdbside/world.py` the button and
+`gdbside/scenario.py` (with the pages in `main_menu::Page`), in `gdbside/world.py` the button and
 encoder objects, `activePage`, `currentOption`, `serviceSetupPortal` (the 100 Hz tick) and the
-display driver's pixel functions. A rename shows up as `hook not placed` or `milestones not in this build` in `gdb.log` and
-as an `incomplete` run. Change the tooling in the same pull request as the rename.
+display driver's pixel functions, and for the update scenarios the HTTPS client's functions in
+`gdbside/fake_server.py`. A rename shows up as `hook not placed` or `milestones not in this build` in
+`gdb.log` and as an `incomplete` run. Change the tooling in the same pull request as the rename.

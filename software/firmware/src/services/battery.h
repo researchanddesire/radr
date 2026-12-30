@@ -5,35 +5,26 @@
 
 #include <Adafruit_MAX1704X.h>
 
-// MAX17048 I2C address and registers
-#define MAX17048_ADDR 0x36
-#define MAX17048_VCELL_REG 0x02
-#define MAX17048_SOC_REG 0x04
-#define MAX17048_MODE_REG 0x06
-#define MAX17048_VERSION_REG 0x08
-#define MAX17048_CONFIG_REG 0x0C
-#define MAX17048_COMMAND_REG 0xFE
+#include "batteryWatch.h"
 
-// Declare the global service instance
 extern Adafruit_MAX17048 batteryService;
 
-// Function declarations
-bool initBattery();  // Kept for API compatibility; capacity unused
+bool initBattery();
 
-// MAX17048 accessors
+// Reads the gauge, and says what the person has to be told now. Call it every
+// BatteryWatch::kLookEveryMs, always from the same task. Everything below
+// returns what it read last.
+BatteryNotice updateBatteryStatus();
+
+// False while the gauge does not answer: the percentage reads 0 then.
+bool isBatteryKnown();
 uint8_t getBatteryPercent();
 float getBatteryVoltage();
+// It is about to give out (BatteryWatch::empty).
+bool isBatteryEmpty();
 
-// Battery status variables
-extern uint8_t voltBatteryPercent;
-extern float voltBatteryVoltage;
-extern float lastChargeRate;
-extern unsigned long lastBatteryCheck;
+extern float lastChargeRate;  // in volts per second
 
-// Battery update function
-void updateBatteryStatus();
-
-// Charging status function
 bool isCharging();
 
 #endif  // BATTERY_H

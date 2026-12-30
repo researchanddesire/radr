@@ -223,6 +223,12 @@ void serviceAdvertising() {
              started ? "started again" : "could not start");
 }
 
+bool isAppConnected() {
+    // Only while Bluetooth is up: an update takes it down.
+    return shouldAdvertise &&
+           NimBLEDevice::getServer()->getConnectedCount() > 0;
+}
+
 void endAdvertising() {
     shouldAdvertise = false;
     NimBLEAdvertising *advertising = NimBLEDevice::getAdvertising();

@@ -326,19 +326,19 @@ namespace aux {
                Us...> {};
     template <class... TArgs>
     using join_t = typename join<TArgs...>::type;
-    template <class, class...>
-    struct unique_impl;
-    template <class T, class... Rs, class... Ts>
-    struct unique_impl<type<Rs...>, T, Ts...>
-        : conditional_t<is_base_of<type<T>, inherit<type<Rs>...> >::value,
-                        unique_impl<type<Rs...>, Ts...>,
-                        unique_impl<type<Rs..., T>, Ts...> > {};
+    // Changed here: a fold. The original nests its templates as deeply as the
+    // list is long, two for each row of a state table, and a compiler gives up
+    // at 900. The result is the same list.
     template <class... Rs>
-    struct unique_impl<type<Rs...> > : type_list<Rs...> {};
+    struct unique_set : inherit<type<Rs>...> {
+        using list = type_list<Rs...>;
+        template <class T>
+        auto operator+(type<T>) const
+            -> conditional_t<is_base_of<type<T>, unique_set>::value, unique_set,
+                             unique_set<Rs..., T> >;
+    };
     template <class... Ts>
-    struct unique : unique_impl<type<>, Ts...> {};
-    template <class T>
-    struct unique<T> : type_list<T> {};
+    struct unique : decltype((unique_set<>{} + ... + type<Ts>{}))::list {};
     template <class... Ts>
     using unique_t = typename unique<Ts...>::type;
     template <class...>

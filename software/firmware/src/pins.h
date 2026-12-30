@@ -29,6 +29,9 @@ namespace pins {
     constexpr uint8_t I2C_SDA = 8;  // I2C SDA
     constexpr uint8_t I2C_SCL = 9;  // I2C SCL
 
+    // The charger pulls it low while the battery charges (board v0.4)
+    constexpr uint8_t CHARGING = 17;
+
     // Button pins (from Board Config.md)
     constexpr uint8_t BTN_R_SHOULDER = 1;   // Right Shoulder Button
     constexpr uint8_t BTN_L_SHOULDER = 48;  // Left Shoulder Button

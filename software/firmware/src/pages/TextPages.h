@@ -5,6 +5,7 @@
 
 #include "devices/stopResult.h"
 #include "devices/waitReason.h"
+#include "services/wifiJoin.h"
 
 // A page of text (ui/textPage.h draws it, genericPages.h shows it). The texts
 // are plain pointers, so a page takes no RAM; a text put together while the
@@ -38,6 +39,21 @@ extern const TextPage deviceConnectingPage;
 extern const TextPage deviceReconnectingPage;
 extern const TextPage deviceStopPage;
 extern const TextPage wifiConnectedPage;
+// The last page before the remote sleeps by itself. The device has stopped.
+extern const TextPage batteryEmptyPage;
+
+// The remote tries the network that was saved on the setup page, with
+// wifiJoiningText() as its text.
+extern const TextPage wifiJoiningPage;
+struct WifiJoiningText {
+    char text[80];
+};
+WifiJoiningText wifiJoiningText(const char *network);
+
+// Why it could not join that network, and what to do. On the remote's screen
+// beside the setup network's code (state/actions.hpp), and on the phone.
+const char *wifiJoinTitle(WifiJoin::Outcome outcome);
+const char *wifiJoinText(WifiJoin::Outcome outcome);
 
 // While the OSSM comes to a stop, and what became of it: it homes again before
 // it plays, or the remote does not know that it stands still.
@@ -87,7 +103,6 @@ enum class UpdateFailure : uint8_t {
     BadPlan,
     NotVerified,
     NoMemory,
-    ConnectionLost,
     LibraryNotInstalled,
     NotInstalled,
 };
@@ -96,6 +111,13 @@ constexpr UpdateFailure kLastUpdateFailure = UpdateFailure::NotInstalled;
 // What updateFailedPage says about it: what happened, what to do, and that
 // the remote is about to restart.
 const char *updateFailureText(UpdateFailure failure);
+
+// Settings > Factory Reset (tasks/factoryReset.h): the page that asks, the one
+// while it erases, and the two results, which end in a restart like those above.
+extern const TextPage factoryResetPage;
+extern const TextPage factoryResetErasingPage;
+extern const TextPage factoryResetDonePage;
+extern const TextPage factoryResetFailedPage;
 
 // OSSM pages
 extern const TextPage ossmHelpPage;

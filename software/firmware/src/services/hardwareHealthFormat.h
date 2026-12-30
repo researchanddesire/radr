@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "radHilReport.h"
+
 // A literal in every format string, so the image itself shows the hardware
 // runner which records it prints (for example `RADR_HEALTH {"event":"boot"`).
 #define HARDWARE_HEALTH_PREFIX "RADR_HEALTH "
@@ -98,18 +100,20 @@ inline size_t formatBoot(char* output, size_t capacity, const BootRecord& boot) 
         capacity);
 }
 
-// ipv4 is in lwIP order: the first octet is the lowest byte.
+// ipv4 is in lwIP order: the first octet is the lowest byte. The record says
+// only whether the address is usable (reportedAddress), never which one it is.
 inline size_t formatWifiConnected(char* output, size_t capacity, uint32_t bootId,
                                   uint64_t uptimeMs, uint32_t ipv4) {
+    const bool usable = rad_hil::usableStationAddress(
+        ipv4 & 255, (ipv4 >> 8) & 255, (ipv4 >> 16) & 255, ipv4 >> 24);
     return finish(
         snprintf(output, capacity,
                  "\n" HARDWARE_HEALTH_PREFIX
                  "{\"event\":\"wifi_connected\",\"boot_id\":%lu,"
-                 "\"uptime_ms\":%llu,\"ip\":\"%u.%u.%u.%u\"}\n",
+                 "\"uptime_ms\":%llu,\"ip\":\"%s\"}\n",
                  static_cast<unsigned long>(bootId),
-                 static_cast<unsigned long long>(uptimeMs), unsigned(ipv4 & 255),
-                 unsigned((ipv4 >> 8) & 255), unsigned((ipv4 >> 16) & 255),
-                 unsigned((ipv4 >> 24) & 255)),
+                 static_cast<unsigned long long>(uptimeMs),
+                 rad_hil::reportedAddress(usable)),
         capacity);
 }
 

@@ -803,6 +803,87 @@ void test_an_ossm_that_does_not_say_where_it_is() {
     assertStaysStill(ossm, "no position");
 }
 
+// The remote sleeps by itself only while nothing moves, whoever moved it
+// (rad-app#3928). It asks and leaves the OSSM as it is.
+void test_at_rest_is_said_only_when_nothing_moves() {
+    for (const Known &known : kStates) {
+        for (const float speed : {0.0f, 1.0f, 40.0f}) {
+            StubbornLink link;
+            link.state = known.state;
+            link.speed = speed;
+            const bool rests =
+                known.motion == Motion::Rest ||
+                (known.motion == Motion::Strokes && speed == 0);
+            TEST_ASSERT_EQUAL_MESSAGE(rests, ossm_stop::isAtRest(link),
+                                      known.state);
+        }
+    }
+}
+
+void test_the_question_whether_it_rests_changes_nothing() {
+    SimulatedOssm ossm;
+    ossm.play("strokeEngine.pattern", 30);
+    ossm.run(300);
+    SimulatedLink link(ossm);
+    const uint32_t asked = ossm.now();
+    TEST_ASSERT_FALSE(ossm_stop::isAtRest(link));
+    TEST_ASSERT_TRUE(ossm.now() - asked < 300);
+    TEST_ASSERT_TRUE(ossm.commands.empty());
+    TEST_ASSERT_EQUAL_STRING("strokeEngine.pattern", ossm.state.c_str());
+    TEST_ASSERT_TRUE(ossm.speed == 30);
+
+    ossm.play("strokeEngine.pattern", 0);
+    ossm.velocity = 0;
+    TEST_ASSERT_TRUE(ossm_stop::isAtRest(link));
+}
+
+// One that says by itself that it may move is not asked: no button counts while
+// the remote waits, and somebody may want to press Stop.
+void test_an_ossm_that_homes_or_plays_something_else_may_move() {
+    for (const Known &known : kStates) {
+        const std::string state = known.state;
+        for (const std::string mode :
+             {"", "strokeEngine", "simplePenetration", "streaming", "warmUp"}) {
+            const bool itsMode =
+                mode == "warmUp" ? state.find("strokeEngine") == 0
+                                 : !mode.empty() && state.find(mode) == 0;
+            const bool still =
+                state.empty() || known.motion == Motion::Rest ||
+                (known.motion == Motion::Strokes && itsMode);
+            TEST_ASSERT_EQUAL_MESSAGE(!still, ossm_stop::mayMoveIn(state, mode),
+                                      (state + " for " + mode).c_str());
+        }
+    }
+}
+
+void test_an_ossm_without_an_answer_may_move() {
+    SimulatedOssm silent;
+    silent.losesAnswer = [](int) { return true; };
+    SimulatedLink silentLink(silent);
+    const uint32_t asked = silent.now();
+    TEST_ASSERT_FALSE(ossm_stop::isAtRest(silentLink));
+    TEST_ASSERT_TRUE(silent.now() - asked <= 2 * ossm_stop::kAnswerMs);
+
+    // It says where it is, but not how fast it goes.
+    SimulatedOssm half;
+    half.play("strokeEngine.pattern", 0);
+    half.losesAnswer = [](int question) { return question == 1; };
+    SimulatedLink halfLink(half);
+    TEST_ASSERT_FALSE(ossm_stop::isAtRest(halfLink));
+
+    // Older firmware is not even asked.
+    SimulatedOssm old;
+    old.answers = false;
+    SimulatedLink oldLink(old);
+    TEST_ASSERT_FALSE(ossm_stop::isAtRest(oldLink));
+    TEST_ASSERT_EQUAL(0, old.now());
+
+    SimulatedOssm gone;
+    gone.linkUp = false;
+    SimulatedLink goneLink(gone);
+    TEST_ASSERT_FALSE(ossm_stop::isAtRest(goneLink));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_every_state_of_the_ossm_is_known);
@@ -838,5 +919,9 @@ int main(int, char **) {
     RUN_TEST(test_an_answer_without_a_position);
     RUN_TEST(test_an_answer_without_a_state_is_none);
     RUN_TEST(test_an_ossm_that_does_not_say_where_it_is);
+    RUN_TEST(test_at_rest_is_said_only_when_nothing_moves);
+    RUN_TEST(test_the_question_whether_it_rests_changes_nothing);
+    RUN_TEST(test_an_ossm_that_homes_or_plays_something_else_may_move);
+    RUN_TEST(test_an_ossm_without_an_answer_may_move);
     return UNITY_END();
 }
