@@ -15,6 +15,7 @@
 #include "pins.h"
 #include "services/autoSleep.h"
 #include "services/battery.h"
+#include "services/benchButtons.h"
 #include "services/batteryWarning.h"
 #include "services/buzzer.h"
 #include "services/coms.h"
@@ -88,6 +89,9 @@ void setup() {
     configureSerialIdentityUsb();
     Serial.begin(115200);
     startSerialIdentity();
+#ifdef RADR_BENCH_BUTTON_HOOK
+    benchButtons::tellSleep();
+#endif
 
 #ifdef DEBUG
     delay(5000);

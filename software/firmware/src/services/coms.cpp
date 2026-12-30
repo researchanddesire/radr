@@ -1,5 +1,7 @@
 #include "coms.h"
 
+#include "benchButtons.h"
+
 /** NimBLE_Client Demo:
  *
  *  Demonstrates many of the available features of the NimBLE client library.
@@ -80,6 +82,9 @@ class PeripheralCallbacks final : public NimBLEServerCallbacks {
 /** Define a class to handle the callbacks when scan events are received */
 class ScanCallbacks : public NimBLEScanCallbacks {
     void onResult(const NimBLEAdvertisedDevice *advertisedDevice) override {
+#ifdef RADR_BENCH_BUTTON_HOOK
+        benchButtons::heard();
+#endif
         // get all service UUIDs
         const DeviceFactory *factory = nullptr;
         NimBLEUUID matchedService;

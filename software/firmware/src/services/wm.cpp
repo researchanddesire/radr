@@ -290,6 +290,38 @@ bool joinWifi(const char *name, const char *password) {
     return true;
 }
 
+#ifdef RADR_BENCH_BUTTON_HOOK
+// What Save on the setup page does, without a phone. The stored password never leaves this function.
+bool benchJoin(const char *which) {
+    // As it was before the first try: during one, the driver has the new network in its place.
+    static wifi_config_t saved{};
+    if (wmMutex == nullptr || !wm.getConfigPortalActive()) return false;
+    if (saved.sta.ssid[0] == 0 && (esp_wifi_get_config(WIFI_IF_STA, &saved) != ESP_OK || saved.sta.ssid[0] == 0)) return false;
+    char name[sizeof(saved.sta.ssid) + 1] = {}, password[sizeof(saved.sta.password) + 1] = {};
+    memcpy(name, saved.sta.ssid, sizeof(saved.sta.ssid));
+    memcpy(password, saved.sta.password, sizeof(saved.sta.password));
+    if (strcmp(which, "gone") == 0) {
+        strlcpy(name, "Not here", sizeof(name));
+    } else if (strcmp(which, "wrong") == 0) {
+        password[0] = password[0] == 'x' ? 'y' : 'x';
+    } else if (strcmp(which, "right") != 0) {
+        return false;
+    }
+    if (xSemaphoreTake(wmMutex, pdMS_TO_TICKS(5000)) != pdTRUE) return false;
+    const bool isAsked = joinWifi(name, password);
+    xSemaphoreGive(wmMutex);
+    memset(password, 0, sizeof(password));
+    return isAsked;
+}
+
+String benchJoinSays() {
+    static const char *const kSaid[] = {"nothing", "joined", "wrong password", "not found", "not joined"};
+    return String(joiningWifi()[0] ? "tries" : kSaid[static_cast<int>(wifiJoinOutcome())]) +
+           (wm.getConfigPortalActive() ? ", setup open" : ", setup closed") +
+           (WiFi.STA.connected() ? ", online" : ", offline");
+}
+#endif
+
 const char *joiningWifi() {
     return wifiJoin.running() ? joinJob->name : "";
 }

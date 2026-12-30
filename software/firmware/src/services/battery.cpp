@@ -5,6 +5,7 @@
 #include "CircularBuffer.hpp"
 #include "esp_log.h"
 #include "pins.h"
+#include "benchButtons.h"
 #include "sensorBus.h"
 
 static const char *TAG = "Battery";
@@ -40,7 +41,23 @@ bool initBattery() {
 
 // The blue light on the board hangs on the same signal. A battery that is full
 // does not charge any more, whether or not the cable is in.
-bool isCharging() { return digitalRead(pins::CHARGING) == LOW; }
+bool isCharging() {
+#ifdef RADR_BENCH_BUTTON_HOOK
+    if (benchButtons::charges()) return true;
+#endif
+    return digitalRead(pins::CHARGING) == LOW;
+}
+
+#ifdef RADR_BENCH_BUTTON_HOOK
+String benchCharge() {
+    const std::lock_guard<std::mutex> bus(sensorBus());
+    char text[80];
+    snprintf(text, sizeof(text), "%s, gauge %.1f %% %.3f V %.1f %%/h%s", digitalRead(pins::CHARGING) == LOW ? "on" : "off",
+             batteryService.cellPercent(), batteryService.cellVoltage(), batteryService.chargeRate(),
+             benchButtons::charges() ? ", stands in" : "");
+    return text;
+}
+#endif
 
 BatteryNotice updateBatteryStatus() {
     BatteryReading reading;
@@ -49,7 +66,12 @@ BatteryNotice updateBatteryStatus() {
         reading.percent = batteryService.cellPercent();
         reading.volts = batteryService.cellVoltage();
     }
+#ifdef RADR_BENCH_BUTTON_HOOK
+    const bool isStandIn = benchButtons::battery(reading.percent, reading.volts);
+    reading.charging = isStandIn ? benchButtons::charges() : isCharging();
+#else
     reading.charging = isCharging();
+#endif
     const BatteryNotice notice = watch.look(reading);
     batteryKnown = watch.known();
     batteryPercent = watch.percent();

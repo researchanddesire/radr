@@ -5,6 +5,7 @@
 #include <esp_sleep.h>
 #include <esp_system.h>
 
+#include "benchButtons.h"
 #include "imu.h"
 #include "pins.h"
 
@@ -49,6 +50,9 @@ void quietThePeripherals() {
 void sleepAfterRestart() {
     stopIMU();
     asked = kAsked;
+#ifdef RADR_BENCH_BUTTON_HOOK
+    benchButtons::beforeSleep();
+#endif
     esp_restart();
 }
 
@@ -66,6 +70,10 @@ void sleepIfAsked() {
         gpio_wakeup_enable(static_cast<gpio_num_t>(pin), GPIO_INTR_LOW_LEVEL);
     }
     esp_sleep_enable_gpio_wakeup();
+#ifdef RADR_BENCH_BUTTON_HOOK
+    benchButtons::sleepOnTheBench();
+#else
     esp_light_sleep_start();
+#endif
     esp_restart();
 }
