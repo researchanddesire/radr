@@ -52,6 +52,7 @@ struct Remote {
     bool joining = false;       // the network that a phone saved
     bool consentAsked = false;
     ble_pairing::Status pairing = ble_pairing::Status::Closed;
+    bool staysBright = false;  // keepScreenAwake (services/lastInteraction.h)
 
     // Typing the code of an OSSM: the first digit, or the last one.
     bool onLastDigit = false;

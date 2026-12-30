@@ -1,5 +1,7 @@
 #include <unity.h>
 
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -111,6 +113,13 @@ void test_error_reasons_are_user_text() {
     TEST_ASSERT_NOT_EQUAL(0, std::strlen(ossmErrorReason("something-new")));
 }
 
+void test_every_end_of_a_pairing_window_has_its_own_text() {
+    const char *unknown = ossmErrorReason("something-new");
+    for (const char *code : {"expired", "rate-limited", "replaced", "refused", "storage"}) {
+        TEST_ASSERT_NOT_EQUAL_MESSAGE(0, std::strcmp(unknown, ossmErrorReason(code)), code);
+    }
+}
+
 void test_pairing_info_fields() {
     const std::string info = "AA:BB:CC:DD:EE:FF;ESP32;1;0123456789abcdef0123456789abcdef;1.2.3";
     TEST_ASSERT_EQUAL_STRING("AA:BB:CC:DD:EE:FF", pairingInfoField(info, 0).c_str());
@@ -119,6 +128,192 @@ void test_pairing_info_fields() {
     TEST_ASSERT_TRUE(pairingInfoHasWifi(info));
     TEST_ASSERT_FALSE(pairingInfoHasWifi("AA;ESP32;0;md5;1.0.0"));
     TEST_ASSERT_FALSE(pairingInfoHasWifi(""));
+}
+
+void test_pairing_info_says_when_the_ossm_is_busy() {
+    const std::string five = "AA:BB:CC:DD:EE:FF;ESP32;1;0123456789abcdef0123456789abcdef;1.2.3";
+    TEST_ASSERT_FALSE(pairingInfoIsBusy(five));  // firmware without a pairing window
+    TEST_ASSERT_TRUE(pairingInfoIsBusy(five + ";busy;;0"));
+    TEST_ASSERT_FALSE(pairingInfoIsBusy(five + ";idle;;0"));
+    TEST_ASSERT_FALSE(pairingInfoIsBusy(five + ";code;A3F9XC;287"));
+    TEST_ASSERT_TRUE(pairingInfoHasWifi(five + ";busy;;0"));
+}
+
+void test_only_firmware_with_a_pairing_window_reports_a_phase() {
+    const std::string five = "AA:BB:CC:DD:EE:FF;ESP32;1;0123456789abcdef0123456789abcdef;1.2.3";
+    TEST_ASSERT_FALSE(pairingInfoHasPhase(five));
+    TEST_ASSERT_FALSE(pairingInfoHasPhase(five + ";"));
+    TEST_ASSERT_FALSE(pairingInfoHasPhase(five + ";a1b2c3d4e5f6"));  // some other sixth field
+    TEST_ASSERT_FALSE(pairingInfoHasPhase(""));
+    for (const char *phase : {"idle", "busy", "connecting", "code", "paired", "failed", "expired"}) {
+        TEST_ASSERT_TRUE_MESSAGE(pairingInfoHasPhase(five + ";" + phase + ";;0"), phase);
+    }
+}
+
+using Step = OssmPairingWait::Step;
+static const std::string kInfo = "AA:BB:CC:DD:EE:FF;ESP32;1;0123456789abcdef0123456789abcdef;1.2.3";
+
+void test_the_remote_asks_a_free_ossm_at_once() {
+    TEST_ASSERT_TRUE(OssmPairingWait().next(kInfo, 0) == Step::Ask);  // firmware without a pairing window
+    TEST_ASSERT_TRUE(OssmPairingWait().next(kInfo + ";idle;;0", 0) == Step::Ask);
+    // A window that somebody has opened with the OSSM's knob.
+    TEST_ASSERT_TRUE(OssmPairingWait().next(kInfo + ";code;A3F9XC;287", 0) == Step::Ask);
+}
+
+void test_the_remote_waits_for_a_busy_ossm_but_not_for_ever() {
+    OssmPairingWait wait;
+    const std::string busy = kInfo + ";busy;;0";
+    TEST_ASSERT_TRUE(wait.next(busy, 0) == Step::Wait);
+    TEST_ASSERT_TRUE(wait.next(busy, 11000) == Step::Wait);
+    TEST_ASSERT_TRUE(wait.next(busy, OssmPairingWait::LONGEST_MS - 1) == Step::Wait);
+    TEST_ASSERT_TRUE(wait.next(busy, OssmPairingWait::LONGEST_MS) == Step::Busy);
+    // Free in its last moment: it is asked.
+    TEST_ASSERT_TRUE(wait.next(kInfo + ";idle;;0", OssmPairingWait::LONGEST_MS) == Step::Ask);
+}
+
+void test_a_missed_read_does_not_end_the_wait() {
+    OssmPairingWait wait;
+    const std::string busy = kInfo + ";busy;;0";
+    for (int round = 0; round < 3; round++) {
+        TEST_ASSERT_TRUE(wait.next(busy, 1000) == Step::Wait);
+        TEST_ASSERT_TRUE(wait.next("", 1400) == Step::Wait);
+        TEST_ASSERT_TRUE(wait.next("", 1800) == Step::Wait);
+    }
+    TEST_ASSERT_TRUE(wait.next(kInfo + ";idle;;0", 2200) == Step::Ask);
+}
+
+void test_an_ossm_that_no_longer_answers_is_lost() {
+    OssmPairingWait wait;
+    TEST_ASSERT_TRUE(wait.next("", 0) == Step::Wait);
+    TEST_ASSERT_TRUE(wait.next("", 400) == Step::Wait);
+    TEST_ASSERT_TRUE(wait.next("", 800) == Step::LinkLost);
+}
+
+void test_only_an_open_window_is_joined() {
+    TEST_ASSERT_TRUE(pairingInfoHasOpenWindow(kInfo + ";connecting;;0"));
+    TEST_ASSERT_TRUE(pairingInfoHasOpenWindow(kInfo + ";code;A3F9XC;287"));
+    TEST_ASSERT_FALSE(pairingInfoHasOpenWindow(kInfo));
+    for (const char *over : {"idle", "busy", "paired", "failed", "expired"}) {
+        TEST_ASSERT_FALSE_MESSAGE(pairingInfoHasOpenWindow(kInfo + ";" + over + ";;0"), over);
+    }
+}
+
+// Unpaired on the dashboard since: firmware 1.0.81 still says "paired" until
+// its page has begun, up to a second and more after the request.
+void test_paired_from_before_the_request_does_not_count() {
+    OssmNewAnswer answer(R"({"state":"menu.idle","isPaired":true})");
+    TEST_ASSERT_FALSE(answer.isIn(R"({"state":"menu.idle","isPaired":true})", 30));
+    TEST_ASSERT_FALSE(answer.isIn(R"({"state":"pairing","isPaired":true})", 430));
+    TEST_ASSERT_FALSE(answer.isIn(R"({"state":"pairing.idle","isPaired":true})", 830));
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.idle"})", 1230));
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.idle","pairingCode":"AB12CD"})", 2430));
+    // One that is still paired says so again.
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.success.idle","isPaired":true})", 2830));
+}
+
+void test_a_code_from_before_the_request_does_not_count() {
+    OssmNewAnswer answer(R"({"state":"menu.idle","pairingCode":"AB12CD"})");
+    TEST_ASSERT_FALSE(answer.isIn(R"({"state":"pairing.idle","pairingCode":"AB12CD"})", 430));
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.idle"})", 830));
+    // The dashboard may hand the same code out again.
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.idle","pairingCode":"AB12CD"})", 1630));
+    // Another code is new at once.
+    TEST_ASSERT_TRUE(OssmNewAnswer(R"({"state":"menu.idle","pairingCode":"AB12CD"})")
+                         .isIn(R"({"state":"pairing.idle","pairingCode":"XY34ZW"})", 430));
+}
+
+void test_the_end_of_the_window_before_does_not_count() {
+    const char *expired = R"({"state":"pairing.failed","error":"expired"})";
+    OssmNewAnswer answer(expired);
+    TEST_ASSERT_FALSE(answer.isIn(expired, 30));
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.idle"})", 430));
+    TEST_ASSERT_TRUE(answer.isIn(expired, 300000));
+}
+
+void test_the_same_failure_again_counts_after_a_while() {
+    const char *failed = R"({"state":"pairing.failed","error":"low-memory"})";
+    OssmNewAnswer answer(failed);
+    TEST_ASSERT_FALSE(answer.isIn(failed, 0));
+    TEST_ASSERT_FALSE(answer.isIn(failed, OssmNewAnswer::LONGEST_MS - 1));
+    TEST_ASSERT_TRUE(answer.isIn(failed, OssmNewAnswer::LONGEST_MS));
+}
+
+void test_with_nothing_to_mistake_every_answer_counts() {
+    const char *states[] = {R"({"state":"menu.idle"})", R"({"state":"pairing.idle"})",
+                            R"({"state":"pairing.idle","pairingCode":"AB12CD"})",
+                            R"({"state":"pairing.success.idle","isPaired":true})",
+                            R"({"state":"pairing.failed","error":"wifi"})"};
+    for (const char *state : states) {
+        // Never paired; the state could not be read, or a window is open.
+        TEST_ASSERT_TRUE_MESSAGE(OssmNewAnswer(R"({"state":"menu.idle","speed":0})").isIn(state, 0), state);
+        TEST_ASSERT_TRUE_MESSAGE(OssmNewAnswer("").isIn(state, 0), state);
+    }
+    // A broken state is not held back, and does not count as a change either.
+    OssmNewAnswer answer(R"({"state":"menu.idle","isPaired":true})");
+    TEST_ASSERT_TRUE(answer.isIn(R"({"state":"pairing.id)", 30));
+    TEST_ASSERT_FALSE(answer.isIn(R"({"state":"pairing.idle","isPaired":true})", 430));
+}
+
+// ─── Following the OSSM's pairing page ─────────────────────
+
+void test_a_pairing_is_followed_to_its_end() {
+    using Step = OssmPairingFollow::Step;
+    for (const char *end : {"pairing.failed", "pairing.success", "pairing.success.idle"}) {
+        OssmPairingFollow follow;
+        TEST_ASSERT_TRUE(follow.next("menu.idle", 0) == Step::GoOn);  // not asked yet
+        TEST_ASSERT_TRUE(follow.next("pairing", 400) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next("pairing.idle", 800) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next("pairing.idle", 290000) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next(end, 290400) == Step::Over);
+    }
+}
+
+void test_an_ossm_that_never_opens_its_page_gives_no_answer() {
+    using Step = OssmPairingFollow::Step;
+    OssmPairingFollow follow;
+    TEST_ASSERT_TRUE(follow.next("", 0) == Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("menu.idle", 400) == Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("menu.idle", OssmPairingFollow::LONGEST_SILENCE_MS - 1) ==
+                     Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("menu.idle", OssmPairingFollow::LONGEST_SILENCE_MS) ==
+                     Step::NoAnswer);
+}
+
+// The code was on both screens, and somebody pressed the OSSM's own knob.
+void test_a_pairing_ended_on_the_ossm_ends_on_the_remote() {
+    using Step = OssmPairingFollow::Step;
+    for (const char *page : {"pairing", "pairing.idle"}) {
+        OssmPairingFollow follow;
+        follow.next(page, 400);
+        TEST_ASSERT_TRUE(follow.next("menu.idle", 800) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next("menu.idle", 1200) == Step::Left);
+    }
+}
+
+// Older firmware leaves an open page for the menu before it opens it anew.
+void test_passing_through_the_menu_ends_nothing() {
+    using Step = OssmPairingFollow::Step;
+    OssmPairingFollow follow;
+    follow.next("pairing", 0);
+    TEST_ASSERT_TRUE(follow.next("menu", 400) == Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("pairing", 800) == Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("menu", 1200) == Step::GoOn);
+    TEST_ASSERT_TRUE(follow.next("pairing.idle", 1600) == Step::GoOn);
+}
+
+// An app has started a mode from the pairing page: the remote's main menu
+// would send the OSSM to its menu and stop it.
+void test_whatever_the_ossm_does_instead_is_not_stopped() {
+    using Step = OssmPairingFollow::Step;
+    OssmPairingFollow follow;
+    follow.next("pairing.idle", 400);
+    for (const char *other : {"homing", "homing.forward", "strokeEngine.idle", "update.checking"}) {
+        TEST_ASSERT_TRUE(follow.next(other, 800) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next(other, 1200) == Step::GoOn);
+        TEST_ASSERT_TRUE(follow.next(other, 1600) == Step::GoOn);
+    }
+    follow.next("menu.idle", 60000);
+    TEST_ASSERT_TRUE(follow.next("menu.idle", 60400) == Step::Left);
 }
 
 void test_rejects_truncated_state() {
@@ -158,6 +353,60 @@ static std::string stateWith(const std::string &field, const std::string &value)
 
 static bool parses(const std::string &json, OssmStateInfo &info) {
     return parseOssmState(json.data(), json.size(), info);
+}
+
+// The longest state the OSSM writes: what its own state builder puts together
+// (src/ossm/state_json.hpp in the OSSM repository) with every number at its
+// longest and an error, a code and a version at once, and the keys that its
+// Bluetooth library adds at the end. One notification carries 509 bytes, so
+// neither lets it get longer.
+static const std::string kLongestState =
+    R"({"timestamp":4294967295,"state":"simplePenetration.preflight",)"
+    R"("speed":100,"stroke":100,"sensation":100,"depth":100,"buffer":100,)"
+    R"("pattern":6,"position":-1234.56,)"
+    R"("sessionId":"0f1e2d3c-0000-4000-8000-000000000000",)"
+    R"("firmwareProvenanceId":"0123456789012345678901234567890123456789012",)"
+    R"("error":"install-failed","pairingCode":"A3F9XC","isPaired":true,)"
+    R"("targetVersion":"10.20.30","hat":true,"force":100,)"
+    R"("v":1,"sequence":4294967295,"uptimeMs":4294967295,)"
+    R"("activeOperation":"","lease":{"active":true,"expiresInMs":30000}})";
+
+// The same with a code on the OSSM's screen, and with everything that its
+// drive reports beside it.
+static const std::string kLongestStateWithACode =
+    R"({"timestamp":4294967295,"state":"pairing.idle",)"
+    R"("speed":99,"stroke":98,"sensation":97,"depth":96,"buffer":100,)"
+    R"("pattern":6,"position":-123.45,)"
+    R"("sessionId":"0f1e2d3c-0000-4000-8000-000000000000",)"
+    R"("firmwareProvenanceId":"0123456789012345678901234567890123456789012",)"
+    R"("pairingCode":"A3F9XC","hat":true,"force":95,"stiffness":100,)"
+    R"("tempC":100,"guard":"lowSupply","alarm":21,)"
+    R"("v":1,"sequence":4294967295,"uptimeMs":4294967295,)"
+    R"("activeOperation":"","lease":{"active":true,"expiresInMs":30000}})";
+
+// One answer carries the whole state only when the remote has asked for larger
+// packets before it reads. There is no Bluetooth here, so this looks at the
+// order in the source, as test_ossm_stop does.
+void test_larger_packets_are_asked_for_before_the_first_read() {
+    const std::string file =
+        "src/devices/researchAndDesire/ossm/ossm_device.hpp";
+    std::ifstream source(file);
+    if (!source.good()) {
+        const std::string here = __FILE__;
+        source.open(here.substr(0, here.find_last_of("/\\")) + "/../../" + file);
+    }
+    const std::string text{std::istreambuf_iterator<char>(source),
+                           std::istreambuf_iterator<char>()};
+    const size_t connect = text.find("void onConnect() override {");
+    TEST_ASSERT_TRUE(connect != std::string::npos);
+    const size_t asks = text.find("exchangeMTU()", connect);
+    const size_t reads = text.find("readOssmSettings(", connect);
+    TEST_ASSERT_TRUE(asks != std::string::npos && reads != std::string::npos);
+    TEST_ASSERT_TRUE_MESSAGE(asks < reads, "the first read comes in pieces");
+    // Only an OSSM with RAD BLE replies is asked, and once for each connection.
+    const std::string before = text.substr(connect, asks - connect);
+    TEST_ASSERT_TRUE(before.find("response != nullptr") != std::string::npos);
+    TEST_ASSERT_TRUE(before.find("getMTU() < 247") != std::string::npos);
 }
 
 void test_oversized_state_is_rejected() {
@@ -397,6 +646,65 @@ void test_garbage_inside_a_long_read_is_rejected() {
     TEST_ASSERT_FALSE(parseOssmState(json.data(), json.size(), info));
 }
 
+void test_the_longest_state_of_the_ossm_is_read() {
+    TEST_ASSERT_EQUAL(509, kLongestState.size());
+    OssmStateInfo info;
+    TEST_ASSERT_TRUE(parses(kLongestState, info));
+    TEST_ASSERT_EQUAL_STRING("simplePenetration.preflight", info.state.c_str());
+    TEST_ASSERT_EQUAL_STRING("install-failed", info.error.c_str());
+    TEST_ASSERT_EQUAL_STRING("A3F9XC", info.pairingCode.c_str());
+    TEST_ASSERT_TRUE(info.isPaired);
+    TEST_ASSERT_EQUAL_STRING("10.20.30", info.targetVersion.c_str());
+    TEST_ASSERT_TRUE(info.hat);
+    TEST_ASSERT_EQUAL(100, info.force);
+}
+
+void test_a_code_is_read_beside_all_that_the_drive_reports() {
+    OssmStateInfo info;
+    TEST_ASSERT_TRUE(parses(kLongestStateWithACode, info));
+    TEST_ASSERT_EQUAL_STRING("pairing.idle", info.state.c_str());
+    TEST_ASSERT_EQUAL_STRING("A3F9XC", info.pairingCode.c_str());
+    TEST_ASSERT_FALSE(info.isPaired);
+    TEST_ASSERT_TRUE(info.error.empty());
+    TEST_ASSERT_TRUE(info.targetVersion.empty());
+
+    SettingPercents settings;
+    bool hat = false;
+    JsonDocument doc = document(kLongestStateWithACode.c_str());
+    TEST_ASSERT_TRUE(applyOssmStateSettings(doc.as<JsonObjectConst>(), settings, hat));
+    TEST_ASSERT_EQUAL_FLOAT(99, settings.speed);
+    TEST_ASSERT_EQUAL_FLOAT(98, settings.stroke);
+    TEST_ASSERT_EQUAL_FLOAT(97, settings.sensation);
+    TEST_ASSERT_EQUAL_FLOAT(96, settings.depth);
+    TEST_ASSERT_EQUAL(6, static_cast<int>(settings.pattern));
+    TEST_ASSERT_TRUE(hat);
+    TEST_ASSERT_EQUAL_FLOAT(95, settings.force);
+}
+
+void test_a_state_cut_short_anywhere_is_refused() {
+    // A notification ends at the packet's size, and a read can break off.
+    OssmStateInfo info;
+    info.state = "menu.idle";
+    for (const std::string &whole : {kLongestState, kLongestStateWithACode}) {
+        for (size_t length = 0; length < whole.size(); ++length) {
+            TEST_ASSERT_FALSE_MESSAGE(parseOssmState(whole.data(), length, info),
+                                      std::to_string(length).c_str());
+        }
+    }
+    TEST_ASSERT_EQUAL_STRING("menu.idle", info.state.c_str());
+}
+
+void test_a_state_read_while_the_ossm_stores_the_next_one_is_refused() {
+    // Released OSSM firmware can answer so for a moment: with the text before
+    // and a zero in front, or with nothing. The next read has the new state.
+    std::string json = kLongestState;
+    json[0] = '\0';
+    OssmStateInfo info;
+    TEST_ASSERT_FALSE(parses(json, info));
+    TEST_ASSERT_FALSE(parses("", info));
+    TEST_ASSERT_TRUE(info.state.empty());
+}
+
 void test_bytes_after_a_complete_object_are_ignored() {
     // ArduinoJson stops at the end of the first value; what follows a
     // complete object cannot change the parsed fields.
@@ -522,6 +830,7 @@ void test_a_report_from_before_the_update_does_not_count() {
 
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(test_larger_packets_are_asked_for_before_the_first_read);
     RUN_TEST(test_the_remote_waits_as_long_as_the_ossm_updates);
     RUN_TEST(test_a_report_from_before_the_update_does_not_count);
     RUN_TEST(test_parses_base_state_without_optional_fields);
@@ -534,7 +843,25 @@ int main() {
     RUN_TEST(test_rejects_garbage_and_missing_state);
     RUN_TEST(test_state_prefix_helper);
     RUN_TEST(test_error_reasons_are_user_text);
+    RUN_TEST(test_every_end_of_a_pairing_window_has_its_own_text);
     RUN_TEST(test_pairing_info_fields);
+    RUN_TEST(test_pairing_info_says_when_the_ossm_is_busy);
+    RUN_TEST(test_only_firmware_with_a_pairing_window_reports_a_phase);
+    RUN_TEST(test_the_remote_asks_a_free_ossm_at_once);
+    RUN_TEST(test_the_remote_waits_for_a_busy_ossm_but_not_for_ever);
+    RUN_TEST(test_a_missed_read_does_not_end_the_wait);
+    RUN_TEST(test_an_ossm_that_no_longer_answers_is_lost);
+    RUN_TEST(test_only_an_open_window_is_joined);
+    RUN_TEST(test_paired_from_before_the_request_does_not_count);
+    RUN_TEST(test_a_code_from_before_the_request_does_not_count);
+    RUN_TEST(test_the_end_of_the_window_before_does_not_count);
+    RUN_TEST(test_the_same_failure_again_counts_after_a_while);
+    RUN_TEST(test_with_nothing_to_mistake_every_answer_counts);
+    RUN_TEST(test_a_pairing_is_followed_to_its_end);
+    RUN_TEST(test_an_ossm_that_never_opens_its_page_gives_no_answer);
+    RUN_TEST(test_a_pairing_ended_on_the_ossm_ends_on_the_remote);
+    RUN_TEST(test_passing_through_the_menu_ends_nothing);
+    RUN_TEST(test_whatever_the_ossm_does_instead_is_not_stopped);
     RUN_TEST(test_rejects_truncated_state);
     RUN_TEST(test_rejects_wrong_types);
     RUN_TEST(test_parses_unterminated_buffer_by_length);
@@ -555,6 +882,10 @@ int main() {
     RUN_TEST(test_settings_of_the_wrong_type_keep_their_value);
     RUN_TEST(test_settings_need_a_valid_state);
     RUN_TEST(test_garbage_inside_a_long_read_is_rejected);
+    RUN_TEST(test_the_longest_state_of_the_ossm_is_read);
+    RUN_TEST(test_a_code_is_read_beside_all_that_the_drive_reports);
+    RUN_TEST(test_a_state_cut_short_anywhere_is_refused);
+    RUN_TEST(test_a_state_read_while_the_ossm_stores_the_next_one_is_refused);
     RUN_TEST(test_bytes_after_a_complete_object_are_ignored);
     RUN_TEST(test_pairing_info_handles_odd_input);
     RUN_TEST(test_the_end_of_an_earlier_update_check_does_not_count);

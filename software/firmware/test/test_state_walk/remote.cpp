@@ -246,6 +246,7 @@ bool openBlePairingWindow() {
 }
 void closeBlePairingWindow() { remote.pairing = ble_pairing::Status::Closed; }
 ble_pairing::View blePairingView() { return {.status = remote.pairing}; }
+void keepScreenAwake(bool keep) { remote.staysBright = keep; }
 bool forgetBleDevices() {
     remote.didByHandOnly = true;
     return true;
@@ -392,7 +393,7 @@ std::string Remote::key() const {
     for (const bool flag :
          {knob, searching, deviceFound, portal, closesPortal, consentAsked,
           joining, onLastDigit, codeSent, settingTurned, settingPending, saving,
-          saved}) {
+          saved, staysBright}) {
         add(flag);
     }
     add(presses);
