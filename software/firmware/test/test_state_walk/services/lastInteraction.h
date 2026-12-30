@@ -3,4 +3,4 @@
 #include <Arduino.h>
 
 inline void setNotIdle(String) {}
-inline void keepScreenAwake(bool) {}
+void keepScreenAwake(bool keep);

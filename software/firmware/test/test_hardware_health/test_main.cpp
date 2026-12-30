@@ -81,16 +81,27 @@ void test_boot_refuses_values_that_need_escaping() {
                                 {1, 1, "sha", "main", "r8", "0", "", 0, "none"}) > 0);
 }
 
-void test_wifi_record_prints_lwip_ipv4_in_octet_order() {
+void test_wifi_record_says_only_whether_the_address_is_usable() {
     char record[160];
-    // lwIP keeps the first octet in the lowest byte.
-    const size_t size = formatWifiConnected(record, sizeof(record), 7,
-                                            18446744073709551615ULL, 0x1401A8C0UL);
+    // lwIP keeps the first octet in the lowest byte: 192.168.1.20.
+    size_t size = formatWifiConnected(record, sizeof(record), 7,
+                                      18446744073709551615ULL, 0x1401A8C0UL);
     TEST_ASSERT_EQUAL_STRING(
         "\nRADR_HEALTH {\"event\":\"wifi_connected\",\"boot_id\":7,"
-        "\"uptime_ms\":18446744073709551615,\"ip\":\"192.168.1.20\"}\n",
+        "\"uptime_ms\":18446744073709551615,\"ip\":\"192.0.2.1\"}\n",
         record);
     TEST_ASSERT_EQUAL(std::strlen(record), size);
+
+    // 169.254.3.1, which a remote gives itself without an answer, and none.
+    constexpr uint32_t kUnusable[] = {0x0103FEA9, 0};
+    for (const uint32_t address : kUnusable) {
+        size = formatWifiConnected(record, sizeof(record), 7, 1, address);
+        TEST_ASSERT_EQUAL_STRING(
+            "\nRADR_HEALTH {\"event\":\"wifi_connected\",\"boot_id\":7,"
+            "\"uptime_ms\":1,\"ip\":\"0.0.0.0\"}\n",
+            record);
+        TEST_ASSERT_EQUAL(std::strlen(record), size);
+    }
 }
 
 void test_heartbeat_reports_menu_and_internal_ram() {
@@ -141,7 +152,7 @@ int main() {
     RUN_TEST(test_device_id_matches_serial_identity_order);
     RUN_TEST(test_missing_image_hash_prints_empty_string);
     RUN_TEST(test_boot_refuses_values_that_need_escaping);
-    RUN_TEST(test_wifi_record_prints_lwip_ipv4_in_octet_order);
+    RUN_TEST(test_wifi_record_says_only_whether_the_address_is_usable);
     RUN_TEST(test_heartbeat_reports_menu_and_internal_ram);
     RUN_TEST(test_longest_heartbeat_fits_its_buffer);
     RUN_TEST(test_record_that_does_not_fit_is_dropped);

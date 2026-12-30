@@ -1,5 +1,7 @@
 #include "coms.h"
 
+#include "benchButtons.h"
+
 /** NimBLE_Client Demo:
  *
  *  Demonstrates many of the available features of the NimBLE client library.
@@ -80,6 +82,9 @@ class PeripheralCallbacks final : public NimBLEServerCallbacks {
 /** Define a class to handle the callbacks when scan events are received */
 class ScanCallbacks : public NimBLEScanCallbacks {
     void onResult(const NimBLEAdvertisedDevice *advertisedDevice) override {
+#ifdef RADR_BENCH_BUTTON_HOOK
+        benchButtons::heard();
+#endif
         // get all service UUIDs
         const DeviceFactory *factory = nullptr;
         NimBLEUUID matchedService;
@@ -221,6 +226,12 @@ void serviceAdvertising() {
     if (!shouldAdvertise) advertising->stop();
     ESP_LOGW(TAG_COMS, "Not advertising and nobody connected; %s",
              started ? "started again" : "could not start");
+}
+
+bool isAppConnected() {
+    // Only while Bluetooth is up: an update takes it down.
+    return shouldAdvertise &&
+           NimBLEDevice::getServer()->getConnectedCount() > 0;
 }
 
 void endAdvertising() {

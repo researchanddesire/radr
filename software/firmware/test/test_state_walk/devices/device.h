@@ -92,6 +92,11 @@ class Device {
         return {.ossm = !toy(), .warmUp = !toy(), .machineSetup = !toy()};
     }
     bool isStill() const;
+    bool isAtRest() const;
+    // Somebody plays a mode there that the remote did not ask for.
+    bool othersPlay(const Machine &there) const {
+        return there.state == Machine::State::Plays && there.mode != wanted_;
+    }
     bool isHoming() const { return homing_; }
     static bool currentHomes() {
         return device != nullptr && device->isConnected && device->isHoming();

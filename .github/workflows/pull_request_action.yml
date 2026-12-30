@@ -1,7 +1,8 @@
 name: PlatformIO CI
 
 # Bench branch only, never part of a pull request: builds the images of one
-# bench session, each from the exact commit it is named after.
+# bench session, each from the exact commit it is named after, and runs the
+# native tests of the state that the second one stands on.
 on:
   workflow_dispatch:
 
@@ -17,10 +18,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: before
-            sha: "cf619b8b8c6234482e418e23438e574153fbeed9"
-          - name: branch
-            sha: "76216d66d80375f992167fba06639756d93f8ecd"
+          - name: joined
+            sha: "d15a7e9609bcc63825b3359d36297a179c95e826"
+            word: RADR_BENCH battery
+          - name: follows
+            sha: "e786661db9955070855dc08881b3608bcbf06800"
+            word: RADR_BENCH click
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,7 +33,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - run: python -m pip install platformio==6.2.0
+      # The same hash-pinned release as every other workflow.
+      - name: Install PlatformIO Core
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r .github/requirements/platformio.txt
       # The staging profile with the bench commands on top, which no profile has.
       - name: Build firmware
         working-directory: software/firmware
@@ -41,18 +48,49 @@ jobs:
       - name: Package the image and its checksums
         env:
           SHA: ${{ matrix.sha }}
+          WORD: ${{ matrix.word }}
         run: |
           build=software/firmware/.pio/build/staging
           test "$(git rev-parse HEAD)" = "$SHA"
           grep -aFq "$SHA" "$build/firmware.bin"
           grep -aFq "RADR_BENCH refuse" "$build/firmware.bin"
-          mkdir -p image
+          grep -aFq "$WORD" "$build/firmware.bin"
+          mkdir -p image symbols
           cp "$build/firmware.bin" "$build/bootloader.bin" "$build/partitions.bin" image/
           echo "$SHA staging+bench" > image/commit.txt
           (cd image && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS . && cat SHA256SUMS && ls -l)
+          gzip -9c "$build/firmware.elf" > "symbols/${SHA:0:8}.elf.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: remote-${{ matrix.name }}
           path: image/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 1
+      # Needed only to read a crash of the session.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: symbols-${{ matrix.name }}
+          path: symbols/
+          if-no-files-found: error
+          retention-days: 1
+
+  tests:
+    name: Native tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: "b8979e256970bc80c9549a5fdeeced2d7463d1ed"
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install PlatformIO Core
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r .github/requirements/platformio.txt
+      - name: Run native unit tests
+        working-directory: software/firmware
+        run: pio test -e test_native

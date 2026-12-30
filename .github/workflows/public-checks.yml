@@ -31,6 +31,8 @@ jobs:
         run: python -m unittest discover -s .github/scripts -p 'test_workflow_secrets.py'
       - name: Check the dependency pin reader
         run: python -m unittest discover -s .github/scripts -p 'test_check_dependency_pins.py'
+      - name: Check that the platform archive has its recorded hash
+        run: python -m unittest discover -s .github/scripts -p 'test_check_platform_archive.py'
       - name: Lint workflows
         # actionlint reads .github/actionlint.yaml; zizmor reads .github/zizmor.yml.
         run: |

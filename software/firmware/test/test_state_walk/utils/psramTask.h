@@ -2,9 +2,6 @@
 
 #include "freertos/FreeRTOS.h"
 
-// The update tasks. The walk ends when the remote updates itself.
-inline BaseType_t createInternalTask(TaskFunction_t, const char *, uint32_t,
-                                     void *, UBaseType_t, TaskHandle_t *,
-                                     BaseType_t) {
-    return pdPASS;
-}
+// The tasks that update and erase the remote. The walk ends where one starts.
+BaseType_t createInternalTask(TaskFunction_t task, const char *, uint32_t,
+                              void *, UBaseType_t, TaskHandle_t *, BaseType_t);

@@ -247,6 +247,7 @@ void test_settings_end_with_the_version() {
         {WIFI_SETTINGS, WIFI_SETTINGS_NAME},
         {UPDATE, UPDATE_NAME},
         {RESTART, RESTART_NAME},
+        {FACTORY_RESET, FACTORY_RESET_NAME},
         version_row::make(VERSION, "RADR-N16R8", "main", "1a2b3c4d5e6f")};
     Screen opened;
     draw(opened, {Page::Settings, settings, nullptr}, 0, "page-settings");
@@ -254,7 +255,7 @@ void test_settings_end_with_the_version() {
         TEST_ASSERT_TRUE_MESSAGE(opened.wrote(text), text);
     }
     Screen onVersion;
-    draw(onVersion, {Page::Settings, settings, nullptr}, 3,
+    draw(onVersion, {Page::Settings, settings, nullptr}, 4,
          "page-settings-version");
     for (const char *text : {"Version " VERSION,
                              "Board RADR-N16R8, release build", "Back"}) {
@@ -265,7 +266,7 @@ void test_settings_end_with_the_version() {
 
     // An OSSM that homes can be stopped from here too.
     Screen homing;
-    draw(homing, {Page::Settings, settings, nullptr, true}, 3,
+    draw(homing, {Page::Settings, settings, nullptr, true}, 4,
          "page-settings-version-homing");
     TEST_ASSERT_TRUE(homing.wrote("Stop"));
 }

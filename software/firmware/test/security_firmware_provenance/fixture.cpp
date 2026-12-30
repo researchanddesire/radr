@@ -174,6 +174,17 @@ int installChecks() {
     CHECK(run.installed && Update.command == U_SPIFFS);
     ++checks;
 
+    // Device files that are there already are not loaded again. Others are.
+    deviceFiles = image;
+    run = install(artifact, signedSha256, signedSize, U_SPIFFS);
+    CHECK(run.installed && httpServer.initCalls == 0 && Update.beginCalls == 0);
+    run = install(artifact, signedSha256, signedSize);
+    CHECK(run.installed && httpServer.initCalls == 1 && Update.endCalls == 1);
+    deviceFiles[5000] ^= 0x01;
+    run = install(artifact, signedSha256, signedSize, U_SPIFFS);
+    CHECK(run.installed && httpServer.initCalls == 1 && Update.endCalls == 1);
+    checks += 3;
+
     // An offered image that is not the signed one is refused before any
     // connection is made.
     auto otherImage = artifact;
@@ -198,7 +209,8 @@ int installChecks() {
     altered[5000] ^= 0x01;
     httpServer.body = altered;
     run = install(artifact, signedSha256, signedSize);
-    CHECK(!run.installed && run.error == "artifact SHA-256 mismatch");
+    CHECK(!run.installed);
+    CHECK(run.error == "artifact SHA-256 mismatch (HTTP 200)");
     CHECK(Update.abortCalls == 1 && Update.endCalls == 0);
     ++checks;
 
@@ -225,7 +237,7 @@ int installChecks() {
         if (step == 2) sha256Failures.finish = true;
         run = install(artifact, signedSha256, signedSize);
         CHECK(!run.installed);
-        CHECK(run.error == "artifact SHA-256 could not be computed");
+        CHECK(run.error == "artifact SHA-256 could not be computed (HTTP 200)");
         CHECK(Update.abortCalls == 1 && Update.endCalls == 0);
         ++checks;
     }
@@ -234,7 +246,9 @@ int installChecks() {
     // HTTP errors and a flash that cannot be finalized are failures too.
     httpServer.status = 404;
     run = install(artifact, signedSha256, signedSize);
-    CHECK(!run.installed && Update.beginCalls == 0);
+    CHECK(!run.installed && run.error == "artifact server refused (HTTP 404)");
+    CHECK(Update.staged.empty());
+    CHECK(Update.abortCalls == 1 && Update.endCalls == 0);
     httpServer.status = 200;
     run = install(artifact, signedSha256, signedSize);
     CHECK(run.installed);

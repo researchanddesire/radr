@@ -13,15 +13,14 @@
 bool isOssmPairingCodeShown();
 void fireStateMachineOssmNoWifiEvent();
 void fireStateMachineOssmUnsupportedEvent();
+void fireStateMachineOssmBusyEvent();
 void fireStateMachineOssmLinkLostEvent();
+void fireStateMachineOssmPageLeftEvent();
 void fireStateMachineTaskFailedEvent();
 #include "utils/psramTask.h"
 
 static const char *PAIRING_TAG = "PAIRING";
 
-// How long the OSSM gets to enter its pairing flow after go:pairing before
-// we assume its firmware does not know the command.
-static constexpr uint32_t OSSM_RESPONSE_TIMEOUT_MS = 10000;
 static constexpr uint32_t OSSM_POLL_INTERVAL_MS = 400;
 
 void drawOssmPairingCodeFromState() {
@@ -67,36 +66,34 @@ static std::string readOssmPairingInfo() {
 }
 
 // Follows the OSSM's state characteristic by polling while this page's
-// follow generation is current and the OSSM stays connected. The first
-// OSSM_RESPONSE_TIMEOUT_MS decide whether the OSSM entered the requested flow
-// (state prefix); if it never does, its firmware predates the command.
-static const char *const TERMINAL_STATES[] = {"pairing.failed", "pairing.success", "pairing.success.idle"};
-
-static void followOssmFlow(const char *prefix) {
+// follow generation is current and the OSSM stays connected. An OSSM that never
+// opens its pairing page has firmware from before the command; or, when it
+// knows the command, somebody has started something on it in this moment.
+// `answer` holds back what the state still says about the window before.
+static void followOssmPairing(bool knowsCommand, OssmNewAnswer &answer) {
     const uint32_t generation = ossmFollowGeneration();
-    const uint32_t responseDeadline = millis() + OSSM_RESPONSE_TIMEOUT_MS;
-    bool entered = false;
+    const uint32_t askedMs = millis();
+    OssmPairingFollow follow;
     int polls = 0;
     while (ossmFollowGeneration() == generation && device != nullptr &&
            device->isConnected) {
         const std::string json = device->readRawState();
-        if (!json.empty()) ingestOssmStateJson(json.c_str(), json.size());
-        {
-            const OssmObservedState observed = getOssmObservedState();
-            if (observed.valid) {
-                for (const char *terminal : TERMINAL_STATES) {
-                    if (observed.info.state == terminal) return;
-                }
-            }
+        const uint32_t sinceMs = millis() - askedMs;
+        if (!json.empty() && answer.isIn(json, sinceMs)) {
+            ingestOssmStateJson(json.c_str(), json.size());
         }
-        if (!entered) {
-            const OssmObservedState observed = getOssmObservedState();
-            if (observed.valid && ossmStateStartsWith(observed.info.state, prefix)) {
-                entered = true;
-            } else if ((int32_t)(responseDeadline - millis()) <= 0) {
-                fireStateMachineOssmUnsupportedEvent();
+        const OssmObservedState observed = getOssmObservedState();
+        switch (follow.next(observed.valid ? observed.info.state : std::string(), sinceMs)) {
+            case OssmPairingFollow::Step::GoOn: break;
+            case OssmPairingFollow::Step::Over: return;
+            case OssmPairingFollow::Step::Left: fireStateMachineOssmPageLeftEvent(); return;
+            case OssmPairingFollow::Step::NoAnswer:
+                if (knowsCommand) {
+                    fireStateMachineOssmBusyEvent();
+                } else {
+                    fireStateMachineOssmUnsupportedEvent();
+                }
                 return;
-            }
         }
         drawStillWaiting(polls++);
         vTaskDelay(pdMS_TO_TICKS(OSSM_POLL_INTERVAL_MS));
@@ -110,10 +107,25 @@ static void ossmPairingTaskSteps() {
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL |
                                                         MALLOC_CAP_8BIT));
-    const std::string pairingInfo = readOssmPairingInfo();
-    if (pairingInfo.empty()) {
+    const uint32_t generation = ossmFollowGeneration();
+    const uint32_t startedMs = millis();
+    OssmPairingWait wait;
+    std::string pairingInfo = readOssmPairingInfo();
+    auto step = wait.next(pairingInfo, 0);
+    while (step == OssmPairingWait::Step::Wait && ossmFollowGeneration() == generation) {
+        vTaskDelay(pdMS_TO_TICKS(OSSM_POLL_INTERVAL_MS));
+        pairingInfo = readOssmPairingInfo();
+        step = wait.next(pairingInfo, millis() - startedMs);
+    }
+    // Left meanwhile: nobody asks for a code any more.
+    if (ossmFollowGeneration() != generation) return;
+    if (step == OssmPairingWait::Step::Busy) {
+        fireStateMachineOssmBusyEvent();
+        return;
+    }
+    if (step == OssmPairingWait::Step::LinkLost) {
         ESP_LOGW(PAIRING_TAG, "Could not read OSSM pairing info");
-        // A failed read on a "connected" OSSM means the link is dead (the
+        // Failed reads on a "connected" OSSM mean the link is dead (the
         // OSSM rebooted or crashed mid-connect and the disconnect callback
         // never fired). Treat it as a disconnect so the RADR cleans up.
         updateStatusText("Lost the OSSM connection.");
@@ -127,8 +139,10 @@ static void ossmPairingTaskSteps() {
         return;
     }
 
-    if (device != nullptr) device->onPairing();
-    followOssmFlow("pairing");
+    if (device == nullptr) return;
+    OssmNewAnswer answer(pairingInfoHasOpenWindow(pairingInfo) ? "" : device->readRawState());
+    device->onPairing();
+    followOssmPairing(pairingInfoHasPhase(pairingInfo), answer);
 }
 
 static void ossmPairingTask(void *) {

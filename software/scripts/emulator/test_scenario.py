@@ -62,8 +62,11 @@ class FakeWorld:
         self.enc[name] += detents
         self.log.append((self.now, "n", (name, self.enc[name])))
 
-    def set_battery(self, percent):
-        self.battery = percent
+    def set_battery(self, percent, volts=None, charging=False):
+        self.battery = (percent, volts, charging)
+
+    def leave_untouched(self, seconds):
+        self.untouched = (self.now, seconds)
 
     def menu_option(self):
         return self.enc["right"]
@@ -73,6 +76,9 @@ class FakeWorld:
 
     def events(self):
         return [what for _, kind, what in self.log if kind == "e"]
+
+
+ROUTER = {"name": "Home", "password": "correct horse"}
 
 
 def play(sc, world, script, until=60000):
@@ -93,6 +99,10 @@ def simple(do, after="device list", **step):
             "steps": [dict({"after": after, "do": do}, **step)]}
 
 
+def releasing(release):
+    return dict(simple([], after="page", ends_with="restart"), release=release)
+
+
 class Validation(unittest.TestCase):
     def test_every_shipped_scenario_is_valid(self):
         files = glob.glob(os.path.join(HERE, "scenarios", "**", "*.scenario.json"), recursive=True)
@@ -101,7 +111,8 @@ class Validation(unittest.TestCase):
             with open(path, encoding="utf-8") as f:
                 sc = scenario.validate(json.load(f))
             self.assertEqual(os.path.basename(path), sc["id"] + ".scenario.json")
-            self.assertTrue(any(a.get("end") for s in sc["steps"] for a in s.get("do", [])), path)
+            ends = any(a.get("end") for s in sc["steps"] for a in s.get("do", []))
+            self.assertTrue(ends or sc["steps"][-1].get("ends_with") == "restart", path)
 
     def test_mistakes_are_refused(self):
         bad = [
@@ -112,12 +123,37 @@ class Validation(unittest.TestCase):
             simple([{"at": 0, "turn": "middle", "by": 1}]),
             simple([{"at": 0, "button": "left"}]),
             simple([{"at": 0, "battery": 140}]),
+            simple([{"at": 0, "battery": 1, "volts": 330}]),
+            simple([{"at": 0, "battery": 1, "charging": 1}]),
+            simple([{"at": 0, "charging": True}]),
+            simple([{"at": 0, "volts": 3.2}]),
+            simple([{"at": 0, "untouched": 0}]),
+            simple([{"at": 0, "untouched": "long"}]),
             simple([{"at": 0, "press": "left", "retry_until": "somewhere"}]),
             simple([{"at": 0, "end": True}], after="somewhere"),
             simple([{"at": 0, "end": True, "knob": 3}]),
             simple([{"at": 0, "times": 2}]),
             simple([{"at": 0, "measure": ""}]),
             simple([{"at": 0, "measure": 3}]),
+            simple([], ends_with="sleep"),
+            {"schema": scenario.SCHEMA, "id": "t", "name": "T",
+             "steps": [{"after": "page", "ends_with": "restart"}, {"after": "main menu"}]},
+            releasing({}),
+            releasing({"version": 3}),
+            releasing({"version": "9.9.9", "files": "old"}),
+            releasing({"version": "9.9.9", "file": "same"}),
+            releasing({"version": "9.9.9", "breaks": [["toys", 0, None]]}),
+            releasing({"version": "9.9.9", "breaks": [["filesystem", -1, None]]}),
+            releasing({"version": "9.9.9", "breaks": [["filesystem", 0, 0]]}),
+            releasing({"version": "9.9.9", "breaks": [["filesystem", 0]]}),
+            simple([{"at": 0, "save": ["Home", "secret"]}]),              # nobody to save it with
+            dict(simple([{"at": 0, "save": ["Home"]}]), router=ROUTER),
+            dict(simple([{"at": 0, "end": True}]), router={"name": "Home"}),
+            dict(simple([{"at": 0, "end": True}]), router={"name": "Home", "password": ""}),
+            simple([{"at": 0, "end": True}], after=scenario.STORED),
+            dict(simple([]), boot={"used": "yes"}),
+            dict(simple([]), boot={"used": True, "primed": True}),
+            dict(simple([]), expect={"flash_left": "core dump"}),
         ]
         for sc in bad:
             with self.assertRaises(scenario.ScenarioError, msg=json.dumps(sc)):
@@ -149,7 +185,31 @@ class Playing(unittest.TestCase):
                      {"at": 1000, "battery": 12}, {"at": 1500, "end": True}]), w, {0: "device list"})
         self.assertEqual([(t, what) for t, kind, what in w.log if kind == "b"],
                          [(100, ("left_shoulder", 1)), (900, ("left_shoulder", 0))])
-        self.assertEqual(w.battery, 12)
+        self.assertEqual(w.battery, (12, None, False))
+
+    def test_a_battery_about_to_give_out(self):
+        w = FakeWorld()
+        play(simple([{"at": 100, "battery": 2, "volts": 3.2}, {"at": 200, "end": True}]), w, {0: "device list"})
+        self.assertEqual(w.battery, (2, 3.2, False))
+
+    def test_a_battery_that_charges(self):
+        w = FakeWorld()
+        play(simple([{"at": 100, "battery": 9, "charging": True}, {"at": 200, "end": True}]), w, {0: "device list"})
+        self.assertEqual(w.battery, (9, None, True))
+
+    def test_a_long_wait_is_not_played(self):
+        w = FakeWorld()
+        play(simple([{"at": 100, "untouched": 570}, {"at": 200, "end": True}]), w, {0: "device list"})
+        self.assertEqual(w.untouched, (100, 570))
+
+    def test_a_scenario_can_end_with_a_milestone(self):
+        # The remote goes to sleep: no step() comes after that.
+        w = FakeWorld()
+        sc = simple([{"at": 0, "end": True}], after="asleep")
+        sc["milestones"] = [{"symbol": "esp_light_sleep_start", "label": "asleep"}]
+        player = scenario.Player(scenario.validate(sc))
+        player.milestone(w, "asleep")
+        self.assertEqual(w.outcome, "scenario finished")
 
     def test_a_measure_leaves_an_event_at_its_time(self):
         w = FakeWorld()
@@ -160,6 +220,21 @@ class Playing(unittest.TestCase):
         self.assertEqual(marks, [(300, "measure: round 1"), (900, "measure: round 2")])
         self.assertIn("second round", w.events())
         self.assertEqual([what for _, kind, what in w.log if kind == "c"], ["Round 2"])
+
+    def test_the_phone_saves_a_network(self):
+        class Router:
+            saved = []
+
+            def save(self, name, password):
+                self.saved.append((w.now, name, password))
+
+        w = FakeWorld()
+        w.router = Router()
+        sc = simple([{"at": 500, "save": ["Home", "correct horse"]}])
+        sc["steps"].append({"after": scenario.STORED, "do": [{"at": 100, "end": True}]})
+        p = play(dict(sc, router=ROUTER), w, {1000: "device list", 5000: scenario.STORED})
+        self.assertEqual(w.router.saved, [(1500, "Home", "correct horse")])
+        self.assertTrue(p.finished)
 
     def test_steps_wait_for_their_milestone_in_order(self):
         sc = {"schema": scenario.SCHEMA, "id": "t", "name": "T", "steps": [
@@ -228,6 +303,19 @@ class Playing(unittest.TestCase):
         self.assertEqual(w.outcome, "gave up")
         self.assertIn("gave up waiting for device list", w.events())
         self.assertFalse(p.finished)
+
+    def test_only_the_last_step_can_wait_for_the_restart(self):
+        update = releasing({"version": "9.9.9", "files": "same", "breaks": [["application", 0, 9000]]})
+        p = play(update, FakeWorld(), {1000: "page"})
+        self.assertFalse(p.finished)
+        p.restarted()
+        self.assertEqual((p.finished, p.expected_restarts), (True, 1))
+        for sc, script in ((update, {1000: "main menu"}),                 # before the step it belongs to
+                           (simple([], after="page"), {1000: "page"}),    # a step that does not wait for it
+                           ({"schema": scenario.SCHEMA, "id": "t", "name": "T"}, {})):
+            p = play(sc, FakeWorld(), script)
+            p.restarted()
+            self.assertEqual((p.finished, p.expected_restarts), (False, 0))
 
     def test_health_ticks_are_records_not_milestones(self):
         w = FakeWorld()

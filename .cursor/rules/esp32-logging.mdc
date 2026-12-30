@@ -114,9 +114,9 @@ if (retryCount > MAX_RETRIES) {
 
 Log levels are controlled by `CORE_DEBUG_LEVEL` in [platformio.ini](mdc:software/firmware/platformio.ini):
 
--   **Development**: `CORE_DEBUG_LEVEL=4` (all levels)
--   **Staging**: `CORE_DEBUG_LEVEL=1` (errors and warnings only)
--   **Production**: `CORE_DEBUG_LEVEL=0` (errors only)
+-   **Development**: `CORE_DEBUG_LEVEL=4` (everything but `ESP_LOGV`)
+-   **Staging**: `CORE_DEBUG_LEVEL=2` (errors and warnings only)
+-   **Production**: `CORE_DEBUG_LEVEL=1` (errors only)
 
 ## Common Patterns
 

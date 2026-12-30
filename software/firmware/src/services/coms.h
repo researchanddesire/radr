@@ -27,6 +27,9 @@ struct DiscoveredDevice {
 
 void initBLE();
 
+// A phone or a computer is connected to the remote over Bluetooth.
+bool isAppConnected();
+
 // Device list management
 // A copy: the scan callback appends to the list from the BLE host task.
 std::vector<DiscoveredDevice> getDiscoveredDevices();
