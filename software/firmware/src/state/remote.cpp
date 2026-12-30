@@ -113,6 +113,18 @@ void fireStateMachineOssmUnsupportedEvent() {
     }
 }
 
+void fireStateMachineOssmBusyEvent() {
+    if (stateMachine) {
+        stateMachine->process_event(ossm_busy_event{});
+    }
+}
+
+void fireStateMachineOssmPageLeftEvent() {
+    if (stateMachine) {
+        stateMachine->process_event(ossm_page_left_event{});
+    }
+}
+
 void fireStateMachineOssmLinkLostEvent() {
     if (stateMachine) {
         stateMachine->process_event(disconnected_event{});

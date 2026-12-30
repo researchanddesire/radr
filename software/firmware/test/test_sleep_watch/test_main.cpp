@@ -1,8 +1,10 @@
 #include <unity.h>
 
+#include "services/screenHold.h"
 #include "services/sleepWatch.h"
 
-// When the remote goes to sleep by itself (services/sleepWatch.h).
+// When the remote goes to sleep by itself (services/sleepWatch.h), and how long
+// a page with a code keeps its screen bright (services/screenHold.h).
 
 namespace {
 constexpr uint32_t kSecond = 1000;
@@ -107,6 +109,47 @@ void test_the_clock_may_start_again() {
     TEST_ASSERT_EQUAL(599, used.sleepsAfter(20 * kMinute));
 }
 
+void test_a_code_keeps_the_screen_bright_until_it_is_gone() {
+    ScreenHold hold;
+    TEST_ASSERT_FALSE(hold.lasts(0));
+    TEST_ASSERT_FALSE(hold.lasts(kMinute));
+
+    hold.start(kMinute);
+    TEST_ASSERT_TRUE(hold.lasts(kMinute));
+    TEST_ASSERT_TRUE(hold.lasts(3 * kMinute));
+    hold.end();
+    TEST_ASSERT_FALSE(hold.lasts(3 * kMinute));
+}
+
+// An OSSM that never says that its code has run out does not keep the remote
+// awake: it dims, and sleeps as it would without the code.
+void test_no_code_keeps_the_screen_bright_for_more_than_five_minutes() {
+    Remote remote;
+    remote.connected = true;
+    ScreenHold hold;
+    hold.start(remote.now);
+    for (int second = 0; second < 5 * 60; ++second) {
+        TEST_ASSERT_TRUE(hold.lasts(remote.now));
+        remote.touch();
+        TEST_ASSERT_EQUAL(-1, remote.sleepsAfter(0));
+    }
+    TEST_ASSERT_FALSE(hold.lasts(remote.now));
+    TEST_ASSERT_EQUAL(1799, remote.sleepsAfter(60 * kMinute));
+    TEST_ASSERT_FALSE(hold.lasts(remote.now));
+
+    // The next code has its own five minutes.
+    hold.start(remote.now);
+    TEST_ASSERT_TRUE(hold.lasts(remote.now + 5 * kMinute - 1));
+    TEST_ASSERT_FALSE(hold.lasts(remote.now + 5 * kMinute));
+}
+
+void test_the_clock_may_start_again_beside_a_code() {
+    ScreenHold hold;
+    hold.start(UINT32_MAX - kMinute);
+    TEST_ASSERT_TRUE(hold.lasts(3 * kMinute));
+    TEST_ASSERT_FALSE(hold.lasts(4 * kMinute));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_it_sleeps_ten_minutes_after_the_last_touch);
@@ -116,5 +159,8 @@ int main(int, char **) {
     RUN_TEST(test_it_asks_again_a_minute_later);
     RUN_TEST(test_a_touch_after_the_look_has_begun_is_one_of_now);
     RUN_TEST(test_the_clock_may_start_again);
+    RUN_TEST(test_a_code_keeps_the_screen_bright_until_it_is_gone);
+    RUN_TEST(test_no_code_keeps_the_screen_bright_for_more_than_five_minutes);
+    RUN_TEST(test_the_clock_may_start_again_beside_a_code);
     return UNITY_END();
 }

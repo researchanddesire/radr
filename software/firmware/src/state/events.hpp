@@ -97,6 +97,14 @@ struct ossm_no_wifi_event : public base_event {};
 // predates go:pairing / go:update.
 struct ossm_unsupported_event : public base_event {};
 
+// The OSSM knows go:pairing but refuses it: it plays, homes, updates or shows
+// an error.
+struct ossm_busy_event : public base_event {};
+
+// Somebody has left the OSSM's pairing page on the OSSM itself: it is back in
+// its menu.
+struct ossm_page_left_event : public base_event {};
+
 // The OSSM installs its update for longer than usual, or it has not reported
 // anything for so long that the remote stops waiting (ossm_update_wait.h).
 struct ossm_update_slow_event : public base_event {};

@@ -219,8 +219,31 @@ class OSSM : public Device {
     }
 
     void onConnect() override {
+        const auto characteristic =
+            [this](const char *name) -> NimBLERemoteCharacteristic * {
+            const auto found = characteristics.find(name);
+            return found != characteristics.end()
+                       ? found->second.pCharacteristic
+                       : nullptr;
+        };
+
+        // A new client connects with an MTU of 23 (see device.cpp). RAD BLE
+        // replies are indications and cannot exceed it, and a text comes in
+        // pieces of 22 bytes, between which the OSSM can renew it. So this
+        // asks for a larger one before the first read. NimBLE sends that read
+        // when the OSSM has answered; one that refuses is read in pieces.
+        [[maybe_unused]] const uint32_t startedMs = millis();
+        NimBLERemoteCharacteristic *const response = characteristic("response");
+        if (response != nullptr && pClient != nullptr &&
+            pClient->getMTU() < 247) {
+            pClient->exchangeMTU();
+        }
+
         // when we connect, pull the current state from the device
-        readOssmSettings(3);
+        [[maybe_unused]] const bool known = readOssmSettings(3);
+        ESP_LOGW(TAG, "OSSM state %s after %lu ms, MTU %d",
+                 known ? "read" : "not read", millis() - startedMs,
+                 pClient != nullptr ? pClient->getMTU() : 0);
 
         if (isFirstConnect || menu.empty()) {
             // And then we pull the patterns from the device
@@ -282,21 +305,8 @@ class OSSM : public Device {
         // finally, we set inital preferences and go to the active mode
         send("speedKnobLimit", "false");
 
-        auto command = characteristics.find("command");
-        auto response = characteristics.find("response");
-        NimBLERemoteCharacteristic *responseCharacteristic =
-            response != characteristics.end() ? response->second.pCharacteristic
-                                              : nullptr;
-        if (responseCharacteristic != nullptr) {
-            // RAD BLE replies are indications, which cannot exceed the MTU.
-            // A new client connects without exchanging it (see device.cpp).
-            if (pClient != nullptr && pClient->getMTU() < 247) {
-                pClient->exchangeMTU();
-            }
-            radBle->attach(command != characteristics.end()
-                               ? command->second.pCharacteristic
-                               : nullptr,
-                           responseCharacteristic);
+        if (response != nullptr) {
+            radBle->attach(characteristic("command"), response);
         }
 
         subscribeStatus();
@@ -1191,7 +1201,7 @@ class OSSM : public Device {
             return WifiShare::RemoteOffline;
         }
 
-        // "MAC;chip;wifiConnected;md5;version[;efuseMacHex]"
+        // "MAC;chip;wifiConnected;md5;version[;phase;detail;expiresIn]"
         const std::string pairingInfo = readString("pairing");
         if (pairingInfo.empty()) {
             ESP_LOGW(TAG, "Could not read pairing characteristic");
