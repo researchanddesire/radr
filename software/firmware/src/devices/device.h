@@ -322,6 +322,12 @@ class Device : public NimBLEClientCallbacks {
     virtual NimBLERemoteService *findService(NimBLEClient *client) = 0;
     virtual const char *getName() const = 0;
 
+#ifdef RADR_COYOTE
+    // The device as a DG-LAB Coyote, or nullptr. A Coyote puts current through
+    // a person, so it has pages and rules of its own (state/machine.h).
+    virtual class CoyoteDevice *asCoyote() { return nullptr; }
+#endif
+
   protected:
     // How long the peripheral may stay silent before the link counts as lost,
     // in steps of 10 ms.

@@ -1,0 +1,13 @@
+#include "firmware.h"
+
+#include "pages/displayUtils.cpp"
+#include "pages/genericPages.cpp"
+#include "pages/pageTexts.cpp"
+#include "ui/batteryNumber.cpp"
+#include "ui/batterySign.cpp"
+#include "ui/button.cpp"
+#include "ui/footer.cpp"
+#include "ui/qrCode.cpp"
+#include "ui/shoulders.cpp"
+#include "ui/text.cpp"
+#include "ui/textPage.cpp"

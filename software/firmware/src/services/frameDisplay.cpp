@@ -70,6 +70,11 @@ bool FrameDisplay::waitShown(uint32_t waitMs) {
     return true;
 }
 
+uint32_t FrameDisplay::lastPassMs() {
+    const uint32_t now = millis();
+    return buffered() ? life_.last(now, [this] { wake(); }) : now;
+}
+
 void FrameDisplay::taskEntry(void *self) {
     static_cast<FrameDisplay *>(self)->run();
 }
@@ -145,6 +150,7 @@ void FrameDisplay::sendChanges() {
         radPerfFrame(stats_.busyUs - busyBefore);
     }
     shownCount_ = drawn;
+    life_.passed(millis());
 }
 
 // The slice points into the copy of the panel, which only this task changes.

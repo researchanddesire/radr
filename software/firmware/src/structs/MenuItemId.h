@@ -30,4 +30,8 @@ enum MenuItemE {
     OSSM_SETTINGS_INFO,
     // A pattern of the connected device, or a device that was found
     DEVICE_MENU_ITEM,
+#ifdef RADR_COYOTE
+    // Main menu, Coyote section
+    ESTIM_MAXIMUMS,
+#endif
 };

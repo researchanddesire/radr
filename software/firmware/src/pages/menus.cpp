@@ -19,6 +19,7 @@
 #include "constants/Version.h"
 #include "controller.h"
 #include "deviceListView.h"
+#include "devices/dglab/coyoteProtocol.h"
 #include "displayUtils.h"
 #include "heldButtons.h"
 #include "menuLook.h"
@@ -56,10 +57,8 @@ static volatile bool standStillAsked = false;
 // One list for every set of features, built when it is first needed and never
 // changed afterwards, because Bluetooth reads the open one from its own task.
 static const Items &mainMenuFor(const main_menu::Features &features) {
-    static Items lists[5];
-    Items &items = lists[!features.ossm ? 0
-                                        : 1 + (features.warmUp ? 1 : 0) +
-                                              (features.machineSetup ? 2 : 0)];
+    static Items lists[main_menu::kLists];
+    Items &items = lists[main_menu::listOf(features)];
     if (items.empty()) {
         const auto listed = [&features](MenuItemE item) {
             return main_menu::lists(item, features);
@@ -278,15 +277,22 @@ static Items foundDevices;
 
 int deviceListShownCount() { return foundDevices.size(); }
 
+// What the list calls a device that was found.
+static std::string nameInList(const std::string &advertised) {
+#ifdef RADR_COYOTE
+    if (coyote::isStimulator(advertised.c_str())) return coyote::kProductName;
+#endif
+    return advertised.empty() ? "Unknown Device" : advertised;
+}
+
 void drawDeviceListMenu() {
     closeMenu();
     foundDevices.clear();
     const auto devices = getDiscoveredDevices();
     foundDevices.reserve(devices.size());
     for (size_t index = 0; index < devices.size(); ++index) {
-        const std::string &name = devices[index].name;
         foundDevices.push_back({.id = MenuItemE::DEVICE_MENU_ITEM,
-                                .name = name.empty() ? "Unknown Device" : name,
+                                .name = nameInList(devices[index].name),
                                 .metaIndex = static_cast<int>(index)});
     }
     openMenu(Page::Devices, foundDevices, 0,

@@ -11,6 +11,7 @@
 #include "buttplugio/drivenProtocols.h"
 #include "buttplugio/nameMatch.h"
 #include "buttplugio/utils.h"
+#include "dglab/coyoteDevice.hpp"
 #include "researchAndDesire/ossm/ossm_device.hpp"
 #include "serviceUUIDs.h"
 
@@ -54,6 +55,13 @@ Device *createOssm(const NimBLEAdvertisedDevice *advertisedDevice,
                    const NimBLEUUID &) {
     return new OSSM(advertisedDevice);
 }
+
+#ifdef RADR_COYOTE
+Device *createCoyote(const NimBLEAdvertisedDevice *advertisedDevice,
+                     const NimBLEUUID &) {
+    return new CoyoteDevice(advertisedDevice);
+}
+#endif
 
 // Services with their own device class. They are added before registry.json,
 // so a file entry can never replace them.
@@ -199,6 +207,10 @@ bool allocateEntries(size_t capacity) {
 }  // namespace
 
 void initRegistry() {
+#ifdef RADR_COYOTE
+    // scripts/check_bench_build.py looks for this line in every image.
+    Serial.println("RADR_COYOTE this build plays a DG-LAB Coyote 3.0");
+#endif
     // Large and short-lived: keep the parsed file out of internal RAM too.
     JsonDocument doc(buttplugJsonAllocator());
     bool loaded = false;
@@ -277,6 +289,11 @@ const DeviceFactory *findDeviceFactory(const NimBLEUUID &serviceUUID,
 }
 
 const DeviceFactory *findDeviceFactoryByName(const std::string &name) {
+#ifdef RADR_COYOTE
+    // Its service has a short number that many other devices use too.
+    static const DeviceFactory coyoteFactory = createCoyote;
+    if (coyote::isStimulator(name.c_str())) return &coyoteFactory;
+#endif
     static const DeviceFactory factory = ButtplugIODeviceFactory;
     return protocolOfName(name.c_str()) == kNoProtocol ? nullptr : &factory;
 }

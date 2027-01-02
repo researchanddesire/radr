@@ -20,6 +20,9 @@ namespace benchMeasure {
 //                     release until the new page stands
 //   bench-draw        full screens, then the control screen while its speed goes
 //                     up, with no device: time to draw and to show each
+//   bench-hang <task> <ms>
+//                     stops a task for 100 to 5000 ms, as if it hung: what the
+//                     others make of it
 bool command(const char* text);
 }  // namespace benchMeasure
 #endif
